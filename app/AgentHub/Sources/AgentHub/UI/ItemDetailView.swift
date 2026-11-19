@@ -79,7 +79,7 @@ private struct ItemBody: View {
     /// Campos mais úteis primeiro; o resto em ordem alfabética.
     private static let preferredOrder = [
         "status", "tarefa", "contexto", "decisão", "alternativas", "revisitar se", "substitui",
-        "valor", "fonte", "suposição adotada", "impacto se errado",
+        "valor", "fonte", "suposição adotada", "impacto se errado", "dono", "bloqueia", "resolvida",
         "agente", "conversa", "pedido", "sessão",
     ]
 
@@ -105,7 +105,7 @@ private struct ItemBody: View {
                 if let resposta = item.resposta, !resposta.isEmpty {
                     fieldRow("Sua resposta", resposta)
                 }
-                if let dono = item.dono, !dono.isEmpty {
+                if let dono = item.dono, !dono.isEmpty, item.campos["dono"] == nil {
                     fieldRow("Dono", dono)
                 }
 

@@ -47,17 +47,28 @@ struct FeedView: View {
             ContentUnavailableView(store.searchText.isEmpty ? "Nada registrado ainda" : "Nada encontrado",
                                    systemImage: "tray")
         } else {
-            List(selection: $store.selectedItemID) {
-                ForEach(groupByDay(items), id: \.day) { group in
-                    Section(formatDay(group.day)) {
-                        ForEach(group.items) { item in
-                            FeedRow(item: item, threads: store.threads(for: item))
-                                .tag(item.id)
+            ScrollViewReader { proxy in
+                List(selection: $store.selectedItemID) {
+                    ForEach(groupByDay(items), id: \.day) { group in
+                        Section(formatDay(group.day)) {
+                            ForEach(group.items) { item in
+                                FeedRow(item: item, threads: store.threads(for: item))
+                                    .tag(item.id)
+                                    .id(item.id)
+                            }
                         }
                     }
                 }
+                // Seleção vinda de fora do feed (Precisa de você, Para depois): rola até o item.
+                .onAppear { scrollToSelection(proxy) }
+                .onChange(of: store.selectedItemID) { _, _ in scrollToSelection(proxy) }
             }
         }
+    }
+
+    private func scrollToSelection(_ proxy: ScrollViewProxy) {
+        guard let id = store.selectedItemID else { return }
+        DispatchQueue.main.async { proxy.scrollTo(id) }
     }
 
     /// Agrupa mantendo a ordem (já decrescente) do feed.

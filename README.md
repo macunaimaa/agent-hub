@@ -1,0 +1,131 @@
+# Agent Hub
+
+Rastreabilidade para trabalho feito com agentes de código (Claude Code, Codex). Cada projeto ganha uma pasta em
+`~/hub/<projeto>/` onde os agentes registram, na hora em que acontece, o que decidiram, o que precisam, o que
+obtiveram e o que perguntam. O **Agent Hub** é o app de macOS para ler tudo isso em ordem e comentar qualquer item ou
+trecho de visualização HTML; comentários do tipo "Perguntar ao agente" chegam ao agente na próxima conversa do
+projeto, e a resposta dele volta para o app.
+
+![Agent Hub](docs/screenshot.png)
+
+O sistema tem duas partes:
+
+- **hub** (`hub/hub.py`): CLI em Python, só biblioteca padrão (Python 3.9+). Instala hooks de início e de parada no
+  Claude Code e no Codex: o hook de início injeta o contexto do projeto (estado atual, decisões vigentes, dúvidas
+  abertas, comentários esperando resposta); o de parada cobra o registro quando o código mudou e a conversa não
+  registrou nada. Os arquivos são markdown simples, legíveis sem o app.
+- **Agent Hub** (`app/AgentHub`): app SwiftUI nativo, macOS 14+, sem dependências. Só lê `hub snapshot` e só escreve
+  por comandos do CLI; os arquivos do hub continuam sendo a fonte da verdade. Atualiza sozinho quando algo muda em
+  `~/hub` (FSEvents).
+
+## Instalação
+
+### 1. O hub
+
+```bash
+git clone https://github.com/macunaimaa/agent-hub.git
+cd agent-hub
+python3 hub/hub.py install --dry-run   # mostra o que vai mudar, sem escrever nada
+python3 hub/hub.py install
+```
+
+O `install`:
+
+- copia o hub para `~/hub` (ou `$HUB_DIR`) sem tocar em projetos existentes e cria o comando `~/.local/bin/hub`;
+- acrescenta um bloco curto em `~/.claude/CLAUDE.md` e `~/.codex/AGENTS.md`;
+- registra os hooks `SessionStart`/`Stop` em `~/.claude/settings.json` e `~/.codex/hooks.json`, preservando os hooks
+  que já existem;
+- libera escrita em `~/hub` (`additionalDirectories` no Claude Code, `writable_roots` no Codex);
+- faz backup `.bak-hub` de cada arquivo que altera. Rodar de novo não duplica nada.
+
+No Codex, rode `/hooks` uma vez e confie nos dois hooks do hub (hooks não confiados são ignorados).
+Se `hub` não for encontrado, ponha `~/.local/bin` no `PATH`.
+
+### 2. O app
+
+Baixe o `AgentHub-<versão>.dmg` em [Releases](https://github.com/macunaimaa/agent-hub/releases), abra e arraste
+o Agent Hub para Aplicativos. O DMG é assinado com Developer ID e notarizado pela Apple.
+
+Para compilar você mesmo (Xcode ou Command Line Tools com Swift 5.9+):
+
+```bash
+cd app/AgentHub
+swift build                 # desenvolvimento
+scripts/build-app.sh        # gera build/Agent Hub.app (universal, assinatura ad-hoc)
+```
+
+## Uso com agentes
+
+Numa pasta de trabalho, peça ao agente para rodar `hub info` e seguir as instruções. Ele vai rodar
+`hub adotar <projeto>`, que cria um arquivo `.hub` na pasta, a pasta do projeto em `~/hub/` e um bloco curto no
+`AGENTS.md`/`CLAUDE.md` do repositório. A partir daí, toda conversa nessa pasta começa com linhas `[hub]` no contexto
+e o agente registra conforme `hub/PROTOCOLO.md`.
+
+| Arquivo em `~/hub/<projeto>/` | Conteúdo | ID |
+|---|---|---|
+| `AGORA.md` | objetivo, onde parou, próximo passo, bloqueio | — |
+| `decisoes.md` | escolhas com contexto, alternativas e quando revisitar | `D-` |
+| `necessidades.md` | o que falta (acesso, dado, pessoa) | `N-` |
+| `dados.md` | resultados obtidos, sempre com fonte | `R-` |
+| `duvidas.md` | perguntas para você, com a suposição adotada | `Q-` |
+| `sessoes/` | um log por conversa | — |
+| `viz/` | visualizações HTML | — |
+| `anotacoes.jsonl` | seus comentários feitos no app (append-only) | `A-` |
+
+Pastas sem `.hub` usam o **projeto ativo**, escolhido no app (menu de contexto do projeto, "Tornar projeto ativo")
+ou com `hub ativar <projeto>`.
+
+Comandos do dia a dia: `hub eu` (o que precisa de você), `hub open` (dashboard HTML), `hub stats` (conversas com
+trabalho vs. conversas registradas), `hub check` (registros malformados). Lista completa: `hub help`.
+
+## O app
+
+- **Barra lateral**: projetos (estrela no ativo, contagem de dúvidas abertas), "Precisa de você" (dúvidas e
+  necessidades de todos os projetos) e "Para depois e conversas" (todas as threads, com contagem de respostas não
+  lidas).
+- **Feed**: tudo que os agentes registraram no projeto, agrupado por dia, com filtro por tipo e busca.
+- **Detalhe**: campos do item, turnos das conversas, e a conversa sobre o item no estilo chat. Tipos de comentário:
+  Comentário, Dúvida para depois, Perguntar ao agente, Entendi, Não entendi. "Dúvida para depois" pode ser enviada
+  ao agente mais tarde.
+- **Visualizações**: o HTML aparece no app; selecione um trecho e clique em "Comentar" para anotar exatamente aquele
+  trecho. As anotações ficam destacadas no texto.
+- **Captura rápida**: ícone na barra de menus ou atalho global ⌥⌘H, de qualquer app.
+
+## Arquitetura
+
+`hub/arquitetura.html` (abra no navegador) explica o ciclo de uma conversa, o que é garantido e o que depende do
+agente, o formato de cada arquivo, os modos de falha e o que fica salvo. O projeto de exemplo `hub/sistema-hub/`
+traz as decisões de design do próprio hub. O contrato entre app e CLI está em `SPEC.md`; o formato JSON do snapshot
+em `app/AgentHub/Sources/AgentHub/Core/Models.swift` e um exemplo real em `fixtures/snapshot.json`.
+
+```
+agent-hub/
+  hub/            CLI (hub.py), protocolo, template de projeto, projeto de exemplo, arquitetura.html
+  app/AgentHub/   pacote SwiftPM do app (Core, UI, Viz, Support) e scripts de build, DMG e release
+  fixtures/       saída real de `hub snapshot`
+  docs/           screenshot e notas de release
+```
+
+## Limitações
+
+- Só macOS 14 ou mais novo. O app depende de `/usr/bin/python3` (vem com as Command Line Tools; o macOS pede para
+  instalar na primeira execução se faltar).
+- O registro depende do agente seguir o protocolo. Os hooks garantem o contexto no início e a cobrança no fim, mas não
+  garantem a qualidade do que é escrito; `hub stats` mostra a adesão real.
+- Comentários "Perguntar ao agente" só são entregues quando uma conversa nova começa no projeto (não há push para uma
+  conversa já aberta).
+- O Cowork e outros agentes sem hooks precisam receber o contexto à mão (`hub context` na pasta do projeto).
+- Um usuário por hub; não há sincronização entre máquinas nem controle de concorrência além de arquivos append-only.
+- Estado de "lido" das respostas fica nas preferências do app, não no hub.
+
+## Desenvolvimento
+
+- O app nunca lê nem escreve o markdown do hub. Escrita nova = comando novo no `hub.py` (com saída JSON) + método em
+  `HubCLI`. Texto livre do usuário vai sempre por stdin (`--texto -`).
+- Mudou o formato do snapshot: atualize `hub.py`, `Models.swift` e `fixtures/snapshot.json` juntos.
+- `AGENTHUB_SELECT="projeto|D-004"` abre o app direto num item (útil para testes e capturas de tela).
+- Release: `VERSION=x.y.z app/AgentHub/scripts/release.sh` (Developer ID, notarização, grampo e Release no GitHub).
+
+## Licença
+
+MIT. Veja `LICENSE`.

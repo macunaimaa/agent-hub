@@ -854,7 +854,21 @@ def queue_text(proj: str) -> list:
 
 def _item(kind, d, arquivo, ordem):
     campos = {k: v for k, v in d.get("_campos", {}).items()}
-    return {"id": d["id"], "tipo": kind, "data": d.get("date", ""), "titulo": d.get("title", ""),
+    titulo = d.get("title", "")
+    if kind == "necessidade":
+        # "Título — dono: X — bloqueia: Y": no app o título fica limpo e o resto vira campos.
+        partes = [x.strip() for x in titulo.split(" — ")]
+        resto = []
+        for parte in partes[1:]:
+            k, sep, v = parte.partition(":")
+            if sep and k.strip().lower() in ("dono", "bloqueia", "resolvida"):
+                campos.setdefault(k.strip().lower(), v.strip())
+            elif parte.lower().startswith("resolvida "):
+                campos.setdefault("resolvida", parte[len("resolvida "):].strip())
+            else:
+                resto.append(parte)
+        titulo = " — ".join([partes[0]] + resto)
+    return {"id": d["id"], "tipo": kind, "data": d.get("date", ""), "titulo": titulo,
             "campos": campos, "status": campos.get("status", ""), "arquivo": arquivo,
             "texto": "\n".join(d.get("_raw", [])), "ordem": ordem,
             "feito": d.get("done"), "resposta": d.get("answer"), "dono": d.get("dono")}
