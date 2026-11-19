@@ -1,0 +1,13 @@
+.build/
+build/
+*.dmg
+.DS_Store
+__pycache__/
+hub/.estado/
+hub/.eventos.jsonl
+hub/index.html
+
+# gerados por `hub adotar` (caminhos locais)
+.hub
+AGENTS.md
+CLAUDE.md
