@@ -23,7 +23,7 @@ struct AgentHubApp: App {
             RootView()
                 .environmentObject(store)
                 .registersWindowOpener()
-                .frame(minWidth: 1100, minHeight: 700)
+                .frame(minWidth: 960, minHeight: 640)
                 .task { store.start() }
         }
         .commands {
@@ -33,27 +33,34 @@ struct AgentHubApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
             }
-            CommandGroup(after: .newItem) {
-                Button("Captura rápida") {
-                    NotificationCenter.default.post(name: .agentHubOpenCapture, object: nil)
+            CommandGroup(replacing: .newItem) {
+                Button("Nova anotação") {
+                    NotificationCenter.default.post(name: .agentHubNewNote, object: nil)
+                }
+                .keyboardShortcut("n", modifiers: .command)
+                Button("Buscar") {
+                    NotificationCenter.default.post(name: .agentHubSearch, object: nil)
+                }
+                .keyboardShortcut("k", modifiers: .command)
+                Divider()
+                Button("Captura rápida (global)") {
+                    WindowOpener.shared.openCapture()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .option])
             }
         }
 
         Window("Captura rápida", id: "capture") {
-            QuickCaptureView(showsOpenApp: false)
+            QuickCaptureView(style: .window)
                 .environmentObject(store)
-                .frame(width: 360, height: 260)
                 .task { store.start() }
         }
         .windowResizability(.contentSize)
 
         MenuBarExtra {
-            QuickCaptureView(showsOpenApp: true)
+            QuickCaptureView(style: .menuBar)
                 .environmentObject(store)
                 .registersWindowOpener()
-                .frame(width: 360, height: 260)
                 .task { store.start() }
         } label: {
             MenuBarLabel()

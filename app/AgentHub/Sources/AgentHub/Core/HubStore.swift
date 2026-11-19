@@ -10,6 +10,8 @@ final class HubStore: ObservableObject {
     @Published var searchText: String = ""
     @Published var lastError: String?
     @Published private(set) var isLoading = false
+    /// Thread a destacar/rolar no inspetor (ex.: clique num trecho marcado da visualização).
+    @Published var focusedThreadID: String?
 
     let cli: HubCLI
 
@@ -59,6 +61,27 @@ final class HubStore: ObservableObject {
             }
             return a.ordem > b.ordem
         }
+    }
+
+    /// "AAAA-MM-DD" de hoje no fuso local (mesmo formato das datas do hub).
+    var today: String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f.string(from: Date())
+    }
+
+    /// Tudo que foi registrado hoje, por projeto (projetos sem nada hoje ficam de fora).
+    var todayByProject: [(project: HubProject, items: [HubItem])] {
+        let day = today
+        return projects.compactMap { p in
+            let items = p.itens.filter { $0.data == day }.sorted { $0.ordem > $1.ordem }
+            return items.isEmpty ? nil : (project: p, items: items)
+        }
+    }
+
+    func project(named name: String) -> HubProject? {
+        projects.first { $0.nome == name }
     }
 
     var allThreads: [(project: String, thread: AnnotationThread)] {

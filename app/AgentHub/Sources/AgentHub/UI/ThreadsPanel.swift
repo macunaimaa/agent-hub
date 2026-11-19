@@ -1,128 +1,50 @@
+import AppKit
 import SwiftUI
 
-/// Conversa sobre um item (ou sobre o projeto, com `item == nil`), no estilo chat: mais nova embaixo.
-struct ThreadsPanel: View {
+/// Comentários de um item (ou do projeto, com `item == nil`), estilo Todoist: mais antigo em cima.
+struct ThreadList: View {
     @EnvironmentObject var store: HubStore
     let item: HubItem?
-    var highlightedThreadID: String? = nil
-
-    @State private var kind: AnnotationKind = .comentario
-    @State private var draft = ""
-    @State private var saving = false
     @State private var showArchived = false
 
-    init(item: HubItem?, highlightedThreadID: String? = nil) {
-        self.item = item
-        self.highlightedThreadID = highlightedThreadID
-    }
-
     private var allThreads: [AnnotationThread] {
-        let list: [AnnotationThread]
-        if let item {
-            list = store.threads(for: item)
-        } else {
-            list = store.selectedProject?.projectThreads ?? []
-        }
+        let list = item.map { store.threads(for: $0) } ?? (store.selectedProject?.projectThreads ?? [])
         return list.sorted { $0.t < $1.t }
     }
 
-    private var visibleThreads: [AnnotationThread] {
-        showArchived ? allThreads : allThreads.filter { $0.estado != "arquivada" }
-    }
-
-    private var archivedCount: Int { allThreads.filter { $0.estado == "arquivada" }.count }
-
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        if archivedCount > 0 {
-                            Toggle("Mostrar arquivadas (\(archivedCount))", isOn: $showArchived)
-                                .toggleStyle(.checkbox)
-                                .font(.caption)
-                        }
-                        if visibleThreads.isEmpty {
-                            Text(item == nil
-                                 ? "Nenhuma nota do projeto. Escreva abaixo."
-                                 : "Nenhum comentário neste item. Escreva abaixo; \"Perguntar ao agente\" entra na fila da próxima conversa.")
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.vertical, 16)
-                        }
-                        ForEach(visibleThreads) { thread in
-                            ThreadCard(thread: thread, isHighlighted: thread.id == highlightedThreadID)
-                                .id(thread.id)
-                        }
-                        Color.clear.frame(height: 1).id("fim")
-                    }
-                    .padding(12)
-                }
-                .onAppear {
-                    markAnsweredRead()
-                    proxy.scrollTo("fim", anchor: .bottom)
-                }
-                .onChange(of: allThreads.count) { _, _ in
-                    withAnimation { proxy.scrollTo("fim", anchor: .bottom) }
-                }
-                .onChange(of: highlightedThreadID) { _, id in
-                    guard let id else { return }
-                    withAnimation { proxy.scrollTo(id, anchor: .center) }
-                }
-            }
-            Divider()
-            composer
-        }
-    }
-
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let visible = showArchived ? allThreads : allThreads.filter { $0.estado != "arquivada" }
+        let archived = allThreads.count - allThreads.filter { $0.estado != "arquivada" }.count
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Picker("Tipo", selection: $kind) {
-                    ForEach(AnnotationKind.allCases) { k in
-                        Label(k.label, systemImage: k.symbol).tag(k)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
-                if kind == .perguntarAgente {
-                    Text("vai para a próxima conversa do agente neste projeto")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Text("Comentários").font(.system(size: 13, weight: .bold))
+                if !visible.isEmpty {
+                    Text("\(visible.count)").font(.caption).foregroundStyle(.tertiary)
                 }
                 Spacer()
+                if archived > 0 {
+                    Button(showArchived ? "Ocultar arquivados" : "Arquivados (\(archived))") {
+                        withAnimation { showArchived.toggle() }
+                    }
+                    .buttonStyle(.link)
+                    .font(.caption)
+                }
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextEditor(text: $draft)
-                    .font(.body)
-                    .frame(height: 54)
-                    .scrollContentBackground(.hidden)
-                    .padding(4)
-                    .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.3)))
-                Button(saving ? "Salvando" : "Salvar") { save() }
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(saving || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Salvar (⌘↩)")
+            if visible.isEmpty {
+                Text(item == nil
+                     ? "Notas gerais sobre o projeto. Use \u{201C}Perguntar ao agente\u{201D} para que a próxima conversa responda."
+                     : "Comente, marque que entendeu ou pergunte ao agente: a pergunta entra na próxima conversa do projeto.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
             }
-        }
-        .padding(10)
-    }
-
-    private func save() {
-        let text = draft
-        let target = item.map(AnnotationTarget.forItem) ?? .projeto
-        let chosen = kind
-        saving = true
-        Task {
-            let ok = await store.annotate(kind: chosen, text: text, target: target)
-            saving = false
-            if ok {
-                draft = ""
-                kind = .comentario
+            ForEach(visible) { thread in
+                ThreadCard(thread: thread, isFocused: store.focusedThreadID == thread.id)
+                    .id(thread.id)
             }
         }
+        .onAppear(perform: markAnsweredRead)
     }
 
     private func markAnsweredRead() {
@@ -135,92 +57,116 @@ struct ThreadsPanel: View {
 private struct ThreadCard: View {
     @EnvironmentObject var store: HubStore
     let thread: AnnotationThread
-    let isHighlighted: Bool
+    let isFocused: Bool
 
+    @State private var hovering = false
     @State private var replying = false
     @State private var reply = ""
     @State private var sending = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
+        VStack(alignment: .leading, spacing: 10) {
             if thread.alvo?.tipo == "viz", let exato = thread.alvo?.exato, !exato.isEmpty {
-                Text("\u{201C}\(exato)\u{201D}")
-                    .italic()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.teal).frame(width: 3)
+                    Text(exato)
+                        .italic()
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(4)
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            MessageBubble(autor: thread.autor, t: thread.t, texto: thread.texto ?? "")
-            ForEach(thread.respostas) { r in
-                MessageBubble(autor: r.autor, t: r.t, texto: r.texto ?? "")
-            }
-            if replying {
-                HStack(alignment: .bottom) {
-                    TextField("Responder", text: $reply, axis: .vertical)
-                        .lineLimit(1...5)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit(send)
-                    Button("Enviar", action: send)
-                        .disabled(sending || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Cancelar") { replying = false; reply = "" }
+            Message(autor: thread.autor, t: thread.t, texto: thread.texto ?? "") {
+                HStack(spacing: 6) {
+                    if let kind = thread.kind, kind != .comentario {
+                        Label(kind.label, systemImage: kind.symbol)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(kind.color)
+                            .labelStyle(.titleAndIcon)
+                    }
+                    if thread.estado != "nota" {
+                        Pill(text: thread.estadoLabel, color: estadoColor(thread.estado))
+                    }
+                    if store.isUnread(thread) {
+                        Pill(text: "Nova resposta", color: Theme.accent)
+                    }
                 }
             }
-            actions
+            ForEach(thread.respostas) { r in
+                Message(autor: r.autor, t: r.t, texto: r.texto ?? "") { EmptyView() }
+                    .padding(.leading, 34)
+            }
+            if replying {
+                replyField.padding(.leading, 34)
+            }
         }
         .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.secondary.opacity(isHighlighted ? 0.16 : 0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(isHighlighted ? Color.accentColor : Color.clear, lineWidth: 1.5)
-        )
-        .opacity(thread.estado == "arquivada" ? 0.6 : 1)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if store.isUnread(thread) { store.markRead(thread) }
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 6) {
-            Image(systemName: thread.kind?.symbol ?? "text.bubble")
-                .foregroundStyle(.secondary)
-            Text(thread.kind?.label ?? thread.tipo)
-                .font(.caption.weight(.semibold))
-            EstadoCapsule(thread: thread)
-            if store.isUnread(thread) {
-                Text("Nova resposta")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
+        .overlay(alignment: .topTrailing) {
+            if (hovering || isFocused) && !replying {
+                actions
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .glassSurface(cornerRadius: 8)
+                    .padding(6)
+                    .transition(.opacity)
             }
-            Spacer()
-            Text(relative(thread.ultimaT ?? thread.t))
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+        }
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isFocused ? Theme.accent.opacity(0.08) : (hovering ? Color.primary.opacity(0.03) : .clear))
+        )
+        .opacity(thread.estado == "arquivada" ? 0.55 : 1)
+        .onHover { hovering = $0 }
+        .onTapGesture { if store.isUnread(thread) { store.markRead(thread) } }
+        .contextMenu {
+            if thread.estado != "arquivada" { Button("Responder") { replying = true } }
+            if thread.estado == "para_depois" {
+                Button("Enviar ao agente") { Task { await store.promote(threadID: thread.id) } }
+            }
+            Button("Copiar texto") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(thread.texto ?? "", forType: .string)
+            }
+            if thread.estado != "arquivada" {
+                Button("Arquivar") { Task { await store.archive(threadID: thread.id) } }
+            }
         }
     }
 
     private var actions: some View {
-        HStack(spacing: 12) {
-            if !replying && thread.estado != "arquivada" {
-                Button("Responder") { replying = true }
+        HStack(spacing: 2) {
+            if thread.estado != "arquivada" {
+                Button { replying = true } label: { Image(systemName: "arrowshape.turn.up.left") }
+                    .help("Responder")
             }
             if thread.estado == "para_depois" {
-                Button("Enviar ao agente") {
-                    Task { await store.promote(threadID: thread.id) }
-                }
-                .help("Coloca esta dúvida na fila da próxima conversa do agente")
+                Button { Task { await store.promote(threadID: thread.id) } } label: { Image(systemName: "paperplane") }
+                    .help("Enviar ao agente: entra na próxima conversa do projeto")
             }
             if thread.estado != "arquivada" {
-                Button("Arquivar") {
-                    Task { await store.archive(threadID: thread.id) }
-                }
+                Button { Task { await store.archive(threadID: thread.id) } } label: { Image(systemName: "archivebox") }
+                    .help("Arquivar")
             }
         }
-        .buttonStyle(.link)
-        .font(.caption)
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+    }
+
+    private var replyField: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Responder", text: $reply, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...6)
+                .onSubmit(send)
+                .padding(8)
+                .glassSurface(cornerRadius: 10)
+            Button("Cancelar") { replying = false; reply = "" }
+                .buttonStyle(.borderless)
+            Button("Enviar", action: send)
+                .primaryButton()
+                .disabled(sending || reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     private func send() {
@@ -230,40 +176,109 @@ private struct ThreadCard: View {
         Task {
             let ok = await store.reply(threadID: thread.id, text: text)
             sending = false
-            if ok {
-                reply = ""
-                replying = false
-            }
+            if ok { reply = ""; replying = false }
         }
     }
 }
 
-private struct MessageBubble: View {
+/// Uma mensagem: avatar, nome, hora e texto (comentário do Todoist).
+private struct Message<Badges: View>: View {
     let autor: String
     let t: String
     let texto: String
-
-    private var isAgent: Bool { autor.hasPrefix("agente") }
+    @ViewBuilder var badges: () -> Badges
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(authorLabel(autor))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(isAgent ? Color.accentColor : Color.secondary)
-                Text(formatTime(t))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+        HStack(alignment: .top, spacing: 8) {
+            Avatar(autor: autor)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(authorLabel(autor)).font(.system(size: 12.5, weight: .semibold))
+                    Text(relative(t)).font(.caption).foregroundStyle(.tertiary)
+                        .help(formatTime(t))
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { badges() }.fixedSize()
+                    VStack(alignment: .leading, spacing: 4) { badges() }.fixedSize()
+                }
+                Text(markdown(texto))
+                    .font(.system(size: 13))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(markdown(texto))
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(isAgent ? Color.accentColor.opacity(0.12) : Color(nsColor: .textBackgroundColor))
-        )
+    }
+}
+
+/// Compositor estilo Todoist: uma linha que cresce; tipo como ficha; Return envia (⌥Return quebra linha).
+struct Composer: View {
+    @EnvironmentObject var store: HubStore
+    let target: AnnotationTarget
+    var project: String? = nil
+    var placeholder = "Escreva um comentário"
+
+    @State private var kind: AnnotationKind = .comentario
+    @State private var draft = ""
+    @State private var saving = false
+    @FocusState private var focused: Bool
+
+    private var canSend: Bool { !saving && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField(placeholder, text: $draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .lineLimit(1...8)
+                .focused($focused)
+                .onSubmit(save)
+            HStack(spacing: 8) {
+                Menu {
+                    ForEach(AnnotationKind.allCases) { k in
+                        Button { kind = k } label: { Label(k.label, systemImage: k.symbol) }
+                    }
+                } label: {
+                    Label(kind.label, systemImage: kind.symbol)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(kind == .comentario ? Color.secondary : kind.color)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.visible)
+                .fixedSize()
+                if kind == .perguntarAgente {
+                    Text("o agente responde na próxima conversa")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button(action: save) {
+                    Image(systemName: saving ? "ellipsis" : "arrow.up")
+                        .font(.system(size: 12, weight: .bold))
+                        .frame(width: 16, height: 16)
+                }
+                .primaryButton()
+                .buttonBorderShape(.circle)
+                .disabled(!canSend)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("Enviar (Return ou ⌘↩)")
+            }
+        }
+        .padding(12)
+        .glassSurface(cornerRadius: 16)
+        .padding(12)
+    }
+
+    private func save() {
+        guard canSend else { return }
+        let text = draft
+        let chosen = kind
+        saving = true
+        Task {
+            let ok = await store.annotate(kind: chosen, text: text, target: target, project: project)
+            saving = false
+            if ok { draft = ""; kind = .comentario }
+        }
     }
 }

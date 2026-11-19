@@ -1,184 +1,187 @@
 import AppKit
 import SwiftUI
 
-struct ItemDetailView: View {
+/// Inspetor à direita: detalhe do item selecionado (ou notas do projeto) e comentários, com compositor fixo.
+struct InspectorView: View {
     @EnvironmentObject var store: HubStore
+    var onClose: () -> Void
 
     var body: some View {
         if let project = store.selectedProject {
-            if let item = store.selectedItem {
-                if item.kind == .viz {
-                    VStack(spacing: 0) {
-                        VizBar(project: project, item: item)
-                        Divider()
-                        VizPane(project: project, item: item)
+            let item = store.selectedItem
+            let threadCount = (item.map { project.threads(for: $0) } ?? project.projectThreads).count
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if let item {
+                                ItemHeader(project: project, item: item)
+                                if item.kind != .viz {
+                                    ItemFields(item: item)
+                                }
+                            } else {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ProjectTag(name: project.nome)
+                                    Text("Notas do projeto").font(.system(size: 20, weight: .bold))
+                                }
+                            }
+                            Divider()
+                            ThreadList(item: item)
+                            Color.clear.frame(height: 1).id("fim")
+                        }
+                        .padding(20)
                     }
-                    .id(item.id)
-                } else {
-                    VSplitView {
-                        ItemBody(project: project, item: item)
-                            .frame(minHeight: 200)
-                        ThreadsPanel(item: item)
-                            .frame(minHeight: 220, idealHeight: 320)
+                    .onChange(of: store.focusedThreadID) { _, id in
+                        guard let id else { return }
+                        withAnimation { proxy.scrollTo(id, anchor: .center) }
                     }
-                    .id(item.id)
+                    .onChange(of: threadCount) { _, _ in
+                        withAnimation { proxy.scrollTo("fim", anchor: .bottom) }
+                    }
                 }
-            } else {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("Notas do projeto")
-                            .font(.title3.weight(.semibold))
-                        Spacer()
-                    }
-                    .padding(12)
-                    Divider()
-                    ThreadsPanel(item: nil)
-                }
-                .id(project.nome)
+                Composer(target: item.map(AnnotationTarget.forItem) ?? .projeto,
+                         project: project.nome,
+                         placeholder: item == nil ? "Escreva uma nota do projeto" : "Escreva um comentário")
             }
+            .id(project.nome + "|" + (item?.id ?? ""))
         } else {
-            ContentUnavailableView("Selecione um projeto", systemImage: "sidebar.left")
+            EmptyHint(symbol: "sidebar.right", title: "Nada selecionado",
+                      message: "Escolha um item na lista para ver os detalhes e comentar.")
         }
     }
 }
 
-private struct VizBar: View {
+private struct ItemHeader: View {
     let project: HubProject
     let item: HubItem
 
     var body: some View {
-        HStack {
-            Image(systemName: ItemKind.viz.symbol)
-                .foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(item.titulo.isEmpty ? item.arquivo : item.titulo)
-                    .font(.headline)
-                    .lineLimit(1)
-                Text("\(formatDay(item.data)) · \(item.arquivo) · selecione um trecho para comentar")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Button("Abrir no navegador") {
-                if let path = item.caminho {
-                    NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                KindMarker(kind: item.kind, size: 20)
+                Text(item.kind?.singular ?? item.tipo)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(item.kind?.color ?? .secondary)
+                if !(item.id.hasPrefix("S:") || item.id.hasPrefix("V:")) {
+                    Text(item.id).font(.caption.weight(.medium)).foregroundStyle(.secondary)
                 }
+                Spacer()
+                ProjectTag(name: project.nome)
             }
-            .disabled(item.caminho == nil)
+            Text(item.titulo.isEmpty ? item.arquivo : item.titulo)
+                .font(.system(size: 19, weight: .bold))
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                MetaChip(symbol: "calendar", text: formatDay(item.data))
+                if item.feito == true {
+                    MetaChip(symbol: "checkmark", text: "feito")
+                } else if !item.status.isEmpty {
+                    MetaChip(symbol: "flag", text: item.status)
+                }
+                Button {
+                    let url = item.caminho.map { URL(fileURLWithPath: $0) }
+                        ?? URL(fileURLWithPath: project.caminho).appendingPathComponent(item.arquivo)
+                    NSWorkspace.shared.open(url)
+                } label: {
+                    MetaChip(symbol: item.kind == .viz ? "safari" : "doc.text", text: item.arquivo)
+                }
+                .buttonStyle(.plain)
+                .help(item.kind == .viz ? "Abrir no navegador" : "Abrir o arquivo no editor padrão")
+            }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
     }
 }
 
-private struct ItemBody: View {
-    let project: HubProject
+private struct MetaChip: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.caption)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(0.05), in: Capsule())
+    }
+}
+
+private struct ItemFields: View {
     let item: HubItem
 
-    /// Campos mais úteis primeiro; o resto em ordem alfabética.
+    /// Campos mais úteis primeiro; o resto em ordem alfabética. Status já aparece no cabeçalho.
     private static let preferredOrder = [
-        "status", "tarefa", "contexto", "decisão", "alternativas", "revisitar se", "substitui",
+        "contexto", "decisão", "alternativas", "revisitar se", "substitui",
         "valor", "fonte", "suposição adotada", "impacto se errado", "dono", "bloqueia", "resolvida",
-        "agente", "conversa", "pedido", "sessão",
+        "pedido", "agente", "tarefa", "conversa", "sessão",
     ]
 
     private var fields: [(key: String, value: String)] {
-        // status já aparece na linha de metadados
-        let pairs = item.campos.filter { !$0.value.isEmpty && $0.key != "status" }
-        return pairs.sorted { a, b in
-            let ia = Self.preferredOrder.firstIndex(of: a.key) ?? Int.max
-            let ib = Self.preferredOrder.firstIndex(of: b.key) ?? Int.max
-            return ia == ib ? a.key < b.key : ia < ib
-        }.map { (key: $0.key, value: $0.value) }
+        item.campos.filter { !$0.value.isEmpty && $0.key != "status" }
+            .sorted { a, b in
+                let ia = Self.preferredOrder.firstIndex(of: a.key) ?? Int.max
+                let ib = Self.preferredOrder.firstIndex(of: b.key) ?? Int.max
+                return ia == ib ? a.key < b.key : ia < ib
+            }
+            .map { (key: $0.key, value: $0.value) }
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(item.titulo.isEmpty ? item.arquivo : item.titulo)
-                    .font(.title2.weight(.semibold))
-                    .textSelection(.enabled)
-
-                metadata
-
-                if let resposta = item.resposta, !resposta.isEmpty {
-                    fieldRow("Sua resposta", resposta)
-                }
-                if let dono = item.dono, !dono.isEmpty, item.campos["dono"] == nil {
-                    fieldRow("Dono", dono)
-                }
-
-                if !fields.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(fields, id: \.key) { field in
-                            fieldRow(fieldLabel(field.key), field.value)
-                        }
-                    }
-                }
-
-                if item.kind == .sessao {
-                    sessionTurns
-                } else if fields.isEmpty, !item.texto.isEmpty {
-                    Text(markdown(item.texto))
-                        .textSelection(.enabled)
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            if let resposta = item.resposta, !resposta.isEmpty {
+                field("Sua resposta", resposta)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            ForEach(fields, id: \.key) { f in
+                field(fieldLabel(f.key), f.value)
+            }
+            if item.kind == .sessao {
+                turns
+            } else if fields.isEmpty, !item.texto.isEmpty {
+                Text(markdown(item.texto)).font(.callout).textSelection(.enabled)
+            }
         }
     }
 
-    private var metadata: some View {
-        HStack(spacing: 10) {
-            if !(item.id.hasPrefix("S:") || item.id.hasPrefix("V:")) {
-                Text(item.id).font(.system(.body, design: .monospaced))
-            }
-            Text(item.kind?.singular ?? item.tipo)
-            Text(formatDay(item.data))
-            if item.feito == true {
-                Text("feito")
-            } else if !item.status.isEmpty {
-                Text(item.status)
-            }
-            Button {
-                let url = URL(fileURLWithPath: project.caminho).appendingPathComponent(item.arquivo)
-                NSWorkspace.shared.open(url)
-            } label: {
-                Label(item.arquivo, systemImage: "doc.text")
-            }
-            .buttonStyle(.link)
-            .help("Abrir o arquivo no editor padrão")
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-    }
-
-    private func fieldRow(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func field(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.caption.weight(.semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
             Text(markdown(value))
+                .font(.system(size: 13))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
+    /// Turnos da conversa como linha do tempo.
     @ViewBuilder
-    private var sessionTurns: some View {
-        let turns = item.turnos ?? []
-        if turns.isEmpty {
-            Text(markdown(item.texto))
-                .textSelection(.enabled)
+    private var turns: some View {
+        let list = item.turnos ?? []
+        if list.isEmpty {
+            Text(markdown(item.texto)).font(.callout).textSelection(.enabled)
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(turns.enumerated()), id: \.offset) { _, turn in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(turn.hora).font(.headline)
-                        Text(markdown(turn.texto))
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(list.enumerated()), id: \.offset) { index, turn in
+                    HStack(alignment: .top, spacing: 10) {
+                        VStack(spacing: 0) {
+                            Circle().fill(ItemKind.sessao.color).frame(width: 7, height: 7).padding(.top, 5)
+                            if index < list.count - 1 {
+                                Rectangle().fill(Color.secondary.opacity(0.25)).frame(width: 1)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(turn.hora).font(.system(size: 12, weight: .semibold))
+                            Text(markdown(turn.texto))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.bottom, 14)
                     }
                 }
             }

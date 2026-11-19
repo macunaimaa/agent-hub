@@ -7,6 +7,10 @@ entregues ao agente na próxima conversa e a resposta volta para o app.
 
 Idioma da interface: português do Brasil. Sem emojis.
 
+> Nota (v0.1): o contrato do CLI, do Core e da Viz continua valendo. A seção "Agente B — UI" descreve a primeira
+> versão da interface; a UI publicada foi redesenhada (barra lateral com Hoje/Precisa de você/Conversas, feed em
+> coluna de leitura, detalhe num inspetor, visualização na área principal). O porquê está em `docs/estudo-ux.md`.
+
 ## Regras gerais (obrigatórias)
 
 - Swift 5.9+, SwiftUI, macOS 14+. Sem dependências externas (sem pacotes SPM de terceiros).

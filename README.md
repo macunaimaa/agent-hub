@@ -80,16 +80,23 @@ trabalho vs. conversas registradas), `hub check` (registros malformados). Lista 
 
 ## O app
 
-- **Barra lateral**: projetos (estrela no ativo, contagem de dúvidas abertas), "Precisa de você" (dúvidas e
-  necessidades de todos os projetos) e "Para depois e conversas" (todas as threads, com contagem de respostas não
-  lidas).
-- **Feed**: tudo que os agentes registraram no projeto, agrupado por dia, com filtro por tipo e busca.
-- **Detalhe**: campos do item, turnos das conversas, e a conversa sobre o item no estilo chat. Tipos de comentário:
-  Comentário, Dúvida para depois, Perguntar ao agente, Entendi, Não entendi. "Dúvida para depois" pode ser enviada
-  ao agente mais tarde.
-- **Visualizações**: o HTML aparece no app; selecione um trecho e clique em "Comentar" para anotar exatamente aquele
-  trecho. As anotações ficam destacadas no texto.
+A interface segue o modelo do Todoist: a lista é a protagonista e o detalhe abre numa camada à direita. O estudo de
+UX/UI que justifica cada escolha está em [`docs/estudo-ux.md`](docs/estudo-ux.md).
+
+- **Barra lateral**: "Nova anotação" (⌘N) e "Buscar" (⌘K) no topo; as vistas **Hoje** (tudo o que os agentes
+  registraram hoje, em todos os projetos), **Precisa de você** (dúvidas e necessidades com você como dono) e
+  **Conversas** (seus comentários e as respostas dos agentes, com o número de respostas não lidas); depois os
+  projetos, cada um com sua cor, estrela no projeto ativo e o número de pendências.
+- **Projeto**: estado atual (bloqueio, próximo passo, onde parou), fichas de filtro por tipo e o feed agrupado por dia.
+  Cada tipo de registro tem cor e símbolo próprios.
+- **Inspetor**: campos do item, turnos das conversas e os comentários, com o compositor fixo embaixo (Return envia).
+  Tipos de comentário: Comentário, Perguntar ao agente, Dúvida para depois, Entendi, Não entendi.
+- **Visualizações**: o HTML ocupa a área principal e os comentários ficam no inspetor. Selecione um trecho e clique
+  em "Comentar"; os trechos comentados ficam destacados e clicar num deles leva ao comentário.
 - **Captura rápida**: ícone na barra de menus ou atalho global ⌥⌘H, de qualquer app.
+- Liquid Glass no macOS 26 ou mais novo; material translúcido no 14 e no 15.
+
+![Conversas](docs/screenshot-conversas.png)
 
 ## Arquitetura
 
@@ -123,7 +130,8 @@ agent-hub/
 - O app nunca lê nem escreve o markdown do hub. Escrita nova = comando novo no `hub.py` (com saída JSON) + método em
   `HubCLI`. Texto livre do usuário vai sempre por stdin (`--texto -`).
 - Mudou o formato do snapshot: atualize `hub.py`, `Models.swift` e `fixtures/snapshot.json` juntos.
-- `AGENTHUB_SELECT="projeto|D-004"` abre o app direto num item (útil para testes e capturas de tela).
+- `AGENTHUB_SELECT="projeto|D-004"` abre o app direto num item e `AGENTHUB_VIEW=hoje|precisa|conversas` numa
+  vista (úteis para testes e capturas de tela).
 - Release: `VERSION=x.y.z app/AgentHub/scripts/release.sh` (Developer ID, notarização, grampo e Release no GitHub).
 
 ## Licença

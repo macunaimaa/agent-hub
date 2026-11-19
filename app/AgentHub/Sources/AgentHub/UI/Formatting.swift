@@ -121,3 +121,35 @@ struct EstadoCapsule: View {
             .background(estadoColor(thread.estado).opacity(0.15), in: Capsule())
     }
 }
+
+/// Cabeçalho de dia estilo Todoist: "Hoje · qui, 19 nov", "Ontem · qua, 18 nov", "ter, 3 nov 2025".
+func dayHeader(_ day: String, today: String) -> String {
+    let parse = DateFormatter()
+    parse.locale = Locale(identifier: "en_US_POSIX")
+    parse.dateFormat = "yyyy-MM-dd"
+    guard let date = parse.date(from: day), let ref = parse.date(from: today) else { return formatDay(day) }
+    let weekday = DateFormatter()
+    weekday.locale = Locale(identifier: "pt_BR")
+    weekday.dateFormat = "EEE"
+    let wd = weekday.string(from: date).replacingOccurrences(of: ".", with: "")
+    let base = formatDay(day)
+    let sameYear = day.prefix(4) == today.prefix(4)
+    let short = sameYear ? String(base.dropLast(5)) : base
+    let days = Calendar.current.dateComponents([.day], from: date, to: ref).day ?? 99
+    switch days {
+    case 0: return "Hoje · \(wd), \(short)"
+    case 1: return "Ontem · \(wd), \(short)"
+    default: return "\(wd), \(short)"
+    }
+}
+
+/// Primeira linha útil de um texto (para a linha de metadados das listas).
+func firstLine(_ text: String?, limit: Int = 140) -> String? {
+    guard let text else { return nil }
+    let line = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    guard let line, !line.isEmpty else { return nil }
+    return line.count > limit ? String(line.prefix(limit)) + "…" : line
+}
+
+/// "1 decisão", "3 decisões".
+func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
