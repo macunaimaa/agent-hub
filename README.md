@@ -1,3 +1,5 @@
+<img src="docs/icon.png" width="96" alt="Ícone do Agent Hub">
+
 # Agent Hub
 
 Rastreabilidade para trabalho feito com agentes de código (Claude Code, Codex). Cada projeto ganha uma pasta em
@@ -52,6 +54,7 @@ Para compilar você mesmo (Xcode ou Command Line Tools com Swift 5.9+):
 cd app/AgentHub
 swift build                 # desenvolvimento
 scripts/build-app.sh        # gera build/Agent Hub.app (universal, assinatura ad-hoc)
+scripts/make-icon.sh        # regera o ícone (desenhado por código em scripts/make-icon.swift)
 ```
 
 ## Uso com agentes
