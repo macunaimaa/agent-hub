@@ -18,6 +18,18 @@ A ação **Arquivos HTML** abre uma lista pesquisável de páginas em `viz/`, in
 
 O leitor usa WebKit e abre links entre páginas catalogadas com o contexto do arquivo de destino. A trilha permite voltar ao arquivo ou à biblioteca. **Abrir com** oferece o aplicativo padrão, um seletor de aplicativo e o Finder. **Importar…** usa `hub importar-html <projeto> <arquivo-ou-pasta>`. Uma pasta de publicação conserva os recursos relativos. O comando `hub html [projeto] [--json]` consulta as páginas pelo terminal.
 
+## Fluxo da versão atual
+
+| Etapa | Responsável | Estado produzido |
+|---|---|---|
+| Registrar | Agente e hooks | Arquivos por projeto, log de sessão e contexto da conversa seguinte. |
+| Ler e atualizar | `hub snapshot`, `HubCLI`, `HubStore` e `FileWatcher` | Itens, turnos e anotações. Os eventos de arquivo disparam nova leitura do snapshot. O leitor WebKit carrega o HTML e seus recursos locais. |
+| Encontrar | Índice local de busca | O ID exato e o título têm prioridade. BM25 ordena correspondências no conteúdo. O resultado pode apontar para um registro, turno ou resposta. |
+| Retomar | Estado de leitura e histórico da janela | A trilha recupera a origem e a seleção. Nome de exibição, cor, filtros e rascunhos ficam nas preferências do Mac. |
+| Responder | Compositor do app e CLI | Eventos em `anotacoes.jsonl`. O próximo `snapshot` entrega o estado derivado da conversa. |
+
+O [manual do terminal](hub/LEIA-ME.md) documenta os comandos. O [guia do app](docs/guia.html) mostra como percorrer esses estados na interface.
+
 ## Regras gerais (obrigatórias)
 
 - Swift 5.9+, SwiftUI, macOS 14+. Sem dependências externas (sem pacotes SPM de terceiros).

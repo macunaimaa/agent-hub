@@ -2,8 +2,7 @@
 
 ## Janela de projetos
 
-A janela serve para acompanhar trabalho em paralelo e investigar um projeto por vez. Três níveis de leitura dividem
-o espaço:
+A janela serve para acompanhar trabalho em paralelo e investigar um projeto por vez. A leitura começa pelo conjunto dos projetos e se aprofunda até um registro.
 
 | Nível | O que mostra | Ação |
 |---|---|---|
@@ -24,6 +23,14 @@ projeto, o app recupera filtro, consulta, posição de leitura, estado das categ
 A visão de pendências agrupa os itens que esperam uma resposta por projeto e mostra o que cada necessidade
 bloqueia. No inspetor de uma decisão, a escolha e o motivo vêm antes das alternativas. Referências reconhecidas
 apontam para os registros e arquivos do hub.
+
+## Trilha, cores e biblioteca
+
+O código P1, P2 ou equivalente acompanha o nome do projeto na lateral e no cabeçalho. A seleção também tem um traço próprio. A cor escolhida aparece nas superfícies e os controles ajustam o contraste conforme a aparência clara ou escura. A estrela identifica o projeto ativo usado pelos hooks.
+
+A trilha mostra de onde a leitura começou e até onde ela avançou. Por exemplo, **Busca por “cache” › P1 · Atlas › D-002 › Rascunho**. A seta e ⌘[ voltam um passo. Clicar no nome de um nível salta diretamente para ele. O histórico pertence à janela. Os filtros e as posições de leitura do projeto ficam nas preferências locais.
+
+**Arquivos HTML** fica ao lado do título do projeto. A lista reúne inclusive páginas que já saíram das 100 atualizações mais recentes da lateral. Título e caminho permitem distinguir duas páginas chamadas `index.html`. Abrir a página usa o centro da janela para leitura. A opção **Abrir com** também está disponível em cada linha da biblioteca.
 
 ## Modo Foco
 

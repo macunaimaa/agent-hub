@@ -8,7 +8,13 @@ obtiveram e o que perguntam. O **Agent Hub** é o app de macOS para ler tudo iss
 trecho de visualização HTML; comentários do tipo "Perguntar ao agente" chegam ao agente na próxima conversa do
 projeto, e a resposta dele volta para o app.
 
-[Guia ilustrado do app e da CLI](docs/guia.html) · Abra o arquivo no navegador após baixar ou clonar o repositório.
+| Quero… | Onde encontrar |
+|---|---|
+| Aprender a usar o app e a CLI | [Guia ilustrado](docs/guia.html). Depois de clonar o repo, execute `open docs/guia.html` no Mac. |
+| Consultar os comandos no GitHub | [Manual da CLI](hub/LEIA-ME.md) |
+| Orientar um agente sobre o que registrar | [Protocolo e formatos](hub/PROTOCOLO.md) |
+| Entender a navegação e o armazenamento | [Desenho da interface](docs/estudo-ux.md) e [contrato técnico](SPEC.md) |
+| Testar uma contribuição | [Desenvolvimento e testes](#desenvolvimento-e-testes) |
 
 ![Agent Hub](docs/screenshot.png)
 
@@ -49,13 +55,13 @@ Se `hub` não for encontrado, ponha `~/.local/bin` no `PATH`.
 
 A distribuição pública por DMG ainda está pendente. As versões publicadas aparecem em [Releases](https://github.com/macunaimaa/agent-hub/releases).
 
-Para compilar você mesmo (Xcode ou Command Line Tools com Swift 5.9+):
+O app roda no macOS 14 ou posterior. Para compilar, use um SDK do macOS que inclua as APIs de Liquid Glass do macOS 26. O build foi verificado com Xcode 27.0 e Swift 6.4.
 
 ```bash
 cd app/AgentHub
 swift build                 # desenvolvimento
 scripts/build-app.sh        # gera build/Agent Hub.app (universal, assinatura ad-hoc)
-scripts/make-icon.sh        # regera o ícone (desenhado por código em scripts/make-icon.swift)
+open "build/Agent Hub.app"
 ```
 
 ## Uso com agentes
@@ -93,8 +99,7 @@ em [`docs/estudo-ux.md`](docs/estudo-ux.md).
 - **Resumo por categoria** mostra a contagem e o último registro de cada tipo no projeto em foco. Clique em
   uma categoria para filtrar a linha do tempo ou recolha o resumo para dar mais espaço à lista.
 - **Linha do tempo** organiza a atividade do projeto por dia, tarefa e horário disponível. Os turnos mostram o
-  que o agente fez. Registros que só têm data aparecem como **Sem hora**. Abra **Estado do projeto** para
-  consultar o próximo passo.
+  que o agente fez. Registros que só têm data aparecem em **Registros do dia sem horário**. O próximo passo aparece no cabeçalho. Use **Ver estado completo** para consultar o objetivo e onde o agente parou.
 - **Ações da janela** incluem Nova anotação (⌘N), Buscar (⌘K), Precisa de você (pendências) e Conversas
   (comentários e respostas dos agentes).
 - **Inspetor**: campos do item, turnos das conversas e os comentários, com o compositor fixo embaixo (Return envia).
@@ -109,17 +114,17 @@ em [`docs/estudo-ux.md`](docs/estudo-ux.md).
 
 ## Arquitetura
 
-`hub/arquitetura.html` (abra no navegador) explica o ciclo de uma conversa, o que é garantido e o que depende do
+O [documento de arquitetura](hub/arquitetura.html) explica o ciclo de uma conversa, o que é garantido e o que depende do
 agente, o formato de cada arquivo, os modos de falha e o que fica salvo. O projeto de exemplo `hub/sistema-hub/`
-traz as decisões de design do próprio hub. O contrato entre app e CLI está em `SPEC.md`; o formato JSON do snapshot
-em `app/AgentHub/Sources/AgentHub/Core/Models.swift` e um exemplo real em `fixtures/snapshot.json`.
+traz as decisões de design do próprio hub. Consulte o [contrato entre o app e a CLI](SPEC.md), os [tipos do snapshot](app/AgentHub/Sources/AgentHub/Core/Models.swift) e um [exemplo de JSON](fixtures/snapshot.json).
 
 ```
 agent-hub/
   hub/            CLI (hub.py), protocolo, template de projeto, projeto de exemplo, arquitetura.html
   app/AgentHub/   pacote SwiftPM do app (Core, UI, Viz, Support) e scripts de build, DMG e release
   fixtures/       saída real de `hub snapshot`
-  docs/           screenshot e notas de release
+  docs/           guia HTML, estudo da interface e capturas de tela
+  tests/          testes da CLI em pastas temporárias
 ```
 
 ## Limitações
@@ -134,15 +139,37 @@ agent-hub/
 - Um usuário por hub; não há sincronização entre máquinas nem controle de concorrência além de arquivos append-only.
 - Estado de "lido" das respostas fica nas preferências do app, não no hub.
 
-## Desenvolvimento
+## Desenvolvimento e testes
+
+Na raiz do repositório, rode a suíte da CLI e compile o app. Os testes criam hubs temporários e exercitam o catálogo, os recursos de uma publicação, conflitos de importação e IDs de anotação inválidos.
+
+```bash
+python3 -m unittest discover -s tests -v
+swift build --package-path app/AgentHub
+```
+
+Para experimentar a biblioteca em um hub descartável, execute o bloco abaixo na raiz do repositório. Ao abrir o projeto **demo**, clique em **Arquivos HTML** e procure pelo guia.
+
+```bash
+(
+  export HUB_DIR="$(mktemp -d)"
+  cp hub/hub.py "$HUB_DIR/"
+  python3 hub/hub.py new demo
+  python3 hub/hub.py importar-html demo docs
+  python3 hub/hub.py html demo --json
+  app/AgentHub/scripts/build-app.sh
+  open -n --env HUB_DIR="$HUB_DIR" "app/AgentHub/build/Agent Hub.app"
+)
+```
+
 
 - O app nunca lê nem escreve o markdown do hub. Escrita nova = comando novo no `hub.py` (com saída JSON) + método em
   `HubCLI`. Texto livre do usuário vai sempre por stdin (`--texto -`).
 - Mudou o formato do snapshot: atualize `hub.py`, `Models.swift` e `fixtures/snapshot.json` juntos.
-- `AGENTHUB_SELECT="projeto|D-004"` abre o app direto num item e `AGENTHUB_VIEW=hoje|precisa|conversas` numa
+- `AGENTHUB_SELECT="projeto|D-004"` abre o app direto num item e `AGENTHUB_VIEW=precisa|conversas` numa
   vista (úteis para testes e capturas de tela).
 - Release: `VERSION=x.y.z app/AgentHub/scripts/release.sh` (Developer ID, notarização, grampo e Release no GitHub).
 
 ## Licença
 
-MIT. Veja `LICENSE`.
+MIT. Veja a [licença](LICENSE).

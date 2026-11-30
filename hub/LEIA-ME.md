@@ -1,35 +1,72 @@
-# Hub — rastreabilidade de projetos com agentes (v2)
+# Manual da CLI do Agent Hub
 
-Arquitetura completa: `arquitetura.html` (abra no navegador).
+A CLI usa Python 3.9+ e a biblioteca padrão. O armazenamento padrão é `~/hub/`. A variável `HUB_DIR` permite escolher outra pasta. Para a primeira instalação, siga o [README do projeto](../README.md#instalação).
 
-## Instalar (uma vez)
+## Começar um projeto
+
+Na pasta do repositório que deseja acompanhar, execute os comandos abaixo. Troque `atlas` pelo nome do projeto.
+
 ```bash
-cd ~/Downloads && unzip -o hub.zip
-python3 hub/hub.py install --dry-run     # mostra o que muda, não escreve nada
-python3 hub/hub.py install
-```
-Depois, no Codex: rode `/hooks` e confie nos dois hooks do hub (hooks não confiados são ignorados).
-Se `hub` não for encontrado: `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc`
-
-O install:
-- copia para `~/hub` (ou `$HUB_DIR`), sem tocar em projetos que já existem
-- cria o comando `hub`
-- adiciona 3 linhas em `~/.claude/CLAUDE.md` e `~/.codex/AGENTS.md`
-- adiciona os hooks SessionStart/Stop em `~/.claude/settings.json` e `~/.codex/hooks.json`, preservando os seus
-- libera escrita em `~/hub` (Claude: `additionalDirectories`; Codex: `writable_roots`)
-- faz backup `.bak-hub` de cada arquivo que altera; rodar de novo não duplica nada
-
-## Ligar um projeto
-```bash
-cd ~/work/meu-repo
-hub link meu-projeto     # cria .hub aqui e ~/hub/meu-projeto/
-hub context              # mostra o que o agente vai receber no início
+hub info
+hub adotar atlas
+hub context
 ```
 
-## Uso diário
-- `hub open`: dashboard. Comece por "Precisa de você" e responda depois do `→` em `duvidas.md`.
-- `hub stats`: quantas conversas com trabalho foram registradas.
-- `hub check`: registros malformados.
+`adotar` cria ou reutiliza o projeto, grava `.hub` e acrescenta instruções locais para os agentes. O hook procura o vínculo na pasta atual e em seus ancestrais. Em uma pasta sem vínculo, usa o projeto ativo definido por `hub ativar atlas`. Use `hub ativar --nenhum` para limpar essa escolha. Em clientes sem hooks, entregue ao agente a saída de `hub context`.
 
-## Cowork
-Não tem hooks. Dê acesso à pasta `~/hub` e cole a saída de `hub context` (rodado na pasta do projeto) nas instruções do projeto no Cowork.
+## Encontrar o comando
+
+| Tarefa | Comando |
+|---|---|
+| Ver todos os projetos e próximos passos | `hub ls` |
+| Consultar dúvidas e necessidades que dependem de você | `hub eu` |
+| Criar só a pasta de registros do projeto | `hub new atlas` |
+| Vincular a pasta atual ao projeto por meio de `.hub` | `hub link atlas` |
+| Consultar o próximo ID de decisão, necessidade, dado ou dúvida | `hub id atlas D`, trocando D por N, R ou Q conforme o tipo |
+| Gerar o painel do hub ou abri-lo no navegador | `hub index` ou `hub open` |
+| Procurar erros de formato ou ver adesão ao registro nos últimos sete dias | `hub check` ou `hub stats 7` |
+| Ler o mesmo estado consumido pelo app | `hub snapshot` |
+| Consultar todos os comandos e a sintaxe dos hooks | `hub help` |
+
+## Catalogar páginas HTML
+
+```bash
+hub html                 # projeto da pasta ou projeto ativo
+hub html atlas --json    # adequado para um agente ou script
+hub importar-html atlas "/caminho/para/relatorio.html"
+hub importar-html atlas "/caminho/para/pasta-da-publicacao"
+```
+
+A listagem percorre `viz/` e suas subpastas. Aceita `.html` e `.htm` em qualquer combinação de maiúsculas e minúsculas. O JSON contém uma lista de objetos com `titulo`, `arquivo` relativo ao projeto e `data`. A data vem do prefixo do nome quando disponível ou da modificação do arquivo. Uma biblioteca vazia devolve `[]`.
+
+A importação copia um arquivo ou uma pasta inteira de publicação, mantendo os caminhos relativos dos recursos. O destino ganha um prefixo de data se necessário. Se o destino existir, o comando recusa a operação e informa o nome em conflito. Na importação de pastas, entradas ocultas, links simbólicos e `node_modules` são ignorados. Para versões posteriores da mesma página, atualize a cópia em `viz/` ou importe uma publicação com outro nome.
+
+No snapshot, uma página na raiz de `viz/` mantém seu ID, por exemplo `V:2026-11-30_relatorio.html`. Uma página aninhada tem um ID como `V:2026-11-30_relatorio/mapas/index.html`. No app, abra **Arquivos HTML**, selecione a página e use **Abrir com** para escolher um aplicativo externo.
+
+## Anotar, responder e arquivar
+
+Execute o exemplo numa pasta vinculada a `atlas` que já tenha uma decisão `D-001`. O texto é lido de stdin. Guarde o ID retornado pela criação da anotação.
+
+```bash
+pergunta=$(printf '%s\n' 'Quando devemos rever esta decisão?' |
+  hub anotar atlas --tipo duvida_depois --alvo-item D-001 --texto - |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+hub promover atlas "$pergunta"
+hub context
+printf '%s\n' 'Na próxima revisão do projeto.' |
+  hub responder atlas "$pergunta" --autor agente:codex --texto -
+hub anotacoes atlas
+```
+
+Use `hub arquivar atlas "$pergunta"` quando encerrar a conversa. Para entregar a pergunta diretamente à próxima sessão do agente, crie a anotação com `--tipo perguntar_agente`. Para comentar um HTML, use `--alvo-viz viz/arquivo.html` com `--exato`, `--prefixo` e `--sufixo`. Para uma sessão, use `--alvo-sessao sessoes/arquivo.md`. Responder, promover ou arquivar exige um ID de anotação existente no projeto.
+
+## Diagnóstico rápido
+
+| Sintoma | O que conferir |
+|---|---|
+| O shell não encontra `hub` | Confira se `~/.local/bin` está no `PATH`. O instalador cria o comando nesse diretório. |
+| O app e o terminal mostram projetos diferentes | Confira o valor de `HUB_DIR` nos dois processos e o vínculo informado por `hub info`. |
+| Uma pergunta ainda está na fila | Confira a pergunta em `hub context` na pasta vinculada e inicie uma nova conversa com os hooks habilitados. |
+| Um HTML abre sem imagens ou estilos | Importe a pasta da publicação e confira os caminhos relativos na cópia de `viz/`. |
+
+Os formatos de escrita dos agentes estão no [protocolo](PROTOCOLO.md). Para entender como hooks, arquivos e snapshot se relacionam, consulte a [arquitetura do hub](arquitetura.html).
