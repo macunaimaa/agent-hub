@@ -12,6 +12,12 @@ Idioma da interface: português do Brasil. Sem emojis.
 > resumo por categoria e atividade por dia, tarefa e horário. O detalhe abre no inspetor e o HTML ocupa a área
 > principal. O desenho da janela está em `docs/estudo-ux.md`.
 
+## Biblioteca de HTML por projeto
+
+A ação **Arquivos HTML** abre uma lista pesquisável de páginas em `viz/`, incluindo subpastas. A CLI reconhece extensões HTML e HTM sem distinção de caixa. Os IDs antigos continuam válidos. Duas páginas com o mesmo nome em pastas diferentes recebem IDs distintos pelo caminho relativo. O snapshot conserva o mesmo esquema JSON.
+
+O leitor usa WebKit e abre links entre páginas catalogadas com o contexto do arquivo de destino. A trilha permite voltar ao arquivo ou à biblioteca. **Abrir com** oferece o aplicativo padrão, um seletor de aplicativo e o Finder. **Importar…** usa `hub importar-html <projeto> <arquivo-ou-pasta>`. Uma pasta de publicação conserva os recursos relativos. O comando `hub html [projeto] [--json]` consulta as páginas pelo terminal.
+
 ## Regras gerais (obrigatórias)
 
 - Swift 5.9+, SwiftUI, macOS 14+. Sem dependências externas (sem pacotes SPM de terceiros).

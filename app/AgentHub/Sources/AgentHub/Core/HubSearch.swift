@@ -7,15 +7,17 @@ struct HubLocation: Hashable, Codable {
     var threadID: String? = nil
     var messageID: String? = nil
     var projectState: Bool? = nil
+    var fragment: String? = nil
 
     init(project: String, itemID: String? = nil, turnIndex: Int? = nil,
-         threadID: String? = nil, messageID: String? = nil, projectState: Bool? = nil) {
+         threadID: String? = nil, messageID: String? = nil, projectState: Bool? = nil, fragment: String? = nil) {
         self.project = project
         self.itemID = itemID
         self.turnIndex = turnIndex
         self.threadID = threadID
         self.messageID = messageID
         self.projectState = projectState
+        self.fragment = fragment
     }
 
     init(_ entry: ActivityEntry) {

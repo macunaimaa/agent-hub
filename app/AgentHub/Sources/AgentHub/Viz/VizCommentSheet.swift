@@ -77,7 +77,10 @@ struct VizReader: View {
     @EnvironmentObject var store: HubStore
     let project: HubProject
     let item: HubItem          // tipo viz, item.caminho = caminho absoluto, item.arquivo = "viz/x.html"
+    var fragment: String? = nil
     var backTitle = "Voltar"
+    var onInspect: () -> Void = {}
+    var openPage: (HubLocation) -> Void
     var onClose: () -> Void
 
     @State private var pendingSelection: VizSelection?
@@ -107,9 +110,14 @@ struct VizReader: View {
                 VizWebView(
                     fileURL: url,
                     readAccessURL: URL(fileURLWithPath: project.caminho, isDirectory: true),
-                    highlights: highlights,
+                    fragment: fragment, highlights: highlights,
                     onSelection: { pendingSelection = $0 },
-                    onHighlightClick: { store.focusedThreadID = $0 }
+                    onHighlightClick: { store.focusedThreadID = $0; onInspect() },
+                    followPage: { url in
+                        guard let page = project.htmlPage(at: url) else { return false }
+                        openPage(HubLocation(project: project.nome, itemID: page.id, fragment: URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment))
+                        return true
+                    }
                 )
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding([.horizontal, .bottom], 10)
@@ -154,14 +162,7 @@ struct VizReader: View {
                     .lineLimit(1)
             }
             Spacer()
-            Button {
-                if let url = fileURL { NSWorkspace.shared.open(url) }
-            } label: {
-                Image(systemName: "safari")
-            }
-            .secondaryButton()
-            .help("Abrir no navegador")
-            .disabled(fileURL == nil)
+            if let url = fileURL { OpenHTMLMenu(url: url) }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)

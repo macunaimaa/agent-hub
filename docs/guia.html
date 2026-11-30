@@ -25,7 +25,7 @@
 </header>
 <div class="layout">
 <nav aria-label="Neste guia"><strong>Neste guia</strong>
-<a href="#janela">Ler a janela</a><a href="#investigar">Investigar uma decisão</a><a href="#conversar">Conversar com o agente</a><a href="#preparar">Preparar o hub</a><a href="#terminal">Usar a CLI</a><a href="#arquivos">Entender os arquivos</a>
+<a href="#janela">Ler a janela</a><a href="#investigar">Investigar uma decisão</a><a href="#biblioteca">Reabrir um HTML</a><a href="#conversar">Conversar com o agente</a><a href="#preparar">Preparar o hub</a><a href="#terminal">Usar a CLI</a><a href="#arquivos">Entender os arquivos</a>
 </nav>
 <main>
 <section id="janela">
@@ -47,6 +47,16 @@
 <li>O rascunho é salvo neste Mac enquanto você digita. Reabra-o em <strong>Rascunhos</strong>, no alto à direita. Ele começa fixado e guarda o vínculo com o registro. Para aproveitar o texto em uma conversa, use <strong>Copiar Markdown</strong> e cole no compositor.</li>
 </ol>
 <p class="note">A trilha pode mostrar <strong>Busca por “cache” › P1 · Atlas › D-002 › Rascunho</strong>. Clique no projeto para subir à linha do tempo, em D-002 para reler a decisão ou na busca para retomar os resultados. A seta ou <kbd>⌘ [</kbd> volta um passo. Em janelas estreitas, os níveis anteriores ficam no menu de reticências.</p>
+</section>
+<section id="biblioteca">
+<h2>Reabrir um HTML</h2>
+<p>Escolha um projeto e clique em <strong>Arquivos HTML</strong> ao lado do nome. A biblioteca reúne as páginas de <code>viz/</code> e das subpastas, inclusive relatórios antigos. Filtre pelo título ou por parte do caminho. Clique em uma linha para ler no próprio app. A seta da trilha volta à biblioteca e preserva o filtro.</p>
+<p>Use <strong>Importar…</strong> para copiar um HTML independente. Se o relatório tiver imagens, CSS, scripts ou outras páginas locais, selecione a pasta da publicação. A estrutura interna é preservada. Um agente também pode gravar o relatório diretamente em <code>viz/</code>. Para páginas em português, declare <code>&lt;meta charset="utf-8"&gt;</code> no cabeçalho do HTML gerado. Em <strong>Abrir com</strong>, escolha o aplicativo padrão, outro aplicativo instalado ou a opção de mostrar o arquivo no Finder.</p>
+<pre><code>hub html atlas
+hub html atlas --json
+hub importar-html atlas "/caminho/para/relatorio.html"
+hub importar-html atlas "/caminho/para/publicacao"</code></pre>
+<p>Substitua os caminhos pelos seus. Na pasta vinculada, <code>hub html</code> usa o projeto atual. Cada importação cria uma cópia em <code>viz/</code>. Para atualizar a página que o app acompanha, o agente deve editar a cópia do projeto. Nomes existentes são preservados.</p>
 </section>
 <section id="conversar">
 <h2>Conversar com o agente</h2>

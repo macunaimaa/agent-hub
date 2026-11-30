@@ -47,8 +47,7 @@ Se `hub` não for encontrado, ponha `~/.local/bin` no `PATH`.
 
 ### 2. O app
 
-Baixe o `AgentHub-<versão>.dmg` em [Releases](https://github.com/macunaimaa/agent-hub/releases), abra e arraste
-o Agent Hub para Aplicativos. O DMG é assinado com Developer ID e notarizado pela Apple.
+A distribuição pública por DMG ainda está pendente. As versões publicadas aparecem em [Releases](https://github.com/macunaimaa/agent-hub/releases).
 
 Para compilar você mesmo (Xcode ou Command Line Tools com Swift 5.9+):
 
@@ -100,6 +99,7 @@ em [`docs/estudo-ux.md`](docs/estudo-ux.md).
   (comentários e respostas dos agentes).
 - **Inspetor**: campos do item, turnos das conversas e os comentários, com o compositor fixo embaixo (Return envia).
   Tipos de comentário: Comentário, Perguntar ao agente, Dúvida para depois, Entendi, Não entendi.
+- **Arquivos HTML** reúne as páginas em `viz/` por projeto. Importe uma página ou uma pasta com recursos, filtre por título ou caminho e use **Abrir com** para escolher um aplicativo externo. No terminal, use `hub html [projeto] [--json]` e `hub importar-html <projeto> <arquivo-ou-pasta>`.
 - **Visualizações**: o HTML ocupa a área principal e os comentários ficam no inspetor. Selecione um trecho e clique
   em "Comentar"; os trechos comentados ficam destacados e clicar num deles leva ao comentário.
 - **Captura rápida**: ícone na barra de menus ou atalho global ⌥⌘H, de qualquer app.

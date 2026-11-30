@@ -15,6 +15,7 @@ struct ActivityView: View {
     var openLocation: (HubLocation) -> Void = { _ in }
     var showState: Binding<Bool> = .constant(false)
     var openPending: () -> Void = {}
+    var openLibrary: () -> Void = {}
     var editAppearance: () -> Void = {}
     var onFocus: ((ActivityEntry) -> Void)? = nil
     var homeRequest = 0
@@ -197,6 +198,10 @@ struct ActivityView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 4)
                 HStack(spacing: 8) {
+                    Button(action: openLibrary) {
+                        Label("Arquivos HTML", systemImage: "doc.richtext")
+                    }
+                    .secondaryButton()
                     Button(action: showNotes) {
                         Label("Notas", systemImage: "note.text")
                     }

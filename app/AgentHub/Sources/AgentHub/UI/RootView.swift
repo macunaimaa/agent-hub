@@ -34,6 +34,8 @@ struct RootView: View {
         var position: ActivityEntry.ID?
         var location: HubLocation?
         var inspector = false
+        var libraryFilter: String?
+        var libraryPosition: String?
         var categoriesExpanded = true
     }
 
@@ -48,6 +50,7 @@ struct RootView: View {
         let projectState: Bool
         let query: String
         let scope: SearchScope
+        let library: Bool
         let searching: Bool
         let resultPosition: HubLocation?
         let resultSelection: HubLocation?
@@ -83,6 +86,7 @@ struct RootView: View {
     @State private var updatePosition: HubLocation?
     @State private var updateProject: String?
     @State private var activeUpdates: [ProjectUpdate] = []
+    @State private var showLibrary = false
     @State private var homeRequest = 0
     @State private var showProjectState = false
     @State private var focusSession: FocusSession?
@@ -212,6 +216,7 @@ struct RootView: View {
         .onExitCommand {
             if focusSession != nil { leaveFocus() }
             else if searchVisible { closeSearch() }
+            else if showLibrary, let last = history.last { restore(last) }
             else if store.selectedItem?.kind == .viz { closeVisualization() }
             else if showInspector { showInspector = false }
         }
@@ -268,16 +273,31 @@ struct RootView: View {
         } else if let name = updateProject {
             updatesView(name)
         } else if let project = store.selectedProject {
-            if let item = store.selectedItem, item.kind == .viz {
-                VizReader(project: project, item: item,
+            if showLibrary {
+                HTMLLibrary(project: project, filter: reading(project.nome, \.libraryFilter),
+                            position: reading(project.nome, \.libraryPosition)) { page in
+                    open(HubLocation(project: project.nome, itemID: page.id), source: "Arquivos HTML")
+                    showInspector = false
+                }
+                .id(project.nome)
+            } else if let item = store.selectedItem, item.kind == .viz {
+                VizReader(project: project, item: item, fragment: currentLocation?.fragment,
                           backTitle: history.last.map { "Voltar · " + $0.title } ?? "Voltar à linha do tempo",
-                          onClose: closeVisualization)
+                          onInspect: { showInspector = true }, openPage: { target in
+                              open(target)
+                              showInspector = false
+                          }, onClose: closeVisualization)
             } else {
                 ActivityView(scope: .project(project.nome), open: { open(HubLocation($0), source: "Linha do tempo") },
                              showNotes: { open(HubLocation(project: project.nome)) },
                              openLocation: { open($0) }, showState: $showProjectState,
                              openPending: { openPending(project.nome) },
-                             editAppearance: { editAppearance(project.nome) },
+                             openLibrary: {
+                                 remember()
+                                 closeSearch()
+                                 showInspector = false
+                                 showLibrary = true
+                             }, editAppearance: { editAppearance(project.nome) },
                              onFocus: { enterFocus(HubLocation($0), source: "Linha do tempo") }, homeRequest: homeRequest, kindFilter: reading(project.nome, \.kind), searchText: reading(project.nome, \.query),
                              position: reading(project.nome, \.position),
                              categoriesExpanded: reading(project.nome, \.categoriesExpanded))
@@ -425,6 +445,7 @@ struct RootView: View {
         focusSession = nil
         closeSearch()
         updateProject = nil
+        showLibrary = false
         history = []
         origin = nil
         updatePosition = nil
@@ -461,6 +482,7 @@ struct RootView: View {
     }
 
     private func display(_ location: HubLocation) {
+        showLibrary = false
         focusSession = nil
         updateProject = nil
         store.visit(location.project)
@@ -478,12 +500,13 @@ struct RootView: View {
             return nil
         }
         return HubLocation(project: project, itemID: store.selectedItemID, turnIndex: store.selectedTurnIndex,
-                           threadID: store.focusedThreadID, messageID: store.focusedMessageID)
+                           threadID: store.focusedThreadID, messageID: store.focusedMessageID,
+                           fragment: readings[project]?.location.flatMap { $0.itemID == store.selectedItemID ? $0.fragment : nil })
     }
 
     private var focusTarget: HubLocation? {
         if searchVisible { return searchSelection }
-        if updateProject != nil { return nil }
+        if updateProject != nil || showLibrary { return nil }
         return visibleLocation ?? currentLocation
     }
 
@@ -511,7 +534,7 @@ struct RootView: View {
 
     private var visibleLocation: HubLocation? {
         if let focusSession { return focusSession.location }
-        guard !searchVisible, updateProject == nil, let name = store.selectedProjectName else { return nil }
+        guard !searchVisible, !showLibrary, updateProject == nil, let name = store.selectedProjectName else { return nil }
         if showInspector || store.selectedItem?.kind == .viz {
             return currentLocation ?? HubLocation(project: name)
         }
@@ -523,7 +546,7 @@ struct RootView: View {
         if let id = location.messageID ?? location.threadID { return id }
         if let index = location.turnIndex { return "Turno " + String(index + 1) }
         if let id = location.itemID {
-            return id.hasPrefix("S:") || id.hasPrefix("V:") ? (id as NSString).lastPathComponent : id
+            return id.hasPrefix("S:") || id.hasPrefix("V:") ? (String(id.dropFirst(2)) as NSString).lastPathComponent : id
         }
         return "Notas do projeto"
     }
@@ -532,6 +555,7 @@ struct RootView: View {
         if focusSession != nil { return "Rascunho" }
         if searchVisible { return searchTitle }
         if updateProject != nil { return "Atualizações" }
+        if showLibrary { return "Arquivos HTML" }
         return visibleLocation.map(locationLabel) ?? "Linha do tempo"
     }
 
@@ -559,8 +583,9 @@ struct RootView: View {
 
     private func projectHome(_ project: String) {
         homeRequest += 1
-        guard visibleLocation != nil || searchVisible || updateProject != nil else { return }
+        guard visibleLocation != nil || searchVisible || showLibrary || updateProject != nil else { return }
         remember()
+        showLibrary = false
         readings[project, default: Reading()].position = nil
         focusSession = nil
         closeSearch()
@@ -578,7 +603,7 @@ struct RootView: View {
                              reading: readings[project, default: Reading()],
                              selection: currentLocation ?? HubLocation(project: project),
                              focus: focusSession, inspector: showInspector, projectState: showProjectState,
-                             query: searchQuery, scope: searchScope, searching: searchVisible,
+                             query: searchQuery, scope: searchScope, library: showLibrary, searching: searchVisible,
                              resultPosition: searchPosition, resultSelection: searchSelection,
                              globalPosition: globalPosition, updateProject: updateProject, updates: activeUpdates,
                              updatePosition: updatePosition, terms: store.findTerms, field: store.focusedField,
@@ -600,6 +625,7 @@ struct RootView: View {
         showProjectState = point.projectState
         searchQuery = point.query
         searchScope = point.scope
+        showLibrary = point.library
         searchVisible = point.searching
         searchPosition = point.resultPosition
         searchSelection = point.resultSelection

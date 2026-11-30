@@ -5,14 +5,16 @@ import CoreServices
 /// no máximo uma vez por `latency`. Eventos só do índice na raiz do hub são ignorados
 /// (o próprio hub regenera esse arquivo).
 final class FileWatcher {
-    fileprivate let path: String
+    private let path: String
     private let latency: TimeInterval
     private let onChange: () -> Void
     private var stream: FSEventStreamRef?
+    fileprivate let dashboard: String
     private var lastFire: Date?
     private var pendingFire: DispatchWorkItem?
 
     init(path: String, latency: TimeInterval = 0.3, onChange: @escaping () -> Void) {
+        self.dashboard = URL(fileURLWithPath: path).appendingPathComponent("index.html").standardizedFileURL.path
         self.path = path
         self.latency = latency
         self.onChange = onChange
@@ -104,7 +106,7 @@ private let fileWatcherCallback: FSEventStreamCallback = { _, info, count, rawPa
     var relevant = false
     for i in 0..<count {
         let path = String(cString: cPaths[i])
-        if URL(fileURLWithPath: path).standardizedFileURL.path != URL(fileURLWithPath: watcher.path).appendingPathComponent("index.html").standardizedFileURL.path {
+        if URL(fileURLWithPath: path).standardizedFileURL.path != watcher.dashboard {
             relevant = true
             break
         }

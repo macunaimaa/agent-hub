@@ -25,6 +25,7 @@ Instalação
   hub install [--dry-run]    instala em ~/hub, protocolo + hooks no Claude Code e no Codex
 
 App (Agent Hub) — saída em JSON
+  hub html [projeto] [--json]   lista páginas HTML; usa a pasta vinculada ou o projeto ativo
   hub importar-html <projeto> <arquivo-ou-pasta>   copia uma página ou uma pasta de páginas e recursos para viz/
   hub snapshot               estado completo do hub (projetos, itens, anotações, fila, saúde, stats)
   hub ativar <projeto>       projeto ativo (usado pelo hook quando a pasta não tem .hub); --nenhum limpa
@@ -160,6 +161,28 @@ def viz_date(path: Path) -> str:
         return dt.date.fromtimestamp(path.stat().st_mtime).isoformat()
 
 
+def cmd_html(args: list) -> None:
+    import argparse
+    parser = argparse.ArgumentParser(prog="hub html")
+    parser.add_argument("projeto", nargs="?")
+    parser.add_argument("--json", action="store_true")
+    options = parser.parse_args(args)
+    name = options.projeto or find_project(Path.cwd())[0]
+    if not name or HUB / name not in projects():
+        sys.exit("indique um projeto existente: hub html <projeto>")
+    folder = HUB / name / "viz"
+    pages = [{"titulo": html_title(f), "arquivo": f.relative_to(folder.parent).as_posix(),
+              "data": viz_date(f)} for f in viz_files(folder)]
+    pages.sort(key=lambda p: (p["data"], p["arquivo"]), reverse=True)
+    if options.json:
+        print(json.dumps(pages, ensure_ascii=False))
+    elif pages:
+        for page in pages:
+            print(f"{page['data']}  {page['titulo']}  {page['arquivo']}")
+    else:
+        print(f"{name} ainda não tem páginas em viz/.")
+
+
 def cmd_import_html(project: str, source_name: str) -> None:
     path = HUB / project
     if path not in projects():
@@ -171,7 +194,7 @@ def cmd_import_html(project: str, source_name: str) -> None:
         sys.exit("este arquivo ou pasta já está na biblioteca do projeto")
     is_folder = source.is_dir()
     if is_folder:
-        if HUB.resolve().is_relative_to(source) or not next(viz_files(source), None):
+        if folder.resolve().is_relative_to(source) or not next(viz_files(source), None):
             sys.exit("selecione uma pasta de páginas HTML e seus recursos")
     elif not source.is_file() or source.suffix.lower() not in (".html", ".htm"):
         sys.exit("selecione um arquivo HTML ou uma pasta com páginas HTML")
@@ -1064,6 +1087,8 @@ def cmd_app(argv: list) -> None:
         autor = args.autor if args.autor == "formiga" or args.autor.startswith("agente") else "agente:" + args.autor
         rec = append_anot(args.projeto, {"autor": autor, "tipo": "resposta", "pai": args.id, "texto": _texto(args)})
     elif args.cmd in ("promover", "arquivar"):
+        if args.id not in {t["id"] for t in threads(args.projeto)}:
+            sys.exit(f"anotação não encontrada: {args.id}")
         rec = append_anot(args.projeto, {"autor": "formiga", "tipo": args.cmd, "pai": args.id})
     elif args.cmd == "ativar":
         if args.nenhum or not args.projeto:
@@ -1317,6 +1342,8 @@ def main(argv: list) -> None:
             cmd_info()
         elif cmd == "adotar":
             cmd_adotar(rest[0])
+        elif cmd == "html":
+            cmd_html(argv[1:])
         elif cmd == "importar-html":
             cmd_import_html(argv[1], argv[2])
         elif cmd == "snapshot":

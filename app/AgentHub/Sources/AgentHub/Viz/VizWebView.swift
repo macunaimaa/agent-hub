@@ -22,9 +22,12 @@ struct VizHighlight: Codable, Equatable {
 struct VizWebView: NSViewRepresentable {
     let fileURL: URL                     // HTML a exibir
     let readAccessURL: URL               // pasta do projeto (permite CSS/imagens relativas)
+    var fragment: String? = nil
     let highlights: [VizHighlight]
     var onSelection: (VizSelection) -> Void
     var onHighlightClick: (String) -> Void   // id da anotação
+
+    var followPage: ((URL) -> Bool)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -48,18 +51,22 @@ struct VizWebView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.followPage = followPage
         coordinator.onSelection = onSelection
         coordinator.onHighlightClick = onHighlightClick
         coordinator.highlights = highlights
 
         let mtime = modificationDate(of: fileURL)
-        let needsLoad = coordinator.loadedURL != fileURL || coordinator.loadedMTime != mtime
+        var components = URLComponents(url: fileURL, resolvingAgainstBaseURL: false)
+        components?.fragment = fragment
+        let requestedURL = components?.url ?? fileURL
+        let needsLoad = coordinator.loadedURL != requestedURL || coordinator.loadedMTime != mtime
         if needsLoad {
-            coordinator.loadedURL = fileURL
+            coordinator.loadedURL = requestedURL
             coordinator.loadedMTime = mtime
             coordinator.isLoaded = false
             coordinator.appliedJSON = nil
-            webView.loadFileURL(fileURL, allowingReadAccessTo: readAccessURL)
+            webView.loadFileURL(requestedURL, allowingReadAccessTo: readAccessURL)
         } else {
             coordinator.applyHighlights(in: webView)
         }
@@ -75,6 +82,7 @@ struct VizWebView: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
+        var followPage: ((URL) -> Bool)?
         var onSelection: (VizSelection) -> Void = { _ in }
         var onHighlightClick: (String) -> Void = { _ in }
         var highlights: [VizHighlight] = []
@@ -139,6 +147,13 @@ struct VizWebView: NSViewRepresentable {
             guard let url = navigationAction.request.url,
                   let scheme = url.scheme?.lowercased() else {
                 decisionHandler(.allow)
+                return
+            }
+            if url.isFileURL, navigationAction.navigationType == .linkActivated,
+               navigationAction.targetFrame?.isMainFrame != false,
+               url.standardizedFileURL.path != loadedURL?.standardizedFileURL.path,
+               followPage?(url) == true {
+                decisionHandler(.cancel)
                 return
             }
             let isWeb = scheme == "http" || scheme == "https"

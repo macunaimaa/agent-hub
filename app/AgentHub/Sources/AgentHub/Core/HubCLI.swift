@@ -52,6 +52,10 @@ struct HubCLI {
         return try JSONDecoder().decode(HubSnapshot.self, from: data)
     }
 
+    func importHTML(project: String, source: URL) async throws {
+        _ = try await run(["importar-html", project, source.path])
+    }
+
     func annotate(project: String, kind: AnnotationKind, text: String, target: AnnotationTarget) async throws {
         var args = ["anotar", project, "--tipo", kind.rawValue]
         switch target.tipo {

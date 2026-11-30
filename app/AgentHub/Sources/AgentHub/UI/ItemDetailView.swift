@@ -292,7 +292,12 @@ struct FocusSourceView: View {
         if location.threadID == nil, item?.kind == .viz, let project, let path = item?.caminho {
             VizWebView(fileURL: URL(fileURLWithPath: path),
                        readAccessURL: URL(fileURLWithPath: project.caminho, isDirectory: true),
-                       highlights: [], onSelection: { _ in }, onHighlightClick: { _ in })
+                       fragment: location.fragment, highlights: [], onSelection: { _ in }, onHighlightClick: { _ in },
+                       followPage: { url in
+                           guard let page = project.htmlPage(at: url) else { return false }
+                           open(HubLocation(project: project.nome, itemID: page.id, fragment: URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment))
+                           return true
+                       })
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
