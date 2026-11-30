@@ -41,7 +41,7 @@ struct QuickCaptureView: View {
                     }
                 } label: {
                     chipLabel(symbol: "number", text: project.isEmpty ? "Projeto" : project,
-                              color: project.isEmpty ? .secondary : projectColor(project))
+                              color: project.isEmpty ? .secondary : store.color(for: project))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
@@ -146,90 +146,5 @@ struct QuickCaptureView: View {
 
     private func closeWindowIfNeeded() {
         if style == .window { NSApp.keyWindow?.close() }
-    }
-}
-
-/// Paleta de busca (⌘K) em todos os projetos.
-struct SearchPalette: View {
-    @EnvironmentObject var store: HubStore
-    var onPick: (String, String) -> Void
-    var onCancel: () -> Void
-
-    @State private var query = ""
-    @State private var highlighted = 0
-    @FocusState private var focused: Bool
-
-    private var results: [(project: HubProject, item: HubItem)] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else {
-            // Sem busca: os mais recentes.
-            return store.projects.flatMap { p in p.itens.map { (project: p, item: $0) } }
-                .sorted { ($0.item.data, $0.item.ordem) > ($1.item.data, $1.item.ordem) }
-                .prefix(8).map { $0 }
-        }
-        func hit(_ s: String) -> Bool { s.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-        return store.projects.flatMap { p in
-            p.itens.filter { hit($0.titulo) || hit($0.id) || hit($0.texto) }.map { (project: p, item: $0) }
-        }
-        .sorted { ($0.item.data, $0.item.ordem) > ($1.item.data, $1.item.ordem) }
-        .prefix(30).map { $0 }
-    }
-
-    var body: some View {
-        let list = results
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Buscar decisões, dados, dúvidas, conversas…", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 16))
-                    .focused($focused)
-                    .onSubmit { pick(list) }
-                    .onKeyPress(.downArrow) { highlighted = min(highlighted + 1, max(list.count - 1, 0)); return .handled }
-                    .onKeyPress(.upArrow) { highlighted = max(highlighted - 1, 0); return .handled }
-            }
-            .padding(14)
-            Divider()
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        if query.isEmpty {
-                            Text("Recentes").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                                .padding(.horizontal, 10).padding(.top, 8)
-                        }
-                        if list.isEmpty {
-                            Text("Nada encontrado.").foregroundStyle(.secondary).padding(14)
-                        }
-                        ForEach(Array(list.enumerated()), id: \.offset) { index, r in
-                            HStack(spacing: 10) {
-                                KindMarker(kind: r.item.kind, size: 18)
-                                Text(r.item.titulo.isEmpty ? r.item.arquivo : r.item.titulo).lineLimit(1)
-                                Spacer()
-                                ProjectTag(name: r.project.nome)
-                            }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(RoundedRectangle(cornerRadius: 7)
-                                .fill(index == highlighted ? Theme.accent.opacity(0.13) : .clear))
-                            .contentShape(Rectangle())
-                            .onTapGesture { onPick(r.project.nome, r.item.id) }
-                            .id(index)
-                        }
-                    }
-                    .padding(6)
-                }
-                .onChange(of: highlighted) { _, i in proxy.scrollTo(i) }
-            }
-            .frame(height: 320)
-        }
-        .frame(width: 560)
-        .onAppear { focused = true }
-        .onChange(of: query) { _, _ in highlighted = 0 }
-        .onExitCommand(perform: onCancel)
-    }
-
-    private func pick(_ list: [(project: HubProject, item: HubItem)]) {
-        guard list.indices.contains(highlighted) else { return }
-        onPick(list[highlighted].project.nome, list[highlighted].item.id)
     }
 }

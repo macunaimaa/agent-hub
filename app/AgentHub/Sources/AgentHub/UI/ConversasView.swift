@@ -4,8 +4,10 @@ import SwiftUI
 /// Caixa de entrada de todas as threads: perguntas na fila, respostas dos agentes, dúvidas para depois.
 struct ConversasView: View {
     @EnvironmentObject var store: HubStore
-    var open: (String, String?) -> Void
-    @State private var filter: Filter = .todas
+    @Environment(\.projectAccent) private var accent
+    @Binding var filter: Filter
+    @Binding var position: HubLocation?
+    var open: (HubLocation) -> Void
 
     enum Filter: String, CaseIterable, Identifiable {
         case todas, naoLidas, naFila, respondidas, paraDepois
@@ -45,7 +47,7 @@ struct ConversasView: View {
                                     .font(.system(size: 12, weight: selected ? .semibold : .regular))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 5)
-                                    .glassCapsule(tint: selected ? Theme.accent : nil)
+                                    .glassCapsule(tint: selected ? accent : nil)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -63,13 +65,19 @@ struct ConversasView: View {
                     ForEach(rows, id: \.thread.id) { row in
                         ConversationRow(project: row.project, thread: row.thread,
                                         isSelected: isSelected(row.project, row.thread)) {
-                            open(row.project, itemID(for: row.thread, in: row.project))
+                            if let project = store.project(named: row.project) {
+                                open(HubLocation(project: project, thread: row.thread,
+                                                 messageID: row.thread.respostas.last?.id))
+                            }
                         }
+                        .id(HubLocation(project: row.project, threadID: row.thread.id))
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.bottom, 40)
             }
         }
+        .scrollPosition(id: $position, anchor: .top)
         .navigationTitle("Conversas")
     }
 
@@ -97,6 +105,7 @@ struct ConversasView: View {
 
 private struct ConversationRow: View {
     @EnvironmentObject var store: HubStore
+    @Environment(\.projectAccent) private var accent
     let project: String
     let thread: AnnotationThread
     let isSelected: Bool
@@ -111,7 +120,7 @@ private struct ConversationRow: View {
             ZStack(alignment: .topTrailing) {
                 Avatar(autor: last?.autor ?? thread.autor)
                 if unread {
-                    Circle().fill(Theme.accent).frame(width: 8, height: 8).offset(x: 2, y: -2)
+                    Circle().fill(accent).frame(width: 8, height: 8).offset(x: 2, y: -2)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -148,7 +157,7 @@ private struct ConversationRow: View {
         .padding(.horizontal, 10)
         .background(
             RoundedRectangle(cornerRadius: Theme.rowCorner, style: .continuous)
-                .fill(isSelected ? Theme.accent.opacity(0.11) : (hovering ? Color.primary.opacity(0.04) : .clear))
+                .fill(isSelected ? accent.opacity(0.11) : (hovering ? Color.primary.opacity(0.04) : .clear))
         )
         .overlay(alignment: .bottom) {
             if !isSelected && !hovering {

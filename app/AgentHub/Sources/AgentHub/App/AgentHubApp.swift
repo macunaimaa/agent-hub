@@ -23,9 +23,10 @@ struct AgentHubApp: App {
             RootView()
                 .environmentObject(store)
                 .registersWindowOpener()
-                .frame(minWidth: 960, minHeight: 640)
+                .frame(minWidth: 1_040, minHeight: 640)
                 .task { store.start() }
         }
+        .defaultSize(width: 1_160, height: 760)
         .commands {
             CommandGroup(after: .toolbar) {
                 Button("Recarregar") {

@@ -5,6 +5,7 @@ import SwiftUI
 struct InspectorView: View {
     @EnvironmentObject var store: HubStore
     var onClose: () -> Void
+    var open: (HubLocation) -> Void
 
     var body: some View {
         if let project = store.selectedProject {
@@ -17,7 +18,7 @@ struct InspectorView: View {
                             if let item {
                                 ItemHeader(project: project, item: item)
                                 if item.kind != .viz {
-                                    ItemFields(item: item)
+                                    ItemFields(project: project, item: item, open: open)
                                 }
                             } else {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -31,9 +32,17 @@ struct InspectorView: View {
                         }
                         .padding(20)
                     }
-                    .onChange(of: store.focusedThreadID) { _, id in
+                    .onChange(of: store.focusedMessageID ?? store.focusedThreadID, initial: true) { _, id in
                         guard let id else { return }
-                        withAnimation { proxy.scrollTo(id, anchor: .center) }
+                        proxy.scrollTo(id, anchor: .center)
+                    }
+                    .onChange(of: store.focusedField, initial: true) { _, field in
+                        guard let field, store.selectedTurnIndex == nil, store.focusedThreadID == nil else { return }
+                        proxy.scrollTo(FieldAnchor(key: field), anchor: .top)
+                    }
+                    .onChange(of: store.selectedTurnIndex, initial: true) { _, index in
+                        guard let index else { return }
+                        proxy.scrollTo(TurnAnchor(index: index), anchor: .top)
                     }
                     .onChange(of: threadCount) { _, _ in
                         withAnimation { proxy.scrollTo("fim", anchor: .bottom) }
@@ -52,6 +61,8 @@ struct InspectorView: View {
 }
 
 private struct ItemHeader: View {
+    @EnvironmentObject var store: HubStore
+    @Environment(\.projectAccent) private var accent
     let project: HubProject
     let item: HubItem
 
@@ -68,7 +79,7 @@ private struct ItemHeader: View {
                 Spacer()
                 ProjectTag(name: project.nome)
             }
-            Text(item.titulo.isEmpty ? item.arquivo : item.titulo)
+            Text(highlighted(item.titulo.isEmpty ? item.arquivo : item.titulo, terms: store.findTerms, accent: accent))
                 .font(.system(size: 19, weight: .bold))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -78,6 +89,8 @@ private struct ItemHeader: View {
                     MetaChip(symbol: "checkmark", text: "feito")
                 } else if !item.status.isEmpty {
                     MetaChip(symbol: "flag", text: item.status)
+                } else if item.feito == false && item.resposta?.isEmpty != false {
+                    MetaChip(symbol: "clock", text: "Aberta")
                 }
                 Button {
                     let url = item.caminho.map { URL(fileURLWithPath: $0) }
@@ -87,6 +100,7 @@ private struct ItemHeader: View {
                     MetaChip(symbol: item.kind == .viz ? "safari" : "doc.text", text: item.arquivo)
                 }
                 .buttonStyle(.plain)
+                .id(FieldAnchor(key: "arquivo"))
                 .help(item.kind == .viz ? "Abrir no navegador" : "Abrir o arquivo no editor padrão")
             }
         }
@@ -110,12 +124,16 @@ private struct MetaChip: View {
 }
 
 private struct ItemFields: View {
+    @EnvironmentObject var store: HubStore
+    @Environment(\.projectAccent) private var accent
+    let project: HubProject
     let item: HubItem
+    var open: (HubLocation) -> Void
 
     /// Campos mais úteis primeiro; o resto em ordem alfabética. Status já aparece no cabeçalho.
     private static let preferredOrder = [
-        "contexto", "decisão", "alternativas", "revisitar se", "substitui",
-        "valor", "fonte", "suposição adotada", "impacto se errado", "dono", "bloqueia", "resolvida",
+        "decisão", "contexto", "fonte", "evidência", "revisitar se", "alternativas", "substitui",
+        "valor", "suposição adotada", "impacto se errado", "dono", "bloqueia", "resolvida",
         "pedido", "agente", "tarefa", "conversa", "sessão",
     ]
 
@@ -132,16 +150,18 @@ private struct ItemFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let resposta = item.resposta, !resposta.isEmpty {
-                field("Sua resposta", resposta)
+                field("Sua resposta", resposta).id(FieldAnchor(key: "resposta"))
             }
             ForEach(fields, id: \.key) { f in
-                field(fieldLabel(f.key), f.value)
+                field(fieldLabel(f.key), f.value).id(FieldAnchor(key: f.key))
             }
             if item.kind == .sessao {
                 turns
-            } else if fields.isEmpty, !item.texto.isEmpty {
-                Text(markdown(item.texto)).font(.callout).textSelection(.enabled)
+            } else if (fields.isEmpty || store.focusedField == "texto"), !item.texto.isEmpty {
+                Text(highlighted(item.texto, terms: store.findTerms, accent: accent)).font(.callout).textSelection(.enabled)
+                    .id(FieldAnchor(key: "texto"))
             }
+            ReferenceLinks(project: project, text: item.texto, excluding: item.id, open: open)
         }
     }
 
@@ -150,7 +170,7 @@ private struct ItemFields: View {
             Text(label)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text(markdown(value))
+            Text(highlighted(value, terms: store.findTerms, accent: accent))
                 .font(.system(size: 13))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,7 +182,7 @@ private struct ItemFields: View {
     private var turns: some View {
         let list = item.turnos ?? []
         if list.isEmpty {
-            Text(markdown(item.texto)).font(.callout).textSelection(.enabled)
+            Text(highlighted(item.texto, terms: store.findTerms, accent: accent)).font(.callout).textSelection(.enabled)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.offset) { index, turn in
@@ -175,16 +195,154 @@ private struct ItemFields: View {
                         }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(turn.hora).font(.system(size: 12, weight: .semibold))
-                            Text(markdown(turn.texto))
+                            Text(highlighted(turn.texto, terms: store.findTerms, accent: accent))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(.secondary)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.bottom, 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(index == store.selectedTurnIndex ? accent.opacity(0.11) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.bottom, 6)
                     }
+                    .id(TurnAnchor(index: index))
                 }
             }
+        }
+    }
+}
+
+private struct TurnAnchor: Hashable {
+    let index: Int
+}
+
+private struct FieldAnchor: Hashable {
+    let key: String
+}
+
+struct ReferenceLinks: View {
+    let project: HubProject
+    let text: String
+    var excluding: String? = nil
+    var open: (HubLocation) -> Void
+
+    private var references: [HubItem] {
+        let words = Set(text.split { !$0.isLetter && !$0.isNumber && $0 != "-" }.map(String.init))
+        return project.itens.filter { item in
+            item.id != excluding && (words.contains(item.id)
+                || ((item.kind == .sessao || item.kind == .viz) && text.contains(item.arquivo)))
+        }
+    }
+
+    private var files: [String] {
+        let pattern = #"(?<![\w/])(?:AGORA\.md|(?:[\w.-]+/)+[\w.-]+\.[\w]+)(?![\w/])"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let root = URL(fileURLWithPath: project.caminho).resolvingSymlinksInPath()
+        let names = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+            Range($0.range, in: text).map { String(text[$0]) }
+        }
+        var seen = Set<String>()
+        let itemPaths = Set(references.map(\.arquivo))
+        return names.filter { name in
+            guard !itemPaths.contains(name), seen.insert(name).inserted else { return false }
+            let url = root.appendingPathComponent(name).resolvingSymlinksInPath().standardizedFileURL
+            return url.path.hasPrefix(root.path + "/") && FileManager.default.fileExists(atPath: url.path)
+        }
+    }
+
+    var body: some View {
+        let items = references
+        let paths = files
+        if !items.isEmpty || !paths.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(items) { item in
+                    Button {
+                        open(HubLocation(project: project.nome, itemID: item.id))
+                    } label: {
+                        Label(item.kind == .sessao || item.kind == .viz ? item.titulo : item.id + " · " + item.titulo,
+                              systemImage: "arrow.up.right")
+                            .lineLimit(2)
+                    }
+                    .buttonStyle(.link)
+                }
+                ForEach(paths, id: \.self) { path in
+                    Button {
+                        NSWorkspace.shared.open(URL(fileURLWithPath: project.caminho).appendingPathComponent(path))
+                    } label: {
+                        Label(path, systemImage: "doc.text").lineLimit(1)
+                    }
+                    .buttonStyle(.link)
+                }
+            }
+            .font(.caption)
+        }
+    }
+}
+
+struct FocusSourceView: View {
+    @EnvironmentObject var store: HubStore
+    let location: HubLocation
+    var open: (HubLocation) -> Void
+
+    var body: some View {
+        let project = store.project(named: location.project)
+        let item = project?.itens.first { $0.id == location.itemID }
+        if location.threadID == nil, item?.kind == .viz, let project, let path = item?.caminho {
+            VizWebView(fileURL: URL(fileURLWithPath: path),
+                       readAccessURL: URL(fileURLWithPath: project.caminho, isDirectory: true),
+                       highlights: [], onSelection: { _ in }, onHighlightClick: { _ in })
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let project, let item {
+                        ItemHeader(project: project, item: item)
+                    }
+                    if location.projectState == true, let project {
+                        Text(markdown(project.agoraTexto)).textSelection(.enabled)
+                        ReferenceLinks(project: project, text: project.agoraTexto, open: open)
+                    } else if let id = location.threadID, let thread = project?.anotacoes.first(where: { $0.id == id }) {
+                        focusedThread(thread)
+                    } else if let project, let item {
+                        if let index = location.turnIndex, let turns = item.turnos, turns.indices.contains(index) {
+                            let turn = turns[index]
+                            Text(turn.hora).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(markdown(turn.texto)).textSelection(.enabled)
+                            ReferenceLinks(project: project, text: turn.texto, excluding: item.id, open: open)
+                        } else {
+                            ItemFields(project: project, item: item, open: open)
+                        }
+                    } else {
+                        EmptyHint(symbol: "doc.questionmark", title: "Registro indisponível",
+                                  message: "Seu rascunho continua disponível.")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(22)
+            }
+        }
+    }
+
+    private func focusedThread(_ thread: AnnotationThread) -> some View {
+        VStack(alignment: .leading, spacing: 15) {
+            if let id = location.messageID, let reply = thread.respostas.first(where: { $0.id == id }) {
+                message(reply.texto, author: reply.autor, date: reply.t)
+                Divider()
+            }
+            message(thread.texto, author: thread.autor, date: thread.t)
+            ForEach(thread.respostas.filter { $0.id != location.messageID }) { reply in
+                Divider()
+                message(reply.texto, author: reply.autor, date: reply.t)
+            }
+        }
+    }
+
+    private func message(_ text: String?, author: String, date: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(authorLabel(author) + " · " + formatDay(String(date.prefix(10))))
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(markdown(text ?? "")).textSelection(.enabled)
         }
     }
 }

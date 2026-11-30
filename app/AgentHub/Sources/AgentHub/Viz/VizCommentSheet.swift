@@ -77,6 +77,7 @@ struct VizReader: View {
     @EnvironmentObject var store: HubStore
     let project: HubProject
     let item: HubItem          // tipo viz, item.caminho = caminho absoluto, item.arquivo = "viz/x.html"
+    var backTitle = "Voltar"
     var onClose: () -> Void
 
     @State private var pendingSelection: VizSelection?
@@ -139,7 +140,7 @@ struct VizReader: View {
     private var bar: some View {
         HStack(spacing: 10) {
             Button(action: onClose) {
-                Label("Voltar", systemImage: "chevron.left")
+                Label(backTitle, systemImage: "chevron.left")
             }
             .secondaryButton()
             .help("Voltar à lista (Esc)")

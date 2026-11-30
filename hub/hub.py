@@ -25,6 +25,7 @@ Instalação
   hub install [--dry-run]    instala em ~/hub, protocolo + hooks no Claude Code e no Codex
 
 App (Agent Hub) — saída em JSON
+  hub importar-html <projeto> <arquivo-ou-pasta>   copia uma página ou uma pasta de páginas e recursos para viz/
   hub snapshot               estado completo do hub (projetos, itens, anotações, fila, saúde, stats)
   hub ativar <projeto>       projeto ativo (usado pelo hook quando a pasta não tem .hub); --nenhum limpa
   hub anotar <projeto> --tipo comentario|duvida_depois|perguntar_agente|entendi|nao_entendi --texto T
@@ -50,6 +51,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 HUB = Path(os.environ.get("HUB_DIR", "~/hub")).expanduser()
@@ -132,8 +134,74 @@ def parse_agora(text: str) -> dict:
 
 
 def html_title(p: Path) -> str:
-    m = re.search(r"<title>(.*?)</title>", read(p)[:20000], re.I | re.S)
-    return m[1].strip() if m else p.stem
+    try:
+        with p.open(encoding="utf-8", errors="replace") as page:
+            head = page.read(20000)
+    except OSError:
+        return p.stem
+    title = re.search(r"<title\b[^>]*>(.*?)</title\s*>", head, re.I | re.S)
+    return " ".join(html.unescape(title[1]).split()) if title else p.stem
+
+
+def viz_files(folder: Path):
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "node_modules")
+        for name in sorted(files):
+            path = Path(root) / name
+            if (not name.startswith(".") and path.suffix.lower() in (".html", ".htm")
+                    and path.is_file() and not path.is_symlink()):
+                yield path
+
+
+def viz_date(path: Path) -> str:
+    try:
+        return dt.date.fromisoformat(path.name[:10]).isoformat()
+    except ValueError:
+        return dt.date.fromtimestamp(path.stat().st_mtime).isoformat()
+
+
+def cmd_import_html(project: str, source_name: str) -> None:
+    path = HUB / project
+    if path not in projects():
+        sys.exit("projeto não encontrado")
+    source = Path(source_name).expanduser().resolve()
+    folder = path / "viz"
+    folder.mkdir(exist_ok=True)
+    if source.is_relative_to(folder.resolve()):
+        sys.exit("este arquivo ou pasta já está na biblioteca do projeto")
+    is_folder = source.is_dir()
+    if is_folder:
+        if HUB.resolve().is_relative_to(source) or not next(viz_files(source), None):
+            sys.exit("selecione uma pasta de páginas HTML e seus recursos")
+    elif not source.is_file() or source.suffix.lower() not in (".html", ".htm"):
+        sys.exit("selecione um arquivo HTML ou uma pasta com páginas HTML")
+
+    name = source.name
+    if not re.match(r"^\d{4}-\d{2}-\d{2}_", name):
+        name = dt.date.today().isoformat() + "_" + name
+    destination = folder / name
+    if os.path.lexists(destination):
+        sys.exit("já existe na biblioteca: " + name)
+
+    def ignore(directory, names):
+        return [n for n in names if n.startswith(".") or n == "node_modules"
+                or (Path(directory) / n).is_symlink()]
+
+    try:
+        with tempfile.TemporaryDirectory(prefix=".import-html-", dir=HUB) as staging:
+            staged = Path(staging) / name
+            if is_folder:
+                shutil.copytree(source, staged, ignore=ignore)
+                if not next(viz_files(staged), None):
+                    sys.exit("a pasta não contém páginas HTML importáveis")
+                staged.rename(destination)
+            else:
+                shutil.copy2(source, staged)
+                os.link(staged, destination)
+    except OSError as exc:
+        sys.exit(f"não foi possível importar {source.name}: {exc.strerror or exc}")
+    print(json.dumps({"projeto": project, "arquivo": str(destination.relative_to(path))}, ensure_ascii=False))
+
 
 
 def projects() -> list:
@@ -162,8 +230,8 @@ def parse_session(f: Path) -> dict:
 
 def load(p: Path) -> dict:
     sess = [parse_session(f) for f in sorted((p / "sessoes").glob("*.md"), reverse=True)]
-    viz = [{"file": f, "title": html_title(f), "date": f.name[:10]}
-           for f in sorted((p / "viz").glob("*.html"), reverse=True)]
+    viz = [{"file": f, "title": html_title(f), "date": viz_date(f)} for f in viz_files(p / "viz")]
+    viz.sort(key=lambda v: (v["date"], v["file"]), reverse=True)
     return {
         "name": p.name, "path": p,
         "agora": parse_agora(read(p / "AGORA.md")),
@@ -913,10 +981,12 @@ def project_snapshot(path: Path) -> dict:
     for f in sorted((path / "sessoes").glob("*.md")):
         n += 1
         items.append(_session_item(f, n))
-    for v in sorted((path / "viz").glob("*.html")):
+    for page in sorted(p["viz"], key=lambda v: v["file"]):
+        v = page["file"]
+        relative = str(v.relative_to(path / "viz"))
         n += 1
-        items.append({"id": "V:" + v.name, "tipo": "viz", "data": v.name[:10], "titulo": html_title(v),
-                      "campos": {}, "status": "", "arquivo": f"viz/{v.name}", "caminho": str(v),
+        items.append({"id": "V:" + relative, "tipo": "viz", "data": page["date"], "titulo": page["title"],
+                      "campos": {}, "status": "", "arquivo": "viz/" + relative, "caminho": str(v),
                       "texto": "", "ordem": n,
                       "mtime": dt.datetime.fromtimestamp(v.stat().st_mtime).isoformat(timespec="seconds")})
     items.sort(key=lambda i: (i["data"], i["ordem"]))
@@ -1247,6 +1317,8 @@ def main(argv: list) -> None:
             cmd_info()
         elif cmd == "adotar":
             cmd_adotar(rest[0])
+        elif cmd == "importar-html":
+            cmd_import_html(argv[1], argv[2])
         elif cmd == "snapshot":
             cmd_snapshot()
         elif cmd in ("anotar", "responder", "promover", "arquivar", "ativar", "anotacoes"):

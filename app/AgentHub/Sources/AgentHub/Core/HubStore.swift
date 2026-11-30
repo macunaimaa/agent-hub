@@ -1,15 +1,29 @@
 import Foundation
 import Combine
 
+struct ProjectAppearance: Codable {
+    let number: Int
+    var name: String? = nil
+    var rgb: UInt32? = nil
+}
+
 @MainActor
 final class HubStore: ObservableObject {
     @Published private(set) var snapshot: HubSnapshot?
     @Published var selectedProjectName: String?
     @Published var selectedItemID: String?
-    @Published var kindFilter: ItemKind?            // nil = tudo
-    @Published var searchText: String = ""
+    @Published private(set) var selectedTurnIndex: Int?
     @Published var lastError: String?
     @Published private(set) var isLoading = false
+    @Published private(set) var isWatching = false
+    @Published private(set) var hasSyncError = false
+    @Published private(set) var unseenUpdates: [String: [ProjectUpdate]] = [:]
+    @Published private(set) var visitUpdates: [String: [ProjectUpdate]] = [:]
+    @Published private(set) var appearances: [String: ProjectAppearance]
+    @Published private(set) var drafts: [FocusDraft]
+    @Published var focusedMessageID: String?
+    @Published var findTerms: [String] = []
+    @Published var focusedField: String?
     /// Thread a destacar/rolar no inspetor (ex.: clique num trecho marcado da visualização).
     @Published var focusedThreadID: String?
 
@@ -18,14 +32,136 @@ final class HubStore: ObservableObject {
     private var watcher: FileWatcher?
     private var started = false
     private var reloadRequested = false
+    private(set) var activityByProject: [String: [ActivityEntry]] = [:]
+    private(set) var recentUpdates: [ProjectUpdate] = []
+    private(set) var categoryUpdates: [String: [ItemKind: ProjectUpdate]] = [:]
+
+    private(set) var searchIndex = HubSearchIndex()
+    private var records: [String: [HubLocation: ProjectUpdate]] = [:]
+    private var visits: [String: [HubLocation: String]]
+    private var lastReviewedUpdates: [String: [HubLocation]]
+    private var visitsKey: String { "hub.visits." + cli.hubDir.path }
+    private var reviewedKey: String { "hub.reviewed." + cli.hubDir.path }
+    private var appearancesKey: String { "hub.appearance." + cli.hubDir.path }
+    private var draftsKey: String { "hub.drafts." + cli.hubDir.path }
+
+    var unseenProjects: Set<String> { Set(unseenUpdates.keys) }
 
     init(cli: HubCLI = HubCLI()) {
         self.cli = cli
+        drafts = UserDefaults.standard.data(forKey: "hub.drafts." + cli.hubDir.path)
+            .flatMap { try? JSONDecoder().decode([FocusDraft].self, from: $0) } ?? []
+        let appearanceKey = "hub.appearance." + cli.hubDir.path
+        appearances = UserDefaults.standard.data(forKey: appearanceKey)
+            .flatMap { try? JSONDecoder().decode([String: ProjectAppearance].self, from: $0) } ?? [:]
+        let key = "hub.visits." + cli.hubDir.path
+        visits = UserDefaults.standard.data(forKey: key)
+            .flatMap { try? JSONDecoder().decode([String: [HubLocation: String]].self, from: $0) } ?? [:]
+        let reviewedKey = "hub.reviewed." + cli.hubDir.path
+        lastReviewedUpdates = UserDefaults.standard.data(forKey: reviewedKey)
+            .flatMap { try? JSONDecoder().decode([String: [HubLocation]].self, from: $0) } ?? [:]
     }
 
     // MARK: - Dados derivados
 
     var projects: [HubProject] { snapshot?.projetos ?? [] }
+
+    func displayName(_ project: String) -> String {
+        appearances[project]?.name ?? project
+    }
+
+    func projectTag(_ project: String) -> String {
+        let name = displayName(project)
+        return appearances[project].map { "P\($0.number) · " + name } ?? name
+    }
+
+    func setAppearance(_ project: String, name: String, rgb: UInt32?) {
+        guard var appearance = appearances[project] else { return }
+        let label = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        appearance.name = label.isEmpty || label == project ? nil : label
+        appearance.rgb = rgb
+        appearances[project] = appearance
+        saveAppearances()
+        rebuildSearch(for: projects)
+    }
+
+    private func saveAppearances() {
+        if let data = try? JSONEncoder().encode(appearances) {
+            UserDefaults.standard.set(data, forKey: appearancesKey)
+        }
+    }
+
+    private func assignProjectNumbers(_ projects: [HubProject]) {
+        let missing = projects.map(\.nome).filter { appearances[$0] == nil }.sorted()
+        guard !missing.isEmpty else { return }
+        let next = (appearances.values.map(\.number).max() ?? 0) + 1
+        for (index, name) in missing.enumerated() {
+            appearances[name] = ProjectAppearance(number: next + index)
+        }
+        saveAppearances()
+    }
+
+    private func rebuildSearch(for projects: [HubProject]) {
+        searchIndex = HubSearchIndex(projects: projects, activity: activityByProject,
+                                     aliases: appearances.compactMapValues(\.name))
+    }
+
+    func draft(_ id: UUID) -> FocusDraft? { drafts.first { $0.id == id } }
+
+    func draft(for location: HubLocation) -> FocusDraft? {
+        drafts.filter { $0.location == location }.max { $0.updatedAt < $1.updatedAt }
+    }
+
+    func editDraft(_ id: UUID, location: HubLocation, text: String) {
+        let isEmpty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if let index = drafts.firstIndex(where: { $0.id == id }) {
+            if isEmpty {
+                drafts.remove(at: index)
+            } else if drafts[index].text != text {
+                var draft = drafts[index]
+                draft.text = text
+                draft.updatedAt = Date()
+                drafts[index] = draft
+            } else {
+                return
+            }
+        } else if !isEmpty {
+            drafts.append(FocusDraft(id: id, location: location, text: text))
+        } else {
+            return
+        }
+        saveDrafts()
+    }
+
+    func toggleDraftPin(_ id: UUID) {
+        guard let index = drafts.firstIndex(where: { $0.id == id }) else { return }
+        drafts[index].pinned.toggle()
+        saveDrafts()
+    }
+
+    private func saveDrafts() {
+        if let data = try? JSONEncoder().encode(drafts) {
+            UserDefaults.standard.set(data, forKey: draftsKey)
+        }
+    }
+
+    func title(for location: HubLocation) -> String {
+        guard let project = project(named: location.project) else { return displayName(location.project) }
+        if let id = location.threadID,
+           let thread = project.anotacoes.first(where: { $0.id == id }) {
+            let reply = thread.respostas.first { $0.id == location.messageID }
+            let headline = reply?.texto ?? thread.texto ?? "Comentário"
+            return headline.split(whereSeparator: \.isNewline).first.map(String.init) ?? "Comentário"
+        }
+        if let item = project.itens.first(where: { $0.id == location.itemID }) {
+            if let index = location.turnIndex,
+               let entry = activityByProject[project.nome]?.first(where: { $0.item.id == item.id && $0.turnIndex == index }) {
+                return entry.title
+            }
+            return item.titulo.isEmpty ? item.arquivo : item.titulo
+        }
+        return location.itemID ?? displayName(location.project)
+    }
 
     var selectedProject: HubProject? {
         guard let name = selectedProjectName else { return nil }
@@ -37,47 +173,12 @@ final class HubStore: ObservableObject {
         return project.itens.first { $0.id == id }
     }
 
-    var feedItems: [HubItem] {
-        guard let project = selectedProject else { return [] }
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        func matches(_ text: String) -> Bool {
-            text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-        }
-
-        let filtered = project.itens.filter { item in
-            if let kind = kindFilter, item.kind != kind {
-                return false
-            }
-            if query.isEmpty {
-                return true
-            }
-            return matches(item.titulo) || matches(item.texto) || matches(item.id)
-        }
-
-        return filtered.sorted { a, b in
-            if a.data != b.data {
-                return a.data > b.data
-            }
-            return a.ordem > b.ordem
-        }
-    }
-
     /// "AAAA-MM-DD" de hoje no fuso local (mesmo formato das datas do hub).
     var today: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
-    }
-
-    /// Tudo que foi registrado hoje, por projeto (projetos sem nada hoje ficam de fora).
-    var todayByProject: [(project: HubProject, items: [HubItem])] {
-        let day = today
-        return projects.compactMap { p in
-            let items = p.itens.filter { $0.data == day }.sorted { $0.ordem > $1.ordem }
-            return items.isEmpty ? nil : (project: p, items: items)
-        }
     }
 
     func project(named name: String) -> HubProject? {
@@ -117,9 +218,14 @@ final class HubStore: ObservableObject {
         selectedProject?.threads(for: item) ?? []
     }
 
-    func select(project: String, itemID: String?) {
+    func select(project: String, itemID: String?, turnIndex: Int? = nil) {
         selectedProjectName = project
+        selectedTurnIndex = turnIndex
         selectedItemID = itemID
+        focusedThreadID = nil
+        focusedMessageID = nil
+        findTerms = []
+        focusedField = nil
     }
 
     // MARK: - Ciclo de vida
@@ -134,7 +240,7 @@ final class HubStore: ObservableObject {
                 await self?.reload()
             }
         }
-        watcher.start()
+        isWatching = watcher.start()
         self.watcher = watcher
 
         Task { await reload() }
@@ -161,7 +267,12 @@ final class HubStore: ObservableObject {
         do {
             let fresh = try await cli.snapshot()
             apply(fresh)
+            if hasSyncError {
+                hasSyncError = false
+                lastError = nil
+            }
         } catch {
+            hasSyncError = true
             lastError = error.localizedDescription
         }
     }
@@ -169,6 +280,8 @@ final class HubStore: ObservableObject {
     /// Mantém a seleção se o projeto ainda existir; senão seleciona `ativo` ou o primeiro.
     private func apply(_ fresh: HubSnapshot) {
         let firstLoad = snapshot == nil
+        assignProjectNumbers(fresh.projetos)
+        updateActivity(with: fresh)
         snapshot = fresh
 
         // Para testes e capturas de tela: AGENTHUB_SELECT="projeto|ID-do-item" abre direto num item.
@@ -195,6 +308,81 @@ final class HubStore: ObservableObject {
            selectedProject?.itens.contains(where: { $0.id == itemID }) != true {
             selectedItemID = nil
         }
+        if let index = selectedTurnIndex, selectedItem?.turnos?.indices.contains(index) != true {
+            selectedTurnIndex = nil
+        }
+    }
+
+    func visit(_ project: String) {
+        guard let current = records[project] else { return }
+        if let updates = unseenUpdates.removeValue(forKey: project) {
+            visitUpdates[project] = updates
+            lastReviewedUpdates[project] = updates.map(\.location)
+            if let data = try? JSONEncoder().encode(lastReviewedUpdates) {
+                UserDefaults.standard.set(data, forKey: reviewedKey)
+            }
+        }
+        visits[project] = current.mapValues(\.fingerprint)
+        saveVisits()
+    }
+
+    private func saveVisits() {
+        if let data = try? JSONEncoder().encode(visits) {
+            UserDefaults.standard.set(data, forKey: visitsKey)
+        }
+    }
+
+    private func updateActivity(with fresh: HubSnapshot) {
+        var nextRecords: [String: [HubLocation: ProjectUpdate]] = [:]
+        var nextUnseen: [String: [ProjectUpdate]] = [:]
+        var nextReviewed: [String: [ProjectUpdate]] = [:]
+        let hasPriorVisits = !visits.isEmpty
+        var initializedVisit = false
+        activityByProject = [:]
+        categoryUpdates = [:]
+
+        for project in fresh.projetos {
+            let name = project.nome
+            let entries = ActivityEntry.entries(in: project)
+            activityByProject[name] = entries
+            let updates = ProjectUpdate.records(in: project, entries: entries).map { record -> ProjectUpdate in
+                var update = record
+                if let old = records[name]?[record.location], old.fingerprint == record.fingerprint {
+                    update.observedAt = old.observedAt
+                } else if snapshot != nil || (hasPriorVisits && visits[name]?[record.location] != record.fingerprint) {
+                    update.observedAt = fresh.gerado
+                }
+                return update
+            }.sorted(by: ProjectUpdate.newestFirst)
+            let current = Dictionary(updates.map { ($0.location, $0) }, uniquingKeysWith: { first, _ in first })
+            nextRecords[name] = current
+            categoryUpdates[name] = updates.reduce(into: [:]) { categories, update in
+                if let kind = update.kind, categories[kind] == nil { categories[kind] = update }
+            }
+
+            if let seen = visits[name] {
+                let unread = updates.filter { seen[$0.location] != $0.fingerprint }
+                if !unread.isEmpty { nextUnseen[name] = unread }
+                if let reviewed = lastReviewedUpdates[name] {
+                    let batch = reviewed.compactMap { current[$0] }
+                        .filter { seen[$0.location] == $0.fingerprint }
+                    if !batch.isEmpty { nextReviewed[name] = batch }
+                }
+            } else if snapshot == nil && !hasPriorVisits {
+                visits[name] = current.mapValues(\.fingerprint)
+                initializedVisit = true
+            } else if !updates.isEmpty {
+                visits[name] = [:]
+                nextUnseen[name] = updates
+                initializedVisit = true
+            }
+        }
+        records = nextRecords
+        recentUpdates = Array(nextRecords.values.flatMap(\.values).sorted(by: ProjectUpdate.newestFirst).prefix(100))
+        unseenUpdates = nextUnseen
+        visitUpdates = nextReviewed
+        if initializedVisit { saveVisits() }
+        rebuildSearch(for: fresh.projetos)
     }
 
     // MARK: - Escritas

@@ -8,6 +8,8 @@ obtiveram e o que perguntam. O **Agent Hub** é o app de macOS para ler tudo iss
 trecho de visualização HTML; comentários do tipo "Perguntar ao agente" chegam ao agente na próxima conversa do
 projeto, e a resposta dele volta para o app.
 
+[Guia ilustrado do app e da CLI](docs/guia.html) · Abra o arquivo no navegador após baixar ou clonar o repositório.
+
 ![Agent Hub](docs/screenshot.png)
 
 O sistema tem duas partes:
@@ -83,15 +85,19 @@ trabalho vs. conversas registradas), `hub check` (registros malformados). Lista 
 
 ## O app
 
-A interface segue o modelo do Todoist: a lista é a protagonista e o detalhe abre numa camada à direita. O estudo de
-UX/UI que justifica cada escolha está em [`docs/estudo-ux.md`](docs/estudo-ux.md).
+A janela mantém todos os projetos à vista enquanto você acompanha um deles em detalhe. O desenho da interface está
+em [`docs/estudo-ux.md`](docs/estudo-ux.md).
 
-- **Barra lateral**: "Nova anotação" (⌘N) e "Buscar" (⌘K) no topo; as vistas **Hoje** (tudo o que os agentes
-  registraram hoje, em todos os projetos), **Precisa de você** (dúvidas e necessidades com você como dono) e
-  **Conversas** (seus comentários e as respostas dos agentes, com o número de respostas não lidas); depois os
-  projetos, cada um com sua cor, estrela no projeto ativo e o número de pendências.
-- **Projeto**: estado atual (bloqueio, próximo passo, onde parou), fichas de filtro por tipo e o feed agrupado por dia.
-  Cada tipo de registro tem cor e símbolo próprios.
+- **Projetos e atividade geral** mostram contadores desde a última visita e um feed dos projetos. O código e a cor identificam a origem de cada atualização. Abra a paleta para mudar o nome exibido e a cor do projeto.
+- **Trilha de navegação** mostra a origem, o projeto e o registro em leitura. A seta (⌘[) permite retomar uma busca, um registro ou a lista anterior.
+- **Modo Foco** (⌘⇧F) abre o registro com um editor Markdown. Os rascunhos são salvos neste Mac e ficam disponíveis em **Rascunhos**. A visão geral pode ser silenciada durante a escrita.
+- **Resumo por categoria** mostra a contagem e o último registro de cada tipo no projeto em foco. Clique em
+  uma categoria para filtrar a linha do tempo ou recolha o resumo para dar mais espaço à lista.
+- **Linha do tempo** organiza a atividade do projeto por dia, tarefa e horário disponível. Os turnos mostram o
+  que o agente fez. Registros que só têm data aparecem como **Sem hora**. Abra **Estado do projeto** para
+  consultar o próximo passo.
+- **Ações da janela** incluem Nova anotação (⌘N), Buscar (⌘K), Precisa de você (pendências) e Conversas
+  (comentários e respostas dos agentes).
 - **Inspetor**: campos do item, turnos das conversas e os comentários, com o compositor fixo embaixo (Return envia).
   Tipos de comentário: Comentário, Perguntar ao agente, Dúvida para depois, Entendi, Não entendi.
 - **Visualizações**: o HTML ocupa a área principal e os comentários ficam no inspetor. Selecione um trecho e clique

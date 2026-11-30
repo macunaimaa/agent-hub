@@ -3,171 +3,285 @@ import SwiftUI
 
 struct SidebarView: View {
     @EnvironmentObject var store: HubStore
-    @Binding var selection: SidebarSelection?
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.projectAccent) private var accent
+    @Binding var position: HubLocation?
+    var onSelect: (String) -> Void
     var onNewNote: () -> Void
     var onSearch: () -> Void
+    var onPending: () -> Void
+    var onConversations: () -> Void
+    var onUpdate: (ProjectUpdate) -> Void
+    var onUpdates: (String) -> Void
+    var onAppearance: (String) -> Void
+    var onFocus: (ProjectUpdate) -> Void
+
+    private var projects: [HubProject] {
+        store.projects.sorted { (store.appearances[$0.nome]?.number ?? 0) < (store.appearances[$1.nome]?.number ?? 0) }
+    }
 
     var body: some View {
-        List(selection: $selection) {
-            Section {
-                Button(action: onNewNote) {
-                    Label {
-                        Text("Nova anotação").fontWeight(.semibold)
-                    } icon: {
-                        Image(systemName: "plus.circle.fill").foregroundStyle(Theme.accent)
+        GeometryReader { geometry in
+            VStack(alignment: .leading, spacing: 0) {
+                projectsHeader
+                ScrollView {
+                    LazyVStack(spacing: 3) {
+                        ForEach(projects) { project in
+                            ProjectRow(project: project, onOpen: { onSelect(project.nome) },
+                                       onUpdates: { onUpdates(project.nome) })
+                                .contextMenu { projectMenu(project) }
+                        }
                     }
-                    .foregroundStyle(Theme.accent)
+                    .padding(.horizontal, 10)
                 }
-                .buttonStyle(.plain)
-                .help("Nova anotação (⌘N)")
-
-                Button(action: onSearch) {
-                    Label("Buscar", systemImage: "magnifyingglass")
+                .frame(height: min(CGFloat(projects.count) * 40 + 8, geometry.size.height * 0.31))
+                Divider().padding(.horizontal, 14)
+                activityHeader
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(store.recentUpdates) { update in
+                            GlobalUpdateRow(update: update) { onUpdate(update) }
+                                .id(update.location)
+                                .contextMenu { Button("Focar neste registro") { onFocus(update) } }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    .padding(.horizontal, 10)
                 }
-                .buttonStyle(.plain)
-                .help("Buscar em todos os projetos (⌘K)")
-
-                SmartRow(title: "Hoje", symbol: "calendar", color: .green,
-                         count: store.todayByProject.reduce(0) { $0 + $1.items.count }, urgent: false)
-                    .tag(SidebarSelection.hoje)
-                SmartRow(title: "Precisa de você", symbol: "hand.raised", color: .orange,
-                         count: store.snapshot?.precisaDeVoce.count ?? 0, urgent: true)
-                    .tag(SidebarSelection.precisaDeVoce)
-                SmartRow(title: "Conversas", symbol: "bubble.left.and.bubble.right", color: .blue,
-                         count: store.unreadCount, urgent: true)
-                    .tag(SidebarSelection.conversas)
+                .scrollPosition(id: $position, anchor: .top)
+                Divider().padding(.horizontal, 14)
+                utilityActions
             }
+        }
+        .frame(width: Theme.workspaceWidth)
+        .background {
+            Theme.monitor(colorScheme)
+                .overlay(accent.opacity(colorScheme == .dark ? 0.06 : 0.045))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: accent)
+        }
+    }
 
-            Section("Meus projetos") {
-                if !store.cli.isInstalled {
-                    NotInstalledNotice(path: store.cli.script.path)
-                }
-                ForEach(store.projects) { project in
-                    ProjectRow(project: project, isActive: store.snapshot?.ativo == project.nome)
-                        .tag(SidebarSelection.project(project.nome))
-                        .contextMenu { projectMenu(project) }
+    private var projectsHeader: some View {
+        HStack(spacing: 10) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable().frame(width: 26, height: 26).accessibilityHidden(true)
+            Text("Projetos")
+                .font(.system(size: 21, weight: .semibold, design: .serif))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            iconButton("Buscar no hub", symbol: "magnifyingglass", action: onSearch)
+            iconButton("Nova anotação", symbol: "square.and.pencil", action: onNewNote)
+            if let project = store.selectedProjectName {
+                iconButton("Nome e cor do projeto selecionado", symbol: "paintpalette") {
+                    onAppearance(project)
                 }
             }
         }
-        .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+        .padding(.horizontal, 17)
+        .padding(.top, 13)
+        .padding(.bottom, 9)
+    }
+
+    private var activityHeader: some View {
+        HStack(spacing: 6) {
+            Text("Atividade geral")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 3)
+            Circle().fill(store.isWatching && !store.hasSyncError ? Color.green : Color.secondary)
+                .frame(width: 6, height: 6).accessibilityHidden(true)
+            Text(syncStatus)
+                .font(.caption2).foregroundStyle(.secondary)
+            if store.isLoading {
+                ProgressView().controlSize(.mini)
+            } else {
+                iconButton("Recarregar projetos", symbol: "arrow.clockwise") {
+                    Task { await store.reload() }
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 12)
+        .padding(.bottom, 7)
+    }
+
+    private var syncStatus: String {
+        if !store.cli.isInstalled { return "Hub não instalado" }
+        if store.hasSyncError { return "Falha ao atualizar" }
+        return store.isWatching ? "Ao vivo" : "Atualização manual"
+    }
+
+    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(minWidth: 20, minHeight: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+
+    private var utilityActions: some View {
+        VStack(spacing: 2) {
+            utilityButton("Precisa de você", symbol: "hand.raised",
+                          count: store.snapshot?.precisaDeVoce.count ?? 0, action: onPending)
+            utilityButton("Conversas", symbol: "bubble.left.and.bubble.right",
+                          count: store.unreadCount, action: onConversations)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+    }
+
+    private func utilityButton(_ title: String, symbol: String, count: Int,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                if count > 0 {
+                    Text("\(count)").font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
     private func projectMenu(_ project: HubProject) -> some View {
+        Button("Nome e cor…") { onAppearance(project.nome) }
+        Divider()
         if store.snapshot?.ativo == project.nome {
             Button("Deixar de ser o projeto ativo") { Task { await store.setActive(nil) } }
         } else {
             Button("Tornar projeto ativo") { Task { await store.setActive(project.nome) } }
         }
-        Divider()
         Button("Abrir a pasta no Finder") {
             NSWorkspace.shared.open(URL(fileURLWithPath: project.caminho, isDirectory: true))
-        }
-    }
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            if store.isLoading {
-                ProgressView().controlSize(.mini)
-            } else {
-                Circle().fill(store.lastError == nil ? Color.green : Color.orange).frame(width: 6, height: 6)
-            }
-            Text(store.snapshot.map { "Atualizado \(relative($0.gerado))" } ?? "Sem dados")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button {
-                Task { await store.reload() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.borderless)
-            .help("Recarregar (⌘R)")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-}
-
-private struct SmartRow: View {
-    let title: String
-    let symbol: String
-    let color: Color
-    let count: Int
-    let urgent: Bool
-
-    var body: some View {
-        HStack {
-            Label {
-                Text(title)
-            } icon: {
-                Image(systemName: symbol).foregroundStyle(color)
-            }
-            Spacer()
-            if count > 0 {
-                Text("\(count)")
-                    .font(.caption.weight(urgent ? .semibold : .regular))
-                    .foregroundStyle(urgent ? Theme.accent : Color.secondary)
-                    .monospacedDigit()
-            }
         }
     }
 }
 
 private struct ProjectRow: View {
+    @EnvironmentObject var store: HubStore
     let project: HubProject
-    let isActive: Bool
+    var onOpen: () -> Void
+    var onUpdates: () -> Void
 
-    private var pending: Int { project.contagens.duvidasAbertas + project.contagens.necessidadesAbertas }
+    private var selected: Bool { store.selectedProjectName == project.nome }
+    private var color: Color { store.color(for: project.nome) }
 
     var body: some View {
-        HStack {
-            Label {
-                HStack(spacing: 4) {
-                    Text(project.nome).lineLimit(1)
-                    if isActive {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 9))
-                            .foregroundStyle(.yellow)
-                            .help("Projeto ativo: usado por conversas em pastas sem .hub")
+        let count = store.unseenUpdates[project.nome]?.count ?? 0
+        let canReview = count > 0 || !(store.visitUpdates[project.nome] ?? []).isEmpty
+        HStack(spacing: 4) {
+            Button(action: onOpen) {
+                HStack(spacing: 8) {
+                    ProjectCode(project: project.nome)
+                    Text(store.displayName(project.nome))
+                        .font(.body.weight(selected ? .bold : .medium))
+                        .lineLimit(1)
+                    if store.snapshot?.ativo == project.nome {
+                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityLabel("Projeto ativo do hub")
                     }
+                    Spacer(minLength: 0)
                 }
-            } icon: {
-                Image(systemName: "number").foregroundStyle(projectColor(project.nome))
+                .contentShape(Rectangle())
             }
-            Spacer()
-            if !project.filaAgente.isEmpty {
-                Image(systemName: "paperplane")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.orange)
-                    .help("\(project.filaAgente.count) comentário(s) na fila do agente")
+            .buttonStyle(HighlightOnHover())
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            Button(action: onUpdates) {
+                Text("\(count)")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(count > 0 ? .primary : .secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(color.opacity(count > 0 ? 0.28 : 0.08), in: Capsule())
             }
-            if pending > 0 {
-                Text("\(pending)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .help("Dúvidas e necessidades abertas")
-            }
+            .accessibilityLabel(plural(count, "nova atualização", "novas atualizações"))
+            .accessibilityHint(canReview ? "Abre as atualizações do projeto" : "")
+            .help(canReview ? "Ver atualizações de " + store.displayName(project.nome) : "Nenhuma atualização nova")
+            .buttonStyle(.plain)
+            .disabled(!canReview)
+        }
+        .padding(.horizontal, 5)
+        .frame(height: 37)
+        .background(selected ? color.opacity(0.19) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(alignment: .leading) {
+            if selected { Capsule().fill(.primary).frame(width: 3, height: 17) }
         }
     }
 }
 
-private struct NotInstalledNotice: View {
-    let path: String
+private struct GlobalUpdateRow: View {
+    @EnvironmentObject var store: HubStore
+    let update: ProjectUpdate
+    var open: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Hub não instalado", systemImage: "exclamationmark.triangle")
-                .font(.headline)
-            Text("Não encontrei \(path). No repositório do Agent Hub, rode:")
-                .font(.caption)
-            Text("python3 hub/hub.py install")
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
+        let project = update.location.project
+        let color = store.color(for: project)
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 5) {
+                    Text(store.projectTag(project))
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(color.opacity(0.19), in: Capsule())
+                    Spacer(minLength: 2)
+                    Text(stamp).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+                Text(markdown(update.title))
+                    .font(.callout)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 3)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 4)
-        .selectionDisabled()
+        .buttonStyle(HighlightOnHover())
+        .help([update.title, update.stampDescription].filter { !$0.isEmpty }.joined(separator: "\n"))
+        Divider().padding(.horizontal, 6)
+    }
+
+    private var stamp: String {
+        if let observed = update.observedAt {
+            return formatTime(observed)
+        }
+        if update.day == store.today, let time = update.time { return time }
+        let date = update.compactStamp(today: store.today) ?? ""
+        return [date, update.time ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+struct HighlightOnHover: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HighlightedLabel(label: configuration.label, pressed: configuration.isPressed)
+    }
+
+    private struct HighlightedLabel<Label: View>: View {
+        let label: Label
+        let pressed: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            label
+                .padding(3)
+                .background(.primary.opacity(pressed ? 0.12 : hovering ? 0.06 : 0),
+                            in: RoundedRectangle(cornerRadius: 5))
+                .onHover { hovering = $0 }
+        }
     }
 }

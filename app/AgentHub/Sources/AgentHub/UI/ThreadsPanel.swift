@@ -8,12 +8,17 @@ struct ThreadList: View {
     @State private var showArchived = false
 
     private var allThreads: [AnnotationThread] {
-        let list = item.map { store.threads(for: $0) } ?? (store.selectedProject?.projectThreads ?? [])
+        guard let project = store.selectedProject else { return [] }
+        var list = item.map { store.threads(for: $0) } ?? project.projectThreads
+        if item == nil, let id = store.focusedThreadID, !list.contains(where: { $0.id == id }),
+           let focused = project.anotacoes.first(where: { $0.id == id }) {
+            list.append(focused)
+        }
         return list.sorted { $0.t < $1.t }
     }
 
     var body: some View {
-        let visible = showArchived ? allThreads : allThreads.filter { $0.estado != "arquivada" }
+        let visible = showArchived ? allThreads : allThreads.filter { $0.estado != "arquivada" || $0.id == store.focusedThreadID }
         let archived = allThreads.count - allThreads.filter { $0.estado != "arquivada" }.count
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -56,6 +61,7 @@ struct ThreadList: View {
 
 private struct ThreadCard: View {
     @EnvironmentObject var store: HubStore
+    @Environment(\.projectAccent) private var accent
     let thread: AnnotationThread
     let isFocused: Bool
 
@@ -89,13 +95,17 @@ private struct ThreadCard: View {
                         Pill(text: thread.estadoLabel, color: estadoColor(thread.estado))
                     }
                     if store.isUnread(thread) {
-                        Pill(text: "Nova resposta", color: Theme.accent)
+                        Pill(text: "Nova resposta", color: accent)
                     }
                 }
             }
             ForEach(thread.respostas) { r in
                 Message(autor: r.autor, t: r.t, texto: r.texto ?? "") { EmptyView() }
-                    .padding(.leading, 34)
+                    .padding(5)
+                    .background(store.focusedMessageID == r.id ? accent.opacity(0.12) : .clear,
+                                in: RoundedRectangle(cornerRadius: 6))
+                    .padding(.leading, 29)
+                    .id(r.id)
             }
             if replying {
                 replyField.padding(.leading, 34)
@@ -114,7 +124,7 @@ private struct ThreadCard: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isFocused ? Theme.accent.opacity(0.08) : (hovering ? Color.primary.opacity(0.03) : .clear))
+                .fill(isFocused ? accent.opacity(0.08) : (hovering ? Color.primary.opacity(0.03) : .clear))
         )
         .opacity(thread.estado == "arquivada" ? 0.55 : 1)
         .onHover { hovering = $0 }
@@ -183,6 +193,8 @@ private struct ThreadCard: View {
 
 /// Uma mensagem: avatar, nome, hora e texto (comentário do Todoist).
 private struct Message<Badges: View>: View {
+    @EnvironmentObject var store: HubStore
+    @Environment(\.projectAccent) private var accent
     let autor: String
     let t: String
     let texto: String
@@ -201,7 +213,7 @@ private struct Message<Badges: View>: View {
                     HStack(spacing: 6) { badges() }.fixedSize()
                     VStack(alignment: .leading, spacing: 4) { badges() }.fixedSize()
                 }
-                Text(markdown(texto))
+                Text(highlighted(texto, terms: store.findTerms, accent: accent))
                     .font(.system(size: 13))
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)

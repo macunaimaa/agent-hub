@@ -8,8 +8,9 @@ entregues ao agente na próxima conversa e a resposta volta para o app.
 Idioma da interface: português do Brasil. Sem emojis.
 
 > Nota (v0.1): o contrato do CLI, do Core e da Viz continua valendo. A seção "Agente B — UI" descreve a primeira
-> versão da interface; a UI publicada foi redesenhada (barra lateral com Hoje/Precisa de você/Conversas, feed em
-> coluna de leitura, detalhe num inspetor, visualização na área principal). O porquê está em `docs/estudo-ux.md`.
+> versão da interface. Hoje, a coluna lateral monitora todos os projetos e a área principal foca um projeto, com
+> resumo por categoria e atividade por dia, tarefa e horário. O detalhe abre no inspetor e o HTML ocupa a área
+> principal. O desenho da janela está em `docs/estudo-ux.md`.
 
 ## Regras gerais (obrigatórias)
 

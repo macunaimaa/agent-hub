@@ -66,7 +66,7 @@ struct Counts: Codable, Hashable {
     }
 }
 
-enum ItemKind: String, CaseIterable, Identifiable {
+enum ItemKind: String, CaseIterable, Identifiable, Codable {
     case decisao, dado, necessidade, duvida, sessao, viz
     var id: String { rawValue }
     var label: String {

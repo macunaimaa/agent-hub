@@ -2,10 +2,10 @@ import Foundation
 import CoreServices
 
 /// Observa uma pasta recursivamente com FSEvents e chama `onChange` na main queue,
-/// no máximo uma vez por `latency`. Eventos só de `index.html` são ignorados
+/// no máximo uma vez por `latency`. Eventos só do índice na raiz do hub são ignorados
 /// (o próprio hub regenera esse arquivo).
 final class FileWatcher {
-    private let path: String
+    fileprivate let path: String
     private let latency: TimeInterval
     private let onChange: () -> Void
     private var stream: FSEventStreamRef?
@@ -22,8 +22,8 @@ final class FileWatcher {
         stop()
     }
 
-    func start() {
-        guard stream == nil else { return }
+    func start() -> Bool {
+        guard stream == nil else { return true }
 
         // Não retém self: stop() (chamado no deinit) libera o stream antes de self sumir.
         var context = FSEventStreamContext(
@@ -45,12 +45,17 @@ final class FileWatcher {
             latency,
             flags
         ) else {
-            return
+            return false
         }
 
         FSEventStreamSetDispatchQueue(newStream, DispatchQueue.main)
-        FSEventStreamStart(newStream)
+        guard FSEventStreamStart(newStream) else {
+            FSEventStreamInvalidate(newStream)
+            FSEventStreamRelease(newStream)
+            return false
+        }
         stream = newStream
+        return true
     }
 
     func stop() {
@@ -99,7 +104,7 @@ private let fileWatcherCallback: FSEventStreamCallback = { _, info, count, rawPa
     var relevant = false
     for i in 0..<count {
         let path = String(cString: cPaths[i])
-        if !path.hasSuffix("index.html") {
+        if URL(fileURLWithPath: path).standardizedFileURL.path != URL(fileURLWithPath: watcher.path).appendingPathComponent("index.html").standardizedFileURL.path {
             relevant = true
             break
         }

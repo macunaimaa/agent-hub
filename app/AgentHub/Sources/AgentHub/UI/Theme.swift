@@ -6,8 +6,42 @@ enum Theme {
     /// Coral quente: ação principal, seleção, não lidos e contagens que pedem ação.
     static let accent = Color(red: 0.86, green: 0.30, blue: 0.24)
     /// Largura máxima da coluna de leitura.
-    static let contentWidth: CGFloat = 760
+    static let contentWidth: CGFloat = 820
     static let rowCorner: CGFloat = 8
+    static let workspaceWidth: CGFloat = 292
+
+    static func workspace(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.08, green: 0.09, blue: 0.10)
+            : Color(red: 0.99, green: 0.98, blue: 0.96)
+    }
+
+    static func monitor(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0.12, green: 0.13, blue: 0.15)
+            : Color(red: 0.94, green: 0.94, blue: 0.92)
+    }
+
+    /// Mantém o matiz escolhido nos controles, mesmo com branco sobre o papel ou preto no escuro.
+    static func readableAccent(_ color: Color, in scheme: ColorScheme) -> Color {
+        guard let rgb = NSColor(color).usingColorSpace(.sRGB),
+              let surface = NSColor(workspace(scheme)).usingColorSpace(.sRGB) else { return color }
+        func luminance(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGFloat {
+            func linear(_ channel: CGFloat) -> CGFloat {
+                channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+        }
+        let background = luminance(surface.redComponent, surface.greenComponent, surface.blueComponent)
+        var (r, g, b) = (rgb.redComponent, rgb.greenComponent, rgb.blueComponent)
+        let target: CGFloat = scheme == .dark ? 1 : 0
+        for _ in 0..<24 {
+            let ink = luminance(r, g, b)
+            if (max(ink, background) + 0.05) / (min(ink, background) + 0.05) >= 5 { break }
+            r += (target - r) * 0.12
+            g += (target - g) * 0.12
+            b += (target - b) * 0.12
+        }
+        return Color(red: r, green: g, blue: b)
+    }
 
     static let projectPalette: [Color] = [
         Color(red: 0.86, green: 0.30, blue: 0.24),
@@ -46,10 +80,32 @@ extension AnnotationKind {
     }
 }
 
-/// Cor estável por projeto (soma dos escalares do nome; não muda entre execuções).
+/// Cor estável por projeto, inclusive ao trocar a ordem da lista ou reiniciar o app.
 func projectColor(_ name: String) -> Color {
-    let sum = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-    return Theme.projectPalette[sum % Theme.projectPalette.count]
+    let hash = name.utf8.reduce(UInt64(14_695_981_039_346_656_037)) {
+        ($0 ^ UInt64($1)) &* 1_099_511_628_211
+    }
+    return Theme.projectPalette[Int((hash >> 32) % UInt64(Theme.projectPalette.count))]
+}
+
+private struct ProjectAccentKey: EnvironmentKey {
+    static let defaultValue = Theme.accent
+}
+
+extension EnvironmentValues {
+    var projectAccent: Color {
+        get { self[ProjectAccentKey.self] }
+        set { self[ProjectAccentKey.self] = newValue }
+    }
+}
+
+extension HubStore {
+    func color(for project: String) -> Color {
+        guard let rgb = appearances[project]?.rgb else { return projectColor(project) }
+        return Color(red: Double((rgb >> 16) & 255) / 255,
+                     green: Double((rgb >> 8) & 255) / 255,
+                     blue: Double(rgb & 255) / 255)
+    }
 }
 
 // MARK: - Vidro (Liquid Glass no macOS 26+, material antes disso)
@@ -79,14 +135,8 @@ extension View {
         }
     }
 
-    /// Botão principal (coral). Vidro proeminente no macOS 26+.
-    @ViewBuilder
     func primaryButton() -> some View {
-        if #available(macOS 26.0, *) {
-            self.buttonStyle(.glassProminent).tint(Theme.accent)
-        } else {
-            self.buttonStyle(.borderedProminent).tint(Theme.accent)
-        }
+        modifier(ProjectPrimaryButton())
     }
 
     /// Botão secundário. Vidro no macOS 26+.
@@ -106,6 +156,18 @@ extension View {
             GlassEffectContainer(spacing: spacing) { self }
         } else {
             self
+        }
+    }
+}
+
+private struct ProjectPrimaryButton: ViewModifier {
+    @Environment(\.projectAccent) private var accent
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.buttonStyle(.glassProminent).tint(accent)
+        } else {
+            content.buttonStyle(.borderedProminent).tint(accent)
         }
     }
 }
@@ -131,15 +193,31 @@ struct KindMarker: View {
 }
 
 /// "#" colorido do projeto + nome (ficha usada em listas que misturam projetos).
+struct ProjectCode: View {
+    @EnvironmentObject var store: HubStore
+    let project: String
+
+    var body: some View {
+        let number = store.appearances[project]?.number
+        Text(number.map { "P" + String($0) } ?? "P")
+            .font(.caption.weight(.bold).monospacedDigit())
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .background(store.color(for: project).opacity(0.23), in: RoundedRectangle(cornerRadius: 5))
+            .fixedSize()
+    }
+}
+
 struct ProjectTag: View {
+    @EnvironmentObject var store: HubStore
     let name: String
 
     var body: some View {
         HStack(spacing: 3) {
-            Text(name).lineLimit(1)
+            Text(store.displayName(name)).lineLimit(1)
             Image(systemName: "number")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(projectColor(name))
+                .foregroundStyle(store.color(for: name))
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -161,6 +239,7 @@ struct Pill: View {
 }
 
 struct Avatar: View {
+    @Environment(\.projectAccent) private var accent
     let autor: String
     var size: CGFloat = 26
 
@@ -168,11 +247,11 @@ struct Avatar: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(isAgent ? Theme.accent.opacity(0.15) : Color.secondary.opacity(0.18))
+            Circle().fill(isAgent ? accent.opacity(0.15) : Color.secondary.opacity(0.18))
             if isAgent {
                 Image(systemName: "sparkles")
                     .font(.system(size: size * 0.45, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(accent)
             } else {
                 Text(String(authorLabel(autor).prefix(1)).uppercased())
                     .font(.system(size: size * 0.45, weight: .semibold))
@@ -191,8 +270,8 @@ struct SectionHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(title).font(.system(size: 13, weight: .bold))
-                if let count { Text("\(count)").font(.system(size: 12)).foregroundStyle(.tertiary) }
+                Text(title).font(.system(size: 15, weight: .semibold, design: .serif))
+                if let count { Text("\(count)").font(.system(size: 12)).foregroundStyle(.secondary) }
             }
             Divider()
         }
@@ -230,6 +309,7 @@ extension ViewTitle where Accessory == EmptyView {
 
 /// Estado vazio que ensina o próximo passo.
 struct EmptyHint: View {
+    @Environment(\.projectAccent) private var accent
     let symbol: String
     let title: String
     let message: String
@@ -238,7 +318,7 @@ struct EmptyHint: View {
         VStack(spacing: 10) {
             Image(systemName: symbol)
                 .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Theme.accent.opacity(0.7))
+                .foregroundStyle(accent.opacity(0.7))
             Text(title).font(.headline)
             Text(message)
                 .font(.callout)

@@ -1,4 +1,41 @@
-# Estudo de UX/UI — Agent Hub v0.1
+# Estudo de UX/UI — Agent Hub
+
+## Janela de projetos
+
+A janela serve para acompanhar trabalho em paralelo e investigar um projeto por vez. Três níveis de leitura dividem
+o espaço:
+
+| Nível | O que mostra | Ação |
+|---|---|---|
+| Projetos | Nome de exibição, cor e contador de novidades desde a última visita. | Clique no nome para retomar a leitura ou no número para ver as mudanças. |
+| Atividade geral | Atualizações recentes de todos os projetos com tag, descrição e data ou hora. | Clique na atualização para abrir o registro. |
+| Projeto em foco | Próximo passo, bloqueio registrado e índice de categorias com título e data da última alteração. | Clique na categoria para filtrar. O título abre o registro. |
+| Atividade ou arquivo | Linha do tempo por dia e tarefa. A área principal também recebe os resultados da busca e o HTML aberto. | Abra um registro, turno ou comentário no ponto encontrado. |
+
+A busca fica no topo da janela e aceita termos distribuídos entre projeto, título e conteúdo. Os resultados destacam
+os termos e mostram projeto, tipo, ID e data. ID exato e título têm prioridade. BM25 ordena as correspondências no
+conteúdo. A volta de um HTML restaura a consulta e a posição dos resultados.
+
+A lateral mantém a ordem dos projetos e exibe o feed geral abaixo deles. O menu **Nome e cor…** personaliza
+o título e a cor do projeto em foco. As novidades são comparadas à última visita salva no Mac. A linha do tempo
+reúne os registros sem hora em uma seção por tarefa e marca as mudanças desde a visita anterior. Ao voltar a um
+projeto, o app recupera filtro, consulta, posição de leitura, estado das categorias e detalhe aberto.
+
+A visão de pendências agrupa os itens que esperam uma resposta por projeto e mostra o que cada necessidade
+bloqueia. No inspetor de uma decisão, a escolha e o motivo vêm antes das alternativas. Referências reconhecidas
+apontam para os registros e arquivos do hub.
+
+## Modo Foco
+
+O botão **Modo Foco**, o atalho **⌘⇧F** e o menu de um registro abrem um espaço de leitura e escrita
+na cor do projeto. A visão geral pode ficar escondida enquanto o hub continua recebendo atualizações. O registro
+original fica ao lado do editor e pode ser recolhido.
+
+Cada rascunho é vinculado ao registro e salvo localmente. O painel **Rascunhos**, no canto superior direito,
+abre o texto junto da origem. Novos rascunhos ficam fixados por padrão. No editor é possível formatar o Markdown
+e alternar entre edição, prévia e visualização lado a lado.
+
+## Desenho anterior da v0.1
 
 Objetivo do app: o Formiga abre o Agent Hub para (1) saber o que os agentes fizeram desde a última vez, (2) responder o
 que só ele responde e (3) comentar ou perguntar sobre qualquer coisa, com a certeza de que o agente vai receber.

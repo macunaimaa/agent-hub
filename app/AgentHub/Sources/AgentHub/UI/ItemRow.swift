@@ -1,16 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// Linha de item estilo Todoist: marcador colorido, título, linha de metadados e contagem de comentários.
+/// Uma entrada da atividade. Dia e contexto aparecem nos cabeçalhos da lista.
 struct ItemRow: View {
     @EnvironmentObject var store: HubStore
-    let item: HubItem
-    let project: HubProject
-    var showsProject = false
+    @Environment(\.projectAccent) private var accent
+    let entry: ActivityEntry
     var isSelected = false
+    var isUpdated = false
+    var isPending = false
+    var onFocus: (() -> Void)? = nil
     var onOpen: () -> Void
 
     @State private var hovering = false
+
+    private var item: HubItem { entry.item }
+    private var project: HubProject { entry.project }
 
     private var threads: [AnnotationThread] {
         project.threads(for: item).filter { $0.estado != "arquivada" }
@@ -23,48 +28,69 @@ struct ItemRow: View {
     private var hasUnread: Bool { threads.contains { store.isUnread($0) } }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            KindMarker(kind: item.kind)
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.titulo.isEmpty ? item.arquivo : item.titulo)
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                    .strikethrough(item.feito == true, color: .secondary)
-                metaLine
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 4) {
-                if showsProject { ProjectTag(name: project.nome) }
+        Button(action: onOpen) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if !isPending {
+                    HStack(spacing: 4) {
+                        if isUpdated {
+                            Circle().fill(accent).frame(width: 5, height: 5)
+                                .accessibilityLabel("Atualização")
+                        }
+                        if let time = entry.time {
+                            Text(time).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(width: 56, alignment: .leading)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    if let kind = item.kind {
+                        HStack(spacing: 5) {
+                            Image(systemName: kind.symbol).accessibilityHidden(true)
+                            Text(item.id.hasPrefix("S:") || item.id.hasPrefix("V:") ? kind.label : item.id)
+                        }
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    }
+                    Text(markdown(entry.title))
+                        .font(.system(size: 14, weight: .medium))
+                        .lineLimit(2)
+                        .strikethrough(item.feito == true, color: .secondary)
+                    if let detail = detailText {
+                        Text(markdown(detail))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(isPending ? 2 : 1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if !threads.isEmpty {
                     HStack(spacing: 3) {
-                        if hasUnread { Circle().fill(Theme.accent).frame(width: 6, height: 6) }
+                        if hasUnread { Circle().fill(accent).frame(width: 6, height: 6) }
                         Image(systemName: "bubble.left")
                         Text("\(threads.count)")
                     }
                     .font(.caption)
-                    .foregroundStyle(needsAttention ? Theme.accent : Color.secondary)
+                    .foregroundStyle(needsAttention ? accent : Color.secondary)
                     .help(needsAttention ? "Comentário na fila do agente ou resposta não lida" : "Comentários")
                 }
             }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 8)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 10)
+        .buttonStyle(.plain)
         .background(
             RoundedRectangle(cornerRadius: Theme.rowCorner, style: .continuous)
-                .fill(isSelected ? Theme.accent.opacity(0.11) : (hovering ? Color.primary.opacity(0.04) : .clear))
+                .fill(isSelected ? accent.opacity(0.11) : (hovering ? Color.primary.opacity(0.04) : .clear))
         )
         .overlay(alignment: .bottom) {
             if !isSelected && !hovering {
-                Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 44)
+                Rectangle().fill(Color.primary.opacity(0.07)).frame(height: 1).padding(.leading, 76)
             }
         }
-        .contentShape(Rectangle())
         .onHover { hovering = $0 }
-        .onTapGesture(perform: onOpen)
         .contextMenu {
             Button("Abrir") { onOpen() }
+            if let onFocus { Button("Focar neste registro", action: onFocus) }
             Button("Abrir o arquivo no editor") {
                 NSWorkspace.shared.open(URL(fileURLWithPath: project.caminho).appendingPathComponent(item.arquivo))
             }
@@ -77,41 +103,18 @@ struct ItemRow: View {
         }
     }
 
-    private var metaLine: some View {
-        HStack(spacing: 6) {
-            if !(item.id.hasPrefix("S:") || item.id.hasPrefix("V:")) {
-                Text(item.id).foregroundStyle(item.kind?.color ?? .secondary).fontWeight(.medium)
-            } else {
-                Text(item.kind?.singular ?? item.tipo).foregroundStyle(item.kind?.color ?? .secondary).fontWeight(.medium)
-            }
-            if let status = statusText {
-                Text(status)
-            }
-            if let detail = detailText {
-                Text(detail).lineLimit(1).truncationMode(.tail)
-            }
-        }
-        .font(.system(size: 11.5))
-        .foregroundStyle(.secondary)
-    }
-
-    private var statusText: String? {
-        if item.feito == true { return "feito" }
-        if let r = item.resposta, !r.isEmpty { return "respondida" }
-        if item.kind == .duvida { return "aberta" }
-        return item.status.isEmpty ? nil : item.status
-    }
-
-    /// Uma informação de apoio por tipo (o "descrição" da tarefa no Todoist).
     private var detailText: String? {
+        if entry.turn != nil {
+            return item.campos["agente"].map { fieldLabel($0) } ?? firstLine(item.titulo)
+        }
         let c = item.campos
         switch item.kind {
         case .decisao: return firstLine(c["decisão"] ?? c["contexto"])
         case .dado: return firstLine(c["valor"])
-        case .duvida: return firstLine(c["suposição adotada"]).map { "suposição: \($0)" }
+        case .duvida: return firstLine(item.resposta) ?? firstLine(c["impacto se errado"] ?? c["suposição adotada"])
         case .necessidade:
-            let parts = [c["dono"].map { "dono: \($0)" }, c["bloqueia"].map { "bloqueia: \($0)" }].compactMap { $0 }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+            let fields = [item.dono.map { "Responsável: \($0)" }, c["bloqueia"].map { "Bloqueia: \($0)" }]
+            return fields.compactMap { $0 }.joined(separator: " · ")
         case .sessao: return firstLine(c["pedido"]) ?? c["agente"]
         case .viz: return item.arquivo
         case .none: return nil
@@ -119,11 +122,11 @@ struct ItemRow: View {
     }
 }
 
-/// Navegação por ↑/↓ numa lista de IDs (Return abre o inspetor via `onOpen`).
-struct ArrowKeyNavigation: ViewModifier {
-    let ids: [String]
-    @Binding var selection: String?
-    var onMove: (String) -> Void
+/// Navegação por ↑/↓ na ordem visual da lista.
+struct ArrowKeyNavigation<ID: Hashable>: ViewModifier {
+    let ids: [ID]
+    let selection: ID?
+    var onMove: (ID) -> Void
 
     func body(content: Content) -> some View {
         content

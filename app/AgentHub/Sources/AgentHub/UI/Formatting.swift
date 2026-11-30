@@ -41,6 +41,24 @@ func formatDay(_ day: String) -> String {
     return "\(d) \(months[m - 1]) \(parts[0])"
 }
 
+extension ProjectUpdate {
+    private var displayDay: String { observedAt.map { String($0.prefix(10)) } ?? day }
+    private var displayTime: String? { observedAt.map { formatTime($0) } ?? time }
+
+    func compactStamp(today: String) -> String? {
+        if displayDay == today, let displayTime { return displayTime }
+        guard !displayDay.isEmpty else { return nil }
+        let parts = formatDay(displayDay).split(separator: " ")
+        return parts.count == 3 ? parts.prefix(2).joined(separator: " ") : displayDay
+    }
+
+    var stampDescription: String {
+        guard !displayDay.isEmpty else { return "" }
+        let stamp = [formatDay(displayDay), displayTime].compactMap { $0 }.joined(separator: " · ")
+        return observedAt == nil ? stamp : "Atualização recebida em \(stamp)"
+    }
+}
+
 /// ISO -> "14:32".
 func formatTime(_ iso: String?) -> String {
     guard let date = Fmt.date(iso) else { return "" }
