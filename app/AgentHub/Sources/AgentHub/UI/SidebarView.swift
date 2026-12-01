@@ -7,6 +7,8 @@ struct SidebarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.projectAccent) private var accent
     @Binding var position: HubLocation?
+    let inOverview: Bool
+    var onOverview: () -> Void
     var onSelect: (String) -> Void
     var onNewNote: () -> Void
     var onSearch: () -> Void
@@ -24,11 +26,26 @@ struct SidebarView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
+                Button(action: onOverview) {
+                    HStack {
+                        Label("Panorama", systemImage: "square.grid.2x2")
+                            .font(.headline)
+                        Spacer()
+                        Text("⌘1").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(9)
+                    .background(.primary.opacity(inOverview ? 0.12 : 0.035), in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("1", modifiers: .command)
+                .accessibilityLabel("Panorama")
+                .accessibilityAddTraits(inOverview ? .isSelected : [])
+                .padding(.horizontal, 12).padding(.top, 12)
                 projectsHeader
                 ScrollView {
                     LazyVStack(spacing: 3) {
                         ForEach(projects) { project in
-                            ProjectRow(project: project, onOpen: { onSelect(project.nome) },
+                            ProjectRow(project: project, selected: !inOverview && store.selectedProjectName == project.nome, onOpen: { onSelect(project.nome) },
                                        onUpdates: { onUpdates(project.nome) })
                                 .contextMenu { projectMenu(project) }
                         }
@@ -172,10 +189,10 @@ struct SidebarView: View {
 private struct ProjectRow: View {
     @EnvironmentObject var store: HubStore
     let project: HubProject
+    let selected: Bool
     var onOpen: () -> Void
     var onUpdates: () -> Void
 
-    private var selected: Bool { store.selectedProjectName == project.nome }
     private var color: Color { store.color(for: project.nome) }
 
     var body: some View {

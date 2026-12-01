@@ -50,6 +50,7 @@ struct RootView: View {
         let projectState: Bool
         let query: String
         let scope: SearchScope
+        let overview: Bool
         let library: Bool
         let searching: Bool
         let resultPosition: HubLocation?
@@ -86,6 +87,10 @@ struct RootView: View {
     @State private var updatePosition: HubLocation?
     @State private var updateProject: String?
     @State private var activeUpdates: [ProjectUpdate] = []
+    @State private var overview = false
+    @State private var overviewFilter = ReviewFilter.all
+    @State private var overviewExpanded: String?
+    @State private var overviewPosition: String?
     @State private var showLibrary = false
     @State private var homeRequest = 0
     @State private var showProjectState = false
@@ -95,7 +100,8 @@ struct RootView: View {
 
     private var readingKey: String { "hub.reading." + store.cli.hubDir.path }
     private var accent: Color {
-        (focusSession?.location.project ?? store.selectedProjectName).map { store.color(for: $0) } ?? Theme.accent
+        if overview && !searchVisible && focusSession == nil { return Theme.accent }
+        return (focusSession?.location.project ?? store.selectedProjectName).map { store.color(for: $0) } ?? Theme.accent
     }
 
     private var results: [HubSearchIndex.Result] {
@@ -106,7 +112,8 @@ struct RootView: View {
         let ink = Theme.readableAccent(accent, in: colorScheme)
         HStack(spacing: 0) {
             if focusSession == nil || !overviewMuted {
-                SidebarView(position: $globalPosition, onSelect: focus,
+                SidebarView(position: $globalPosition, inOverview: overview && !searchVisible && focusSession == nil,
+                            onOverview: showOverview, onSelect: focus,
                             onNewNote: { panel = .capture },
                             onSearch: beginSearch,
                             onPending: { openPending() },
@@ -117,7 +124,7 @@ struct RootView: View {
                 Divider()
             }
             VStack(spacing: 0) {
-                if store.selectedProjectName != nil { trail }
+                if store.selectedProjectName != nil && (!overview || searchVisible || focusSession != nil) { trail }
                 if let session = focusSession {
                     FocusWorkspace(location: session.location, draftID: session.draftID,
                                    initialText: store.draft(session.draftID)?.text ?? "",
@@ -139,8 +146,8 @@ struct RootView: View {
                     .overlay(accent.opacity(colorScheme == .dark ? 0.08 : 0.065))
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: accent)
             }
-            .inspector(isPresented: Binding(get: { focusSession == nil && showInspector },
-                                              set: { if focusSession == nil { showInspector = $0 } })) {
+            .inspector(isPresented: Binding(get: { focusSession == nil && !overview && showInspector },
+                                              set: { if focusSession == nil && !overview { showInspector = $0 } })) {
                 InspectorView(onClose: { showInspector = false }, open: { open($0) })
                     .background(accent.opacity(colorScheme == .dark ? 0.07 : 0.05))
                     .inspectorColumnWidth(min: 300, ideal: 340, max: 510)
@@ -150,7 +157,7 @@ struct RootView: View {
         .environment(\.projectAccent, ink)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                if focusSession == nil {
+                if focusSession == nil && !overview {
                     Button {
                         showInspector.toggle()
                     } label: {
@@ -197,6 +204,9 @@ struct RootView: View {
         }
         .onChange(of: store.snapshot != nil, initial: true) { _, loaded in
             guard loaded, let name = store.selectedProjectName else { return }
+            overview = store.projects.count > 1 && store.projects.contains { $0.panorama != nil }
+                && ProcessInfo.processInfo.environment["AGENTHUB_SELECT"] == nil
+                && ProcessInfo.processInfo.environment["AGENTHUB_VIEW"] == nil
             if ProcessInfo.processInfo.environment["AGENTHUB_SELECT"] != nil {
                 showInspector = store.selectedItem != nil
             } else if let saved = readings[name], let location = saved.location {
@@ -216,6 +226,7 @@ struct RootView: View {
         .onExitCommand {
             if focusSession != nil { leaveFocus() }
             else if searchVisible { closeSearch() }
+            else if overview { if let last = history.last { restore(last) } }
             else if showLibrary, let last = history.last { restore(last) }
             else if store.selectedItem?.kind == .viz { closeVisualization() }
             else if showInspector { showInspector = false }
@@ -270,6 +281,13 @@ struct RootView: View {
             HubSearchResults(results: results, query: searchQuery, selected: searchSelection,
                              position: $searchPosition, open: openSearchResult,
                              focus: { enterFocus($0.location) })
+        } else if overview, !store.projects.isEmpty {
+            PanoramaView(filter: $overviewFilter, expanded: $overviewExpanded, position: $overviewPosition,
+                         open: { open($0, source: "Panorama") }, timeline: { name in
+                             open(HubLocation(project: name), source: "Panorama")
+                             showInspector = false
+                             readings[name, default: Reading()].inspector = false
+                         })
         } else if let name = updateProject {
             updatesView(name)
         } else if let project = store.selectedProject {
@@ -441,7 +459,16 @@ struct RootView: View {
         .frame(minWidth: 600, idealWidth: 700, minHeight: 430, idealHeight: 560)
     }
 
+    private func showOverview() {
+        if overview && !searchVisible && focusSession == nil { return }
+        remember()
+        closeSearch()
+        focusSession = nil
+        overview = true
+    }
+
     private func focus(_ project: String) {
+        overview = false
         focusSession = nil
         closeSearch()
         updateProject = nil
@@ -482,6 +509,7 @@ struct RootView: View {
     }
 
     private func display(_ location: HubLocation) {
+        overview = false
         showLibrary = false
         focusSession = nil
         updateProject = nil
@@ -506,7 +534,7 @@ struct RootView: View {
 
     private var focusTarget: HubLocation? {
         if searchVisible { return searchSelection }
-        if updateProject != nil || showLibrary { return nil }
+        if overview || updateProject != nil || showLibrary { return nil }
         return visibleLocation ?? currentLocation
     }
 
@@ -534,7 +562,7 @@ struct RootView: View {
 
     private var visibleLocation: HubLocation? {
         if let focusSession { return focusSession.location }
-        guard !searchVisible, !showLibrary, updateProject == nil, let name = store.selectedProjectName else { return nil }
+        guard !overview, !searchVisible, !showLibrary, updateProject == nil, let name = store.selectedProjectName else { return nil }
         if showInspector || store.selectedItem?.kind == .viz {
             return currentLocation ?? HubLocation(project: name)
         }
@@ -554,6 +582,7 @@ struct RootView: View {
     private var currentTitle: String {
         if focusSession != nil { return "Rascunho" }
         if searchVisible { return searchTitle }
+        if overview { return "Panorama" }
         if updateProject != nil { return "Atualizações" }
         if showLibrary { return "Arquivos HTML" }
         return visibleLocation.map(locationLabel) ?? "Linha do tempo"
@@ -583,8 +612,9 @@ struct RootView: View {
 
     private func projectHome(_ project: String) {
         homeRequest += 1
-        guard visibleLocation != nil || searchVisible || showLibrary || updateProject != nil else { return }
+        guard visibleLocation != nil || overview || searchVisible || showLibrary || updateProject != nil else { return }
         remember()
+        overview = false
         showLibrary = false
         readings[project, default: Reading()].position = nil
         focusSession = nil
@@ -603,7 +633,7 @@ struct RootView: View {
                              reading: readings[project, default: Reading()],
                              selection: currentLocation ?? HubLocation(project: project),
                              focus: focusSession, inspector: showInspector, projectState: showProjectState,
-                             query: searchQuery, scope: searchScope, library: showLibrary, searching: searchVisible,
+                             query: searchQuery, scope: searchScope, overview: overview, library: showLibrary, searching: searchVisible,
                              resultPosition: searchPosition, resultSelection: searchSelection,
                              globalPosition: globalPosition, updateProject: updateProject, updates: activeUpdates,
                              updatePosition: updatePosition, terms: store.findTerms, field: store.focusedField,
@@ -625,6 +655,7 @@ struct RootView: View {
         showProjectState = point.projectState
         searchQuery = point.query
         searchScope = point.scope
+        overview = point.overview
         showLibrary = point.library
         searchVisible = point.searching
         searchPosition = point.resultPosition

@@ -29,10 +29,11 @@ struct HubProject: Codable, Identifiable, Hashable {
     let itens: [HubItem]
     let anotacoes: [AnnotationThread]
     let filaAgente: [String]
+    let panorama: ProjectBrief?
     let contagens: Counts
 
     enum CodingKeys: String, CodingKey {
-        case nome, caminho, agora, atividade, itens, anotacoes, contagens
+        case nome, caminho, agora, atividade, itens, anotacoes, contagens, panorama
         case agoraTexto = "agora_texto"
         case filaAgente = "fila_agente"
     }

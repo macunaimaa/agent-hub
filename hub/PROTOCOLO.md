@@ -23,6 +23,14 @@ Regras:
 - Comentários do Formiga feitos no app (linhas `[hub] Comentários do Formiga…`) são perguntas diretas: responda cada um com `hub responder <projeto> <A-id> --autor agente:<nome> --texto "…"`. Se o comentário pedir mudança, faça e registre como de costume.
 - O hook de parada cobra o log quando arquivos do projeto mudaram depois do último registro. Responder a essa cobrança é parte do trabalho.
 
+## Como ligar o registro ao trabalho do projeto
+
+Escreva para quem vai retomar o projeto amanhã. Uma ou duas frases bastam para dizer o que mudou e por que a próxima etapa se importa com isso. Use os campos que já existem. Quando houver uma medida, um teste ou uma decisão relacionada, cite a fonte ou o ID. Se o efeito for uma hipótese, diga o que ainda falta verificar.
+
+Exemplo de turno: “A importação passou a preservar o ID do pedido. A conciliação usa esse ID para ligar o pagamento à venda. O teste com duas vendas de mesmo valor passou.” Se o teste ainda estiver pendente, registre isso no lugar do resultado.
+
+Em uma dúvida, indique qual escolha depende da resposta. Em uma necessidade, nomeie a tarefa bloqueada. Em um dado, diga o que a medida permite concluir e sobre qual amostra. Guarde o detalhe no registro de origem e use seu ID no log.
+
 ## Formatos
 
 ### Log da conversa — `sessoes/AAAA-MM-DD_<agente>-<id>.md`
@@ -35,7 +43,7 @@ Criado no primeiro turno com trabalho; cada turno seguinte acrescenta um bloco `
 - pedido: o que o Formiga pediu, em 1 linha
 
 ### 14:32
-- feito: bullets curtos
+- feito: mudança concreta e seu efeito na próxima etapa
 - arquivos: caminho — o quê
 - registros: D-004, R-003
 ```

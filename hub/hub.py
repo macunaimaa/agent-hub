@@ -6,6 +6,7 @@ Para agentes
   hub adotar <projeto>       liga a pasta + bloco no AGENTS.md/CLAUDE.md do repo
 
 Uso diário
+  hub panorama [projeto] [--json]   panorama dos projetos; indique um para investigar sinais e fontes
   hub open                   regenera e abre o dashboard
   hub eu                     o que precisa de você (dúvidas + necessidades), no terminal
   hub link <projeto>         liga a pasta atual a um projeto (cria .hub; cria o projeto se não existir)
@@ -338,11 +339,17 @@ def save_state(session_id: str, st: dict) -> None:
 # ================================================================ context (what the agent sees at start)
 
 
+LOG_GUIDANCE = ("No log, use uma ou duas frases: diga o que mudou e qual etapa, decisão ou pessoa "
+                "depende disso. Quando houver, cite o ID ou teste que confirma o resultado. "
+                "Se o efeito ainda for esperado, indique o que falta verificar.")
+
+
 def context_text(proj: str, session_file=None, sid: str = "") -> str:
     p = load(HUB / proj)
     a = read(HUB / proj / "AGORA.md").strip()
     lines = [f"[hub] Esta conversa pertence ao projeto `{proj}` do hub ({HUB / proj}).",
-             f"[hub] O protocolo de registro está em {HUB / 'PROTOCOLO.md'} — os formatos de cada arquivo estão lá."]
+             f"[hub] O protocolo de registro está em {HUB / 'PROTOCOLO.md'} — os formatos de cada arquivo estão lá.",
+             f"[hub] {LOG_GUIDANCE}"]
     if session_file:
         exists = (HUB / proj / session_file).exists()
         lines.append(f"[hub] O log desta conversa é {HUB / proj / session_file} "
@@ -473,8 +480,8 @@ def hook_stop(agent: str) -> None:
         log_event(ev="stop_block", agent=agent, session=sid, project=proj, changed=len(changed))
         reason = (f"[hub] {len(changed)} arquivo(s) do projeto mudaram depois do último registro desta conversa "
                   f"({', '.join(changed[:5])}{'…' if len(changed) > 5 else ''}). "
-                  f"Acrescente ao log {log_file} um bloco '### HH:MM' com o que foi feito neste turno e registre "
-                  f"decisões/dados/dúvidas/necessidades novas nos arquivos do projeto (formatos em {HUB / 'PROTOCOLO.md'}); "
+                  f"Acrescente ao log {log_file} um bloco '### HH:MM'. {LOG_GUIDANCE} "
+                  f"Registre decisões, dados, dúvidas e necessidades novas nos arquivos do projeto. "
                   f"se mudou o rumo, atualize AGORA.md. Depois disso pode encerrar.")
         print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
         return
@@ -992,6 +999,69 @@ def _session_item(f: Path, ordem: int) -> dict:
             "mtime": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")}
 
 
+def project_brief(agora: dict, items: list) -> dict:
+    """Relaciona apenas campos explícitos do mesmo projeto."""
+    signals = []
+    by_id = {item["id"]: item for item in items}
+    priority = {"revisar": 0, "bloqueio": 1, "pendencia": 2, "contexto": 3}
+
+    def add(kind, title, reason, *sources):
+        signals.append({"tipo": kind, "titulo": title, "motivo": reason, "fontes": list(sources)})
+
+    blocked = agora.get("bloqueado por", "").strip()
+    cited = set()
+    if blocked.casefold().rstrip(".") not in ("", "nada", "nenhum", "nenhuma", "nenhum bloqueio", "não", "(preencher)"):
+        for ident in dict.fromkeys(re.findall(r"\bN-\d+\b", blocked)):
+            cited.add(ident)
+            item = by_id.get(ident)
+            if not item:
+                add("revisar", f"Bloqueio {ident} sem registro", f"AGORA.md cita {ident}, ausente neste projeto.", "AGORA.md")
+            elif item["feito"]:
+                add("revisar", f"{ident} já está resolvida", f"AGORA.md ainda cita {ident}. A necessidade “{item['titulo']}” está marcada como concluída.", "AGORA.md", ident)
+            else:
+                add("bloqueio", item["titulo"], f"AGORA.md registra o bloqueio “{blocked}”.", "AGORA.md", ident)
+        if not cited:
+            add("bloqueio", blocked, "Bloqueio declarado no estado atual do projeto.", "AGORA.md")
+
+    superseded = set()
+    decisions = [i for i in items if i["tipo"] == "decisao" and i["status"].strip().casefold() == "aceita"]
+    for decision in decisions:
+        for ident in dict.fromkeys(re.findall(r"\bD-\d+\b", decision["campos"].get("substitui", ""))):
+            previous = by_id.get(ident)
+            if previous and ident != decision["id"]:
+                superseded.add(ident)
+                if previous["status"].strip().casefold() == "aceita":
+                    add("revisar", f"Duas decisões constam como aceitas", f"{decision['id']} declara que substitui {ident}. Confira a decisão vigente antes de aplicá-la.", decision["id"], ident)
+
+    for item in reversed(items):
+        ident, fields = item["id"], item["campos"]
+        if item.get("feito") or ident in cited:
+            continue
+        if item["tipo"] == "duvida" and not item.get("resposta"):
+            reason = [f"{ident} aguarda resposta."]
+            for key, label in (("suposição adotada", "Suposição adotada"), ("impacto se errado", "Impacto se estiver errada")):
+                if fields.get(key):
+                    reason.append(f"{label}: {fields[key]}")
+            add("pendencia", item["titulo"], " ".join(reason), ident)
+        elif item["tipo"] == "necessidade":
+            task = fields.get("bloqueia", "").strip()
+            if task.casefold() not in ("", "nada", "nenhum", "nenhuma", "(preencher)"):
+                add("bloqueio", item["titulo"], f"{ident} está aberta e registra que bloqueia “{task}”.", ident)
+            elif (item.get("dono") or "").strip().casefold() == OWNER.casefold():
+                add("pendencia", item["titulo"], f"{ident} está aberta e atribui a necessidade a {OWNER}.", ident)
+
+    if agora.get("próximo passo", "").strip() in ("", "(preencher)"):
+        add("contexto", "Próximo passo não registrado", "Falta preencher o próximo passo em AGORA.md.", "AGORA.md")
+
+    def latest(records):
+        newest = max(records, key=lambda i: (i["data"], i["ordem"]), default=None)
+        return newest["id"] if newest else None
+
+    signals.sort(key=lambda s: priority[s["tipo"]])
+    return {"sinais": signals, "decisao": latest(i for i in decisions if i["id"] not in superseded),
+            "dado": latest(i for i in items if i["tipo"] == "dado")}
+
+
 def project_snapshot(path: Path) -> dict:
     p = load(path)
     name = p["name"]
@@ -1016,12 +1086,64 @@ def project_snapshot(path: Path) -> dict:
     th = threads(name)
     return {"nome": name, "caminho": str(path), "agora": p["agora"], "agora_texto": read(path / "AGORA.md"),
             "atividade": dt.datetime.fromtimestamp(p["mtime"]).isoformat(timespec="seconds") if p["mtime"] else None,
-            "itens": items, "anotacoes": th,
+            "itens": items, "anotacoes": th, "panorama": project_brief(p["agora"], items),
             "fila_agente": [t["id"] for t in th if t["estado"] == "na_fila"],
             "contagens": {"decisoes": len(p["dec"]), "dados": len(p["dados"]),
                           "duvidas_abertas": sum(1 for q in p["q"] if not q["done"] and not q["answer"]),
                           "necessidades_abertas": sum(1 for x in p["nec"] if not x["done"]),
                           "viz": len(p["viz"]), "sessoes": len(p["sess"])}}
+
+
+def cmd_panorama(args: list) -> None:
+    import argparse
+    parser = argparse.ArgumentParser(prog="hub panorama", description="Sinais e fontes para orientar a revisão de projetos.")
+    parser.add_argument("projeto", nargs="?", help="mostra todos os sinais deste projeto")
+    parser.add_argument("--json", action="store_true", help="imprime os panoramas completos em JSON")
+    options = parser.parse_args(args)
+    paths = projects()
+    if options.projeto:
+        paths = [path for path in paths if path.name == options.projeto]
+        if not paths:
+            sys.exit(f"projeto não encontrado: {options.projeto}")
+
+    priority = {"revisar": 0, "bloqueio": 1, "pendencia": 2, "contexto": 3}
+
+    def sort_key(project):
+        signals = project["panorama"]["sinais"]
+        return (min((priority[s["tipo"]] for s in signals), default=len(priority)), project["nome"])
+
+    portfolio = sorted((project_snapshot(path) for path in paths), key=sort_key)
+    if options.json:
+        print(json.dumps([{"projeto": p["nome"], "panorama": p["panorama"]} for p in portfolio],
+                         ensure_ascii=False))
+        return
+    if not portfolio:
+        print("Nenhum projeto. Use hub adotar na pasta de trabalho para começar.")
+        return
+
+    labels = {"revisar": "Revisar", "bloqueio": "Bloqueio", "pendencia": "Pendência", "contexto": "Contexto"}
+    for index, project in enumerate(portfolio):
+        if index:
+            print()
+        brief = project["panorama"]
+        signals = brief["sinais"]
+        print(project["nome"])
+        next_step = project["agora"].get("próximo passo", "").strip()
+        if next_step and next_step != "(preencher)":
+            print(f"  Próximo passo · {next_step}")
+        if not signals:
+            print("  Nenhum sinal nas regras do panorama.")
+        for signal in signals if options.projeto else signals[:1]:
+            print(f"  {labels[signal['tipo']]} · {signal['titulo']}")
+            print(f"    {signal['motivo']}")
+            print("    Fontes · " + ", ".join(signal["fontes"]))
+        if options.projeto:
+            titles = {item["id"]: item["titulo"] for item in project["itens"]}
+            for key, label in (("decisao", "Decisão"), ("dado", "Dado")):
+                if brief[key]:
+                    print(f"  {label} · {brief[key]} · {titles[brief[key]]}")
+        elif len(signals) > 1:
+            print(f"  Ver os {len(signals)} sinais · hub panorama {project['nome']}")
 
 
 def cmd_snapshot() -> None:
@@ -1115,7 +1237,7 @@ def repo_block(proj: str) -> str:
             f"Este repositório está ligado ao projeto `{proj}` do hub ({HUB / proj}). Registre decisões, necessidades, "
             f"dados, dúvidas e visualizações HTML lá, no momento em que acontecem, seguindo {HUB / 'PROTOCOLO.md'}. "
             f"Comentários do Formiga feitos no app chegam no contexto como linhas `[hub]`; responda com `hub responder`. "
-            f"Para relembrar tudo: `hub info`.\n{MARK_END}")
+            f"{LOG_GUIDANCE} Para relembrar tudo: `hub info`.\n{MARK_END}")
 
 
 def hooks_installed() -> dict:
@@ -1158,7 +1280,8 @@ PASSOS
      - registre em duvidas.md o que está em aberto e precisa do Formiga, com a suposição adotada
      - crie o log desta conversa em sessoes/AAAA-MM-DD_<agente>-adocao.md com o que foi feito até aqui
    IDs: `{cli} id <projeto> D|N|R|Q`.
-4. A partir daqui, registre na hora em que acontecer. Visualizações HTML vão só em {HUB}/<projeto>/viz/.
+4. A partir daqui, registre na hora em que acontecer. {LOG_GUIDANCE}
+   Visualizações HTML vão só em {HUB}/<projeto>/viz/.
 5. Se o hook de parada pedir registro, use exatamente o caminho de log que ele indicar.
 6. Responda ao Formiga em uma linha: projeto ligado, quantos registros criou (IDs) e o que ficou em aberto.
 """ + ("" if all(hk.values()) else
@@ -1348,6 +1471,8 @@ def main(argv: list) -> None:
             cmd_import_html(argv[1], argv[2])
         elif cmd == "snapshot":
             cmd_snapshot()
+        elif cmd == "panorama":
+            cmd_panorama(rest)
         elif cmd in ("anotar", "responder", "promover", "arquivar", "ativar", "anotacoes"):
             cmd_app(argv)
         elif cmd == "install":

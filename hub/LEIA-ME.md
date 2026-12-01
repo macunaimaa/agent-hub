@@ -18,6 +18,7 @@ hub context
 
 | Tarefa | Comando |
 |---|---|
+| Comparar bloqueios, registros divergentes e dúvidas | `hub panorama`, `hub panorama atlas` ou `hub panorama atlas --json` |
 | Ver todos os projetos e próximos passos | `hub ls` |
 | Consultar dúvidas e necessidades que dependem de você | `hub eu` |
 | Criar só a pasta de registros do projeto | `hub new atlas` |

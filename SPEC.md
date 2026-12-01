@@ -18,6 +18,10 @@ A ação **Arquivos HTML** abre uma lista pesquisável de páginas em `viz/`, in
 
 O leitor usa WebKit e abre links entre páginas catalogadas com o contexto do arquivo de destino. A trilha permite voltar ao arquivo ou à biblioteca. **Abrir com** oferece o aplicativo padrão, um seletor de aplicativo e o Finder. **Importar…** usa `hub importar-html <projeto> <arquivo-ou-pasta>`. Uma pasta de publicação conserva os recursos relativos. O comando `hub html [projeto] [--json]` consulta as páginas pelo terminal.
 
+## Panorama
+
+Cada projeto do snapshot inclui `panorama.sinais` com tipo, título, motivo e fontes, além dos IDs opcionais `decisao` e `dado`. O app aceita snapshots anteriores. A ordem de revisão dá preferência a divergências explícitas, depois bloqueios, pendências e ausência de próximo passo. A CLI e a janela usam a mesma derivação por projeto. Abrir o panorama não marca seus registros como lidos. A pergunta usa um ID da evidência como alvo quando disponível e registra uma anotação no projeto da evidência.
+
 ## Fluxo da versão atual
 
 | Etapa | Responsável | Estado produzido |

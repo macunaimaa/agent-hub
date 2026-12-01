@@ -417,6 +417,53 @@
                 "necessidades_abertas": 3,
                 "viz": 1,
                 "sessoes": 1
+            },
+            "panorama": {
+                "sinais": [
+                    {
+                        "tipo": "bloqueio",
+                        "titulo": "Rodar `python3 hub/hub.py install` no Mac e confiar nos hooks do Codex via /hooks \u2014 dono: Formiga \u2014 bloqueia: tudo",
+                        "motivo": "AGORA.md registra o bloqueio \u201cN-001\u201d.",
+                        "fontes": [
+                            "AGORA.md",
+                            "N-001"
+                        ]
+                    },
+                    {
+                        "tipo": "pendencia",
+                        "titulo": "Qual projeto vai ser o piloto (e com Claude Code ou Codex)?",
+                        "motivo": "Q-002 aguarda resposta. Suposi\u00e7\u00e3o adotada: um projeto com c\u00f3digo em git, usando Claude Code Impacto se estiver errada: nenhum, o plano de piloto vale para os dois",
+                        "fontes": [
+                            "Q-002"
+                        ]
+                    },
+                    {
+                        "tipo": "pendencia",
+                        "titulo": "O hub fica em ~/hub ou dentro de ~/shared (sincronizado pelo Syncthing e aberto no Obsidian)?",
+                        "motivo": "Q-001 aguarda resposta. Suposi\u00e7\u00e3o adotada: ~/hub (padr\u00e3o); d\u00e1 pra mudar com HUB_DIR=~/shared/hub antes do install Impacto se estiver errada: s\u00f3 mover a pasta e rodar o install de novo (~2 min)",
+                        "fontes": [
+                            "Q-001"
+                        ]
+                    },
+                    {
+                        "tipo": "pendencia",
+                        "titulo": "Rodar `hub link <projeto>` no repo do piloto \u2014 dono: Formiga \u2014 bloqueia: nada",
+                        "motivo": "N-003 est\u00e1 aberta e atribui a necessidade a Formiga.",
+                        "fontes": [
+                            "N-003"
+                        ]
+                    },
+                    {
+                        "tipo": "pendencia",
+                        "titulo": "Colar o bloco do hub nas instru\u00e7\u00f5es do Cowork e dar acesso \u00e0 pasta ~/hub \u2014 dono: Formiga \u2014 bloqueia: Cowork registrar no hub",
+                        "motivo": "N-002 est\u00e1 aberta e atribui a necessidade a Formiga.",
+                        "fontes": [
+                            "N-002"
+                        ]
+                    }
+                ],
+                "decisao": "D-008",
+                "dado": "R-003"
             }
         },
         {
@@ -488,6 +535,20 @@
                 "necessidades_abertas": 0,
                 "viz": 0,
                 "sessoes": 0
+            },
+            "panorama": {
+                "sinais": [
+                    {
+                        "tipo": "contexto",
+                        "titulo": "Pr\u00f3ximo passo n\u00e3o registrado",
+                        "motivo": "Falta preencher o pr\u00f3ximo passo em AGORA.md.",
+                        "fontes": [
+                            "AGORA.md"
+                        ]
+                    }
+                ],
+                "decisao": null,
+                "dado": null
             }
         }
     ],

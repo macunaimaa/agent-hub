@@ -88,6 +88,10 @@ ou com `hub ativar <projeto>`.
 Comandos do dia a dia: `hub eu` (o que precisa de você), `hub open` (dashboard HTML), `hub stats` (conversas com
 trabalho vs. conversas registradas), `hub check` (registros malformados). Lista completa: `hub help`.
 
+## Panorama entre projetos
+
+Com dois ou mais projetos, a janela abre no **Panorama**. Use **⌘1** para retornar. Os filtros contam projetos afetados. Uma necessidade concluída que continua citada como bloqueio em `AGORA.md`, por exemplo, aparece em **Revisar**. Expanda o projeto, abra as duas fontes e volte pela trilha. **Perguntar ao agente** prepara uma pergunta editável para a próxima conversa daquele projeto. O terminal usa as mesmas regras em `hub panorama` e `hub panorama <projeto> --json`.
+
 ## O app
 
 A janela mantém todos os projetos à vista enquanto você acompanha um deles em detalhe. O desenho da interface está

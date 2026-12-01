@@ -16,7 +16,7 @@
 </style>
 </head>
 <body id="inicio">
-<a class="skip" href="#janela">Pular para o conteúdo</a>
+<a class="skip" href="#panorama">Pular para o conteúdo</a>
 <div class="shell">
 <header>
 <div class="brand"><img src="icon.png" alt="">Agent Hub <small>macOS · Terminal</small></div>
@@ -25,9 +25,19 @@
 </header>
 <div class="layout">
 <nav aria-label="Neste guia"><strong>Neste guia</strong>
-<a href="#janela">Ler a janela</a><a href="#investigar">Investigar uma decisão</a><a href="#biblioteca">Reabrir um HTML</a><a href="#conversar">Conversar com o agente</a><a href="#preparar">Preparar o hub</a><a href="#terminal">Usar a CLI</a><a href="#arquivos">Entender os arquivos</a>
+<a href="#panorama">Comparar projetos</a><a href="#janela">Ler a janela</a><a href="#investigar">Investigar uma decisão</a><a href="#biblioteca">Reabrir um HTML</a><a href="#conversar">Conversar com o agente</a><a href="#preparar">Preparar o hub</a><a href="#terminal">Usar a CLI</a><a href="#arquivos">Entender os arquivos</a>
 </nav>
 <main>
+<section id="panorama">
+<h2>Comparar projetos</h2>
+<p>Abra o <strong>Panorama</strong> para escolher o que investigar primeiro. Cada projeto traz sinais calculados a partir dos registros do hub. Um projeto pode precisar de uma decisão sua mesmo depois de vários dias sem novidades.</p>
+<ol class="flow">
+<li>Filtre pelos bloqueios e expanda o projeto que deseja investigar. Leia qual tarefa está bloqueada e abra a fonte para ver quem pode destravá-la.</li>
+<li>Confira as divergências antes de agir. Por exemplo, se o estado de Oficina cita <code>N-003</code> como bloqueio e a necessidade já está marcada como resolvida, abra <code>AGORA.md</code> e <code>N-003</code>. A pendência é descobrir se o plano precisa de atualização ou se surgiu outra dependência.</li>
+<li>Se a evidência for insuficiente, envie uma pergunta ao agente do projeto. Em Oficina, uma pergunta concreta seria “A homologação pode continuar depois da resolução de N-003? Atualize o próximo passo em AGORA.md.” A próxima conversa vinculada ao projeto recebe a pergunta. O sinal é recalculado quando os registros mudam.</li>
+</ol>
+<p>Para conferir o mesmo panorama no terminal, use <code>hub panorama</code>. Para consultar um único projeto em um script, use <code>hub panorama oficina --json</code>.</p>
+</section>
 <section id="janela">
 <h2>Ler a janela</h2>
 <p>Comece pela lateral para descobrir <strong>onde houve atividade</strong>. Escolha um projeto para entender <strong>o que mudou</strong>. Abra um registro para ler <strong>por que mudou</strong>.</p>
@@ -118,6 +128,7 @@ hub anotacoes atlas</code></pre>
 <section id="arquivos">
 <h2>Entender os arquivos</h2>
 <p>O agente registra seu trabalho em <code>~/hub/&lt;projeto&gt;/</code>. A CLI interpreta os arquivos e gera o snapshot. O app observa mudanças na pasta com FSEvents, pede outro snapshot e atualiza a janela. Anotar ou responder no app chama a mesma CLI usada no terminal.</p>
+<p>Ao ler um turno, procure a ligação entre a mudança e a etapa que depende dela. Por exemplo, “O importador agora preserva o ID do pedido. A conciliação usa esse campo para associar o pagamento à venda, e o teste com duas vendas de mesmo valor passou.” Quando o efeito ainda precisa de teste, o agente registra o que falta verificar.</p>
 <dl>
 <div><dt>Estado e decisões</dt><dd><code>AGORA.md</code> guarda objetivo, progresso, próximo passo e bloqueio. <code>decisoes.md</code> guarda as escolhas D-, com contexto e critérios para revisitar.</dd></div>
 <div><dt>Dados e pendências</dt><dd><code>dados.md</code> reúne resultados R- e suas fontes. <code>necessidades.md</code> reúne dependências N-. <code>duvidas.md</code> reúne perguntas Q- e as suposições adotadas.</dd></div>
