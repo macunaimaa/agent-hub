@@ -1,2 +1,2 @@
 # Dúvidas do agente — {{projeto}}
-<!-- Formiga: responda escrevendo depois do →. O agente aplica e marca [x]. -->
+<!-- Dono do projeto: responda escrevendo depois do →. O agente aplica e marca [x]. -->

@@ -1,7 +1,7 @@
 # Agent Hub — especificação para implementação (macOS, SwiftUI)
 
 App nativo de macOS que é a interface do "hub": uma pasta `~/hub/` com um projeto por subpasta, onde agentes de IA
-registram decisões, dados, dúvidas, necessidades, logs de conversa e visualizações HTML. O usuário (Formiga) usa o app
+registram decisões, dados, dúvidas, necessidades, logs de conversa e visualizações HTML. O dono do hub (nome em `hub config dono`) usa o app
 para LER tudo em ordem e COMENTAR qualquer item ou trecho de HTML. Comentários do tipo "perguntar ao agente" são
 entregues ao agente na próxima conversa e a resposta volta para o app.
 

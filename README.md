@@ -67,9 +67,25 @@ open "build/Agent Hub.app"
 ## Uso com agentes
 
 Numa pasta de trabalho, peça ao agente para rodar `hub info` e seguir as instruções. Ele vai rodar
-`hub adotar <projeto>`, que cria um arquivo `.hub` na pasta, a pasta do projeto em `~/hub/` e um bloco curto no
-`AGENTS.md`/`CLAUDE.md` do repositório. A partir daí, toda conversa nessa pasta começa com linhas `[hub]` no contexto
-e o agente registra conforme `hub/PROTOCOLO.md`.
+`hub adotar <projeto>`, que cria um arquivo `.hub` na pasta, a pasta do projeto em `~/hub/` e o bloco único de
+instruções no `AGENTS.md` do repositório. O `CLAUDE.md` só importa esse arquivo (`@AGENTS.md`). A partir daí, toda
+conversa nessa pasta começa com linhas `[hub]` no contexto, incluindo o que ficou pendente da sessão anterior.
+
+O agente grava com `hub registrar <projeto> D|N|R|Q`. O comando escolhe o ID, escreve `projeto:` e faz toda decisão
+de agente entrar como **proposta**. Você aceita no app ou com `hub status <projeto>/D-004 aceita`. Agentes sem hook,
+como bots, usam o servidor MCP (`hub mcp`, ferramentas `registrar_decisao` e `listar_pendencias`), que o
+`hub install` registra no Claude Code e no Codex. Agentes na nuvem podem gravar um JSON numa pasta sincronizada
+(`hub config entrada <pasta>`), recurso ainda experimental.
+
+Toda decisão traz `em resumo`, uma frase sem jargão sobre o que muda para quem usa. Uma decisão grande
+(`--impacto alto`: arquitetura, fluxo do usuário, dados, API, migração) faz o hub gerar uma página de explicação em
+`viz/`, com antes e depois para quem usa, o fluxo em diagrama, o efeito no sistema, os testes e como desfazer. O app
+mostra essa página como rascunho até o agente terminar. Aceite e pendência podem ser desfeitos no app (⌘Z ou
+"Mudar estado").
+
+O formato completo está na [especificação v0.1](spec/v0.1.md). Ela cobre IDs globais (`focusd-lp/D-004`), estados,
+os campos porquê, alternativas, suposições, fonte, prazo e "se não responder", privacidade (só links e a marca
+`sensível`) e a linha `Decision: <projeto>/D-004` nos commits.
 
 | Arquivo em `~/hub/<projeto>/` | Conteúdo | ID |
 |---|---|---|
@@ -84,6 +100,8 @@ e o agente registra conforme `hub/PROTOCOLO.md`.
 
 Pastas sem `.hub` usam o **projeto ativo**, escolhido no app (menu de contexto do projeto, "Tornar projeto ativo")
 ou com `hub ativar <projeto>`.
+
+Diga ao hub quem você é uma vez: `hub config dono <seu nome>`. É o nome que aparece em "Precisa de você".
 
 Comandos do dia a dia: `hub eu` (o que precisa de você), `hub open` (dashboard HTML), `hub stats` (conversas com
 trabalho vs. conversas registradas), `hub check` (registros malformados). Lista completa: `hub help`.
@@ -139,8 +157,9 @@ agent-hub/
   garantem a qualidade do que é escrito; `hub stats` mostra a adesão real.
 - Comentários "Perguntar ao agente" só são entregues quando uma conversa nova começa no projeto (não há push para uma
   conversa já aberta).
-- O Cowork e outros agentes sem hooks precisam receber o contexto à mão (`hub context` na pasta do projeto).
-- Um usuário por hub; não há sincronização entre máquinas nem controle de concorrência além de arquivos append-only.
+- O Cowork e outros agentes sem hooks precisam receber o contexto à mão (`hub context` na pasta do projeto) ou usar o
+  servidor MCP.
+- Um usuário por hub. A pasta de troca para agentes na nuvem ainda não foi testada com uma pasta sincronizada real.
 - Estado de "lido" das respostas fica nas preferências do app, não no hub.
 
 ## Desenvolvimento e testes
@@ -176,4 +195,5 @@ Para experimentar a biblioteca em um hub descartável, execute o bloco abaixo na
 
 ## Licença
 
-MIT. Veja a [licença](LICENSE).
+O código está sob a Apache License 2.0 ([LICENSE](LICENSE)). O texto da especificação em `spec/` está sob a
+CC BY 4.0 ([spec/LICENSE](spec/LICENSE)).

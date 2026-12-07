@@ -23,7 +23,15 @@ hub context
 | Consultar dúvidas e necessidades que dependem de você | `hub eu` |
 | Criar só a pasta de registros do projeto | `hub new atlas` |
 | Vincular a pasta atual ao projeto por meio de `.hub` | `hub link atlas` |
-| Consultar o próximo ID de decisão, necessidade, dado ou dúvida | `hub id atlas D`, trocando D por N, R ou Q conforme o tipo |
+| Registrar uma decisão (entra como proposta) | `hub registrar atlas D --titulo "…" --decisao "…" --porque "…"` |
+| Registrar necessidade, dado ou dúvida | `hub registrar atlas N\|R\|Q --titulo "…"` com `--dono`, `--valor`, `--fonte`, `--suposicao-adotada`, `--prazo`, `--se-nao-responder`, `--expira`, `--sensivel` |
+| Aceitar ou mudar o estado de uma decisão | `hub status atlas/D-004 aceita` (ou `proposta`, `pendente`, `nao_verificada`) |
+| Ler um registro pelo ID global | `hub ver atlas/D-004` |
+| Ver o que espera resposta, com prazos | `hub pendencias` ou `hub pendencias atlas` |
+| Definir o dono do hub ou a pasta de troca | `hub config dono Ana` ou `hub config entrada ~/Dropbox/hub-entrada` |
+| Importar registros JSON de agentes na nuvem | `hub entrada` |
+| Servir as ferramentas MCP por stdio | `hub mcp` |
+| Consultar o próximo ID de decisão, necessidade, dado ou dúvida | `hub id atlas D` (imprime `atlas/D-005`) |
 | Gerar o painel do hub ou abri-lo no navegador | `hub index` ou `hub open` |
 | Procurar erros de formato ou ver adesão ao registro nos últimos sete dias | `hub check` ou `hub stats 7` |
 | Ler o mesmo estado consumido pelo app | `hub snapshot` |

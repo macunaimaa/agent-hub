@@ -3,7 +3,18 @@
 
 Para agentes
   hub info                   instruções de adoção para o agente (rode e siga)
-  hub adotar <projeto>       liga a pasta + bloco no AGENTS.md/CLAUDE.md do repo
+  hub adotar <projeto>       liga a pasta; bloco único no AGENTS.md, CLAUDE.md importa com @AGENTS.md
+  hub registrar <projeto> D|N|R|Q --titulo T [--decisao --porque --alternativas --suposicoes --fonte
+             --prazo --se-nao-responder --responsavel --agente --expira --sensivel …]
+                             grava com ID livre e `projeto:` explícito; decisão entra como proposta
+  hub pendencias [projeto]   o que espera resposta, com prazo e plano "se não responder" (JSON)
+  hub mcp                    servidor MCP (stdio): registrar_decisao, listar_pendencias
+  hub entrada                importa registros JSON da pasta de troca (agentes na nuvem)
+
+Registros
+  hub status <proj/D-004> aceita|proposta|pendente|nao_verificada|"substituída por D-0xx"
+  hub ver <proj/D-004>       imprime o registro
+  hub config [chave valor]   ex.: hub config dono Ana · hub config entrada ~/Dropbox/hub-entrada
 
 Uso diário
   hub panorama [projeto] [--json]   panorama dos projetos; indique um para investigar sinais e fontes
@@ -14,7 +25,7 @@ Uso diário
 Projetos
   hub new <projeto>          cria ~/hub/<projeto>/ a partir do template
   hub ls                     lista projetos + próximo passo
-  hub id <projeto> D|N|R|Q   próximo ID livre (ex.: D-007)
+  hub id <projeto> D|N|R|Q   próximo ID livre, já global (ex.: meu-projeto/D-007)
   hub context [pasta]        imprime o contexto que o hook injeta (útil no Cowork / teste)
 
 Validação
@@ -32,7 +43,7 @@ App (Agent Hub) — saída em JSON
   hub ativar <projeto>       projeto ativo (usado pelo hook quando a pasta não tem .hub); --nenhum limpa
   hub anotar <projeto> --tipo comentario|duvida_depois|perguntar_agente|entendi|nao_entendi --texto T
              [--alvo-item D-004 | --alvo-viz viz/x.html --exato X --prefixo P --sufixo S | --alvo-sessao sessoes/x.md]
-  hub responder <projeto> <A-id> --texto T [--autor agente:claude|formiga]
+  hub responder <projeto> <A-id> --texto T [--autor agente:claude|dono]
   hub promover|arquivar <projeto> <A-id>
   hub anotacoes <projeto>    threads com estado derivado
 
@@ -58,7 +69,7 @@ from pathlib import Path
 
 HUB = Path(os.environ.get("HUB_DIR", "~/hub")).expanduser()
 SRC = Path(__file__).resolve().parent
-OWNER = "Formiga"
+CONFIG = HUB / ".config.json"
 FILES = {"D": "decisoes.md", "N": "necessidades.md", "R": "dados.md", "Q": "duvidas.md"}
 MARK = "<!-- hub:start"
 MARK_END = "<!-- hub:end -->"
@@ -69,10 +80,38 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cach
 
 # ================================================================ parsing
 
-RE_HEAD = re.compile(r"^## ([DR]-\d+) · (\S+) · (.+?)\s*$")
-RE_LINE = re.compile(r"^- \[( |x|X)\] ([NQ]-\d+) · (\S+) · (.+?)\s*$")
+# Um ID vale fora do projeto na forma `projeto/D-004`; dentro do arquivo do projeto o prefixo é opcional.
+PROJ_PREFIX = r"(?:[a-z0-9_-]+/)?"
+RE_HEAD = re.compile(rf"^## {PROJ_PREFIX}([DR]-\d+) · (\S+) · (.+?)\s*$")
+RE_LINE = re.compile(rf"^- \[( |x|X)\] {PROJ_PREFIX}([NQ]-\d+) · (\S+) · (.+?)\s*$")
 RE_KV = re.compile(r"^\s*- ([^:]+):\s*(.*)$")
-RE_ID = re.compile(r"^(?:## |- \[[ xX]\] )([DNRQ]-\d+)\b")
+RE_ID = re.compile(rf"^(?:## |- \[[ xX]\] ){PROJ_PREFIX}([DNRQ]-\d+)\b")
+RE_EMAIL = re.compile(r"(?<![\w/])[\w.+-]+@[\w-]+\.[\w.-]+")
+RE_GID = re.compile(r"^([a-z0-9_-]+)/([DNRQ]-\d+)$")
+
+
+def config() -> dict:
+    try:
+        data = json.loads(read(CONFIG) or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def owner() -> str:
+    """Quem responde pelo hub nesta máquina: `hub config dono <nome>` ou $HUB_OWNER."""
+    return os.environ.get("HUB_OWNER") or config().get("dono") or "você"
+
+
+def gid(proj: str, ident: str) -> str:
+    return f"{proj}/{ident}"
+
+
+def split_gid(value: str):
+    m = RE_GID.match(value.strip())
+    if not m:
+        sys.exit(f"ID global inválido: {value} (use projeto/D-004)")
+    return m[1], m[2]
 
 
 def read(p: Path) -> str:
@@ -266,6 +305,355 @@ def load(p: Path) -> dict:
         "sess": sess, "viz": viz, "mtime": last_activity(p),
     }
 
+# ================================================================ registros: estados, campos, escritor único
+
+# Campos de explicação na ordem em que são escritos. A chave é o nome no markdown; o valor, a chave no snapshot.
+EXPLICACAO = {"em resumo": "resumo", "impacto": "impacto", "explicação": "explicacao_html", "porquê": "porque", "alternativas": "alternativas", "suposições": "suposicoes", "fonte": "fonte",
+              "prazo": "prazo", "se não responder": "se_nao_responder", "responsável": "responsavel",
+              "agente": "agente", "expira": "expira"}
+SEM_PORQUE = "porquê não registrado"
+SEM_RESUMO = "resumo não registrado"
+EXPLICACAO_RASCUNHO = "hub:explicacao rascunho"
+ESTADOS_DECISAO = {"proposta": "proposta", "aceita": "aceita", "pendente": "pendente",
+                   "não verificada": "nao_verificada", "nao verificada": "nao_verificada", "nao_verificada": "nao_verificada"}
+RE_ESTADO = re.compile(r"(aceita|proposta|pendente|n[aã]o[ _]verificada)\b")
+KINDS = {"D": "decisao", "N": "necessidade", "R": "dado", "Q": "duvida"}
+
+
+def estado(kind: str, d: dict) -> str:
+    status = d.get("status", "").strip().casefold()
+    if kind in ("necessidade", "duvida"):
+        return "resolvida" if d.get("done") else "respondida" if d.get("answer") else "pendente"
+    if status.startswith("substitu"):
+        return "substituida"
+    m = RE_ESTADO.match(status)
+    if m:
+        return ESTADOS_DECISAO[m[1].replace("ã", "a").replace("_", " ")]
+    if kind == "dado":
+        return "aceita" if d.get("fonte") else "nao_verificada"
+    return "nao_verificada"
+
+
+def is_sensitive(d: dict) -> bool:
+    return d.get("sensível", d.get("sensivel", "")).strip().casefold() in ("sim", "true", "1", "yes")
+
+
+def is_expired(d: dict, today: str) -> bool:
+    if d.get("done"):
+        return False
+    m = re.match(r"\d{4}-\d{2}-\d{2}", d.get("expira", ""))
+    return bool(m) and m[0] < today
+
+
+def overdue(d: dict, today: str) -> bool:
+    m = re.match(r"\d{4}-\d{2}-\d{2}", d.get("prazo", ""))
+    return bool(m) and m[0] < today
+
+
+def one_line(value) -> str:
+    return " / ".join(x.strip() for x in str(value).splitlines() if x.strip())
+
+
+def next_id(text: str, kind: str) -> str:
+    """Conta só linhas de registro: o comentário do template cita `N-001` como exemplo."""
+    nums = [int(m[1][2:]) for line in text.splitlines() if (m := RE_ID.match(line)) and m[1][0] == kind]
+    return f"{kind}-{max(nums, default=0) + 1:03d}"
+
+
+# Ordem de leitura de um registro: estado e autoria primeiro, depois o que foi feito e por quê.
+FIELD_ORDER = ["projeto", "status", "impacto", "agente", "responsável", "tarefa", "em resumo", "contexto", "decisão",
+               "valor", "porquê", "explicação",
+               "alternativas", "suposições", "suposição adotada", "impacto se errado", "fonte", "prazo",
+               "se não responder", "expira", "revisitar se", "substitui", "sensível", "origem", "sessão"]
+
+
+def locked_append(path: Path, kind: str, render) -> str:
+    """Reserva o próximo ID e acrescenta a entrada sob trava, para dois agentes não gerarem o mesmo ID."""
+    import fcntl
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        text = fh.read()
+        ident = next_id(text, kind)
+        fh.write(("" if text.endswith("\n") or not text else "\n") + render(ident, text))
+        fh.flush()
+    return ident
+
+
+def add_record(proj, kind, title, fields: dict, status_ok: bool = False) -> dict:
+    """Única porta de escrita de registros (CLI, MCP e pasta de entrada).
+
+    Garante: campo `projeto` explícito, decisão de agente começa como proposta, motivo nunca inventado.
+    Só o CLI (`status_ok`) aceita um estado inicial; MCP e pasta de troca sempre gravam proposta."""
+    if not isinstance(proj, str) or not re.fullmatch(r"[a-z0-9_-]+", proj):
+        sys.exit(f"projeto inválido: {proj!r}")
+    kind = str(kind).upper()
+    if kind not in FILES:
+        sys.exit("tipo: D (decisão) | N (necessidade) | R (dado) | Q (dúvida)")
+    unknown = sorted(k for k in fields if k not in FIELD_ORDER and k not in ("dono", "bloqueia"))
+    if unknown:
+        sys.exit(f"campo desconhecido: {', '.join(map(str, unknown))}")
+    if not status_ok:
+        fields = {k: v for k, v in fields.items() if k != "status"}
+    if not (HUB / proj / "AGORA.md").exists():
+        sys.exit(f"projeto não existe: {proj} (crie com `hub new {proj}`)")
+    title = one_line(title)
+    if not title:
+        sys.exit("título vazio")
+    fields = {k: one_line(v) for k, v in fields.items() if v not in (None, "", False)}
+    if fields.pop("sensível", None):
+        fields["sensível"] = "sim"
+    if kind == "D":
+        fields.setdefault("status", "proposta")
+        fields.setdefault("porquê", SEM_PORQUE)
+        fields.setdefault("em resumo", SEM_RESUMO)
+    impacto = fields.get("impacto", "").casefold()
+    if impacto and impacto not in ("alto", "médio", "medio", "baixo"):
+        sys.exit("impacto: alto | médio | baixo")
+    needs_page = kind == "D" and impacto == "alto" and not fields.get("explicação")
+    today = dt.date.today().isoformat()
+
+    def render(ident, _text):
+        if needs_page:
+            fields["explicação"] = f"viz/{today}_{ident}-{slugify(title)[:40].strip('-')}.html"
+        rank = {k: i for i, k in enumerate(FIELD_ORDER)}
+        ordered = dict(sorted({"projeto": proj, **fields}.items(), key=lambda kv: rank.get(kv[0], len(rank))))
+        if kind in ("D", "R"):
+            body = "".join(f"- {k}: {v}\n" for k, v in ordered.items())
+            return f"\n## {ident} · {today} · {title}\n{body}"
+        head = f"- [ ] {ident} · {today} · {title}"
+        for key in ("dono", "bloqueia"):
+            if key in ordered:
+                head += f" — {key}: {ordered.pop(key)}"
+        body = "".join(f"  - {k}: {v}\n" for k, v in ordered.items())
+        return f"{head}\n{body}" + ("  → \n" if kind == "Q" else "")
+
+    ident = locked_append(HUB / proj / FILES[kind], kind, render)
+    out = {"gid": gid(proj, ident), "id": ident, "projeto": proj, "arquivo": FILES[kind],
+           "estado": fields.get("status", "pendente") if kind == "D" else "pendente"}
+    if needs_page:
+        page = HUB / proj / fields["explicação"]
+        page.parent.mkdir(parents=True, exist_ok=True)
+        if not page.exists():
+            page.write_text(explanation_page(gid(proj, ident), today, title, fields), encoding="utf-8")
+        out["explicacao"] = str(page)
+        out["proximo"] = (f"preencha {page}: o que muda para quem usa (antes/depois), o fluxo em diagrama, o efeito no "
+                          f"sistema, os testes e como desfazer; depois apague a linha '{EXPLICACAO_RASCUNHO}'")
+    return out
+
+
+def explanation_page(ident: str, today: str, title: str, fields: dict) -> str:
+    model = HUB / "explicacao-modelo.html"
+    text = read(model) or read(SRC / "explicacao-modelo.html")
+    values = {"gid": ident, "data": today, "titulo": title, "decisao": fields.get("decisão", ""),
+              "porque": fields.get("porquê", ""), "alternativas": fields.get("alternativas", "não registradas"),
+              "suposicoes": fields.get("suposições", "não registradas"), "prazo": fields.get("prazo", "sem prazo"),
+              "se_nao_responder": fields.get("se não responder", "não registrado")}
+    for key, value in values.items():
+        text = text.replace("{{" + key + "}}", html.escape(value))
+    return text
+
+
+def explanation_state(proj: str, d: dict) -> str:
+    """"" (não exigida), "falta", "rascunho" ou "pronta"."""
+    page = d.get("explicação", "")
+    if not page:
+        return "falta" if d.get("impacto", "").casefold() == "alto" else ""
+    text = read(HUB / proj / page)
+    if not text:
+        return "falta"
+    return "rascunho" if EXPLICACAO_RASCUNHO in text else "pronta"
+
+
+def set_status(value: str, new: str) -> dict:
+    """Muda só a linha `status:` de uma decisão ou dado (a única edição permitida em entrada antiga)."""
+    proj, ident = split_gid(value)
+    if ident[0] not in "DR":
+        sys.exit("estado só muda em decisões (D) e dados (R); dúvidas e necessidades fecham com [x]")
+    label = {"aceita": "aceita", "proposta": "proposta", "pendente": "pendente",
+             "nao_verificada": "não verificada", "não verificada": "não verificada"}.get(new.casefold())
+    # Um rótulo anterior completo ("aceita (Ana, 01/12: ok)") também vale: é assim que o desfazer restaura.
+    if not label and (RE_ESTADO.match(new.casefold()) or re.match(r"substitu[ií]da por \S+", new)):
+        label = one_line(new)
+    if not label:
+        sys.exit("estado: proposta | aceita | pendente | nao_verificada | 'substituída por D-0xx'")
+    label = label or new
+    import fcntl
+    path = HUB / proj / FILES[ident[0]]
+    if not path.exists():
+        sys.exit(f"registro não encontrado: {value}")
+    with path.open("r+", encoding="utf-8") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        lines = fh.read().splitlines()
+        head = next((i for i, line in enumerate(lines) if (m := RE_HEAD.match(line)) and m[1] == ident), None)
+        if head is None:
+            sys.exit(f"registro não encontrado: {value}")
+        end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("#")), len(lines))
+        at = next((i for i in range(head + 1, end) if lines[i].startswith("- status:")), None)
+        previous = lines[at].split(":", 1)[1].strip() if at is not None else ""
+        if at is None:
+            lines.insert(head + 1, f"- status: {label}")
+        else:
+            lines[at] = f"- status: {label}"
+        fh.seek(0)
+        fh.write("\n".join(lines) + "\n")
+        fh.truncate()
+    log_event(ev="status", gid=value, estado=label, anterior=previous)
+    # `anterior` é o rótulo exato de antes; `hub status <gid> "<anterior>"` desfaz a mudança.
+    return {"gid": value, "estado": estado(KINDS[ident[0]], {"status": label, "fonte": "x"}), "anterior": previous}
+
+
+def find_record(value: str) -> dict:
+    proj, ident = split_gid(value)
+    p = load(HUB / proj)
+    for key in ("dec", "dados", "nec", "q"):
+        for d in p[key]:
+            if d["id"] == ident:
+                return {"gid": value, "projeto": proj, "texto": "\n".join(d["_raw"])}
+    sys.exit(f"registro não encontrado: {value}")
+
+# ================================================================ pendências (dono, agente no início da sessão, MCP)
+
+
+def pending(proj=None) -> list:
+    """Tudo que espera alguém: propostas, dúvidas, necessidades e decisões pendentes, com prazo e plano B."""
+    today = dt.date.today().isoformat()
+    out = []
+    for path in projects():
+        if proj and path.name != proj:
+            continue
+        p = load(path)
+        rows = [("decisao", d) for d in p["dec"]] + [("duvida", q) for q in p["q"]] + [("necessidade", n) for n in p["nec"]]
+        for kind, d in rows:
+            st = estado(kind, d)
+            if st not in ("proposta", "pendente", "respondida"):
+                continue
+            hidden = is_sensitive(d)
+            out.append({"gid": gid(path.name, d["id"]), "projeto": path.name, "id": d["id"], "tipo": kind,
+                        "estado": st, "titulo": "(sensível)" if hidden else d["title"].split(" — ")[0],
+                        "sensivel": hidden, "prazo": d.get("prazo", ""), "expira": d.get("expira", ""),
+                        "se_nao_responder": "" if hidden else d.get("se não responder", ""),
+                        "responsavel": d.get("responsável", d.get("dono", "")),
+                        "vencido": overdue(d, today), "expirado": is_expired(d, today),
+                        "resposta": "" if hidden else d.get("answer", "")})
+    return out
+
+# ================================================================ sessões sem registro
+
+
+def unlogged_sessions(proj: str, days: int = 14) -> list:
+    """Conversas que o hook viu começar neste projeto e que não deixaram log."""
+    cutoff = (dt.datetime.now() - dt.timedelta(days=days)).isoformat()
+    seen = {}
+    for e in events():
+        sid = e.get("session")
+        if not sid or e.get("t", "") < cutoff or sid.startswith("manual-"):
+            continue
+        if e.get("ev") == "start" and e.get("project") == proj and sid not in seen:
+            seen[sid] = {"sessao": sid, "agente": e.get("agent", ""), "inicio": e["t"], "cwd": e.get("cwd", ""),
+                         "trabalho": False}
+        elif sid in seen and e.get("ev") in ("stop_block", "stop_ok"):
+            seen[sid]["trabalho"] |= e.get("ev") == "stop_block" or e.get("changed", 0) > 0
+    out = []
+    for sid, row in seen.items():
+        file = load_state(sid).get("file") or ""
+        if file and (HUB / proj / file).exists():
+            continue
+        out.append({**row, "arquivo": file})
+    return sorted(out, key=lambda r: r["inicio"], reverse=True)
+
+# ================================================================ commits com `Decision: <ID>`
+
+
+def project_roots(proj: str) -> list:
+    roots = [Path(l) for l in read(HUB / proj / ".raizes").splitlines() if l.strip()]
+    return [r for r in dict.fromkeys(roots) if (r / ".git").exists()]
+
+
+def remember_root(proj: str, root) -> None:
+    if not root:
+        return
+    path = HUB / proj / ".raizes"
+    known = read(path).splitlines()
+    if str(root) not in known:
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write(f"{root}\n")
+
+
+def decision_commits(proj: str) -> dict:
+    """{ "D-004": [commit, …] } a partir das linhas `Decision:` nos commits dos repositórios do projeto."""
+    out = {}
+    for root in project_roots(proj):
+        try:
+            res = subprocess.run(["git", "-C", str(root), "log", "-n", "500", "--date=short", "-i",
+                                  "--grep=^Decision:", "--format=%h%x1f%ad%x1f%s%x1f%b%x1e"],
+                                 capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for entry in res.stdout.split("\x1e"):
+            parts = entry.strip("\n").split("\x1f")
+            if len(parts) < 4:
+                continue
+            h, date, subject, body = parts
+            for value in re.findall(r"(?im)^decision:\s*(.+)$", body):
+                for ref in re.findall(r"(?:([a-z0-9_-]+)/)?([DNRQ]-\d+)", value):
+                    if ref[0] in ("", proj):
+                        out.setdefault(ref[1], []).append({"hash": h, "titulo": subject, "data": date, "repo": str(root)})
+    return out
+
+# ================================================================ ponto de troca para agentes na nuvem
+
+
+def inbox_dir() -> Path:
+    return Path(config().get("entrada") or HUB / "_entrada").expanduser()
+
+
+def ingest_inbox() -> list:
+    """Lê `<entrada>/*.json` (pasta sincronizada ou clone de repositório) e grava pela mesma porta do CLI.
+
+    Cada agente escreve o próprio arquivo, então ninguém disputa o mesmo arquivo do projeto. A origem guarda o nome e
+    um hash do conteúdo: reprocessar não duplica, e um nome reaproveitado com conteúdo novo não se perde."""
+    import hashlib
+    folder = inbox_dir()
+    out = []
+    for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        row, dest = {"entrada": f.name}, "rejeitados"
+        try:
+            raw = f.read_bytes()
+            rec = json.loads(raw)
+            if not isinstance(rec, dict):
+                raise ValueError("o arquivo precisa ser um objeto JSON")
+            proj, kind, title = rec.pop("projeto", None), str(rec.pop("tipo", "D")).upper(), rec.pop("titulo", "")
+            origin = f"entrada/{f.name}#{hashlib.sha256(raw).hexdigest()[:8]}"
+            if isinstance(proj, str) and kind in FILES and f"origem: {origin}" in read(HUB / proj / FILES[kind]):
+                row["repetido"], dest = True, "processados"
+            else:
+                fields = {FIELD_ALIASES.get(k, k): v for k, v in rec.items()}
+                row.update(add_record(proj, kind, title, {**fields, "origem": origin}))
+                dest = "processados"
+        except SystemExit as exc:
+            row["erro"] = str(exc)
+        except Exception as exc:  # um arquivo ruim nunca impede os outros nem o hook
+            row["erro"] = f"{type(exc).__name__}: {exc}"[:200]
+        target = folder / dest / f.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        n = 1
+        while target.exists():
+            target = folder / dest / f"{f.stem}.{n}{f.suffix}"
+            n += 1
+        f.replace(target)
+        out.append(row)
+    return out
+
+
+# Nomes sem acento (MCP, JSON, flags) → campo do markdown.
+FIELD_ALIASES = {"em_resumo": "em resumo", "resumo": "em resumo", "explicacao": "explicação", "porque": "porquê", "suposicoes": "suposições", "se_nao_responder": "se não responder",
+                 "responsavel": "responsável", "decisao": "decisão", "sensivel": "sensível",
+                 "revisitar_se": "revisitar se", "sessao": "sessão", "suposicao_adotada": "suposição adotada",
+                 "impacto_se_errado": "impacto se errado"}
+
+
 # ================================================================ project resolution
 
 
@@ -347,8 +735,11 @@ LOG_GUIDANCE = ("No log, use uma ou duas frases: diga o que mudou e qual etapa, 
 def context_text(proj: str, session_file=None, sid: str = "") -> str:
     p = load(HUB / proj)
     a = read(HUB / proj / "AGORA.md").strip()
-    lines = [f"[hub] Esta conversa pertence ao projeto `{proj}` do hub ({HUB / proj}).",
-             f"[hub] O protocolo de registro está em {HUB / 'PROTOCOLO.md'} — os formatos de cada arquivo estão lá.",
+    dono = owner()
+    lines = [f"[hub] Esta conversa pertence ao projeto `{proj}` do hub ({HUB / proj}). Todo registro leva `projeto: {proj}`; "
+             f"fora do projeto, cite IDs na forma `{proj}/D-004`.",
+             f"[hub] Registre com `hub registrar {proj} D|N|R|Q --titulo … --porque …` (ou a ferramenta MCP registrar_decisao). "
+             f"Sem motivo dito, o campo fica \"{SEM_PORQUE}\"; nunca invente motivo ou fonte. Regras: {HUB / 'PROTOCOLO.md'}.",
              f"[hub] {LOG_GUIDANCE}"]
     if session_file:
         exists = (HUB / proj / session_file).exists()
@@ -358,20 +749,34 @@ def context_text(proj: str, session_file=None, sid: str = "") -> str:
             lines.append(f"[hub] Id desta conversa (vai no cabeçalho do log, campo `conversa:`): {sid}")
     lines += ["", a, ""]
     lines += queue_text(proj)
-    answered = [q for q in p["q"] if not q["done"] and q["answer"]]
+    rows = pending(proj)
+    late = [r for r in rows if r["vencido"] or r["expirado"]]
+    if late:
+        lines.append(f"[hub] Prazo vencido sem resposta de {dono}. Aplique o plano “se não responder”, registre o que fez "
+                     f"e mude o estado (`hub status <gid> aceita|pendente`):")
+        lines += [f"  {r['gid']} {r['titulo']} → {r['se_nao_responder'] or 'sem plano registrado: pergunte de novo'}" for r in late]
+    answered = [r for r in rows if r["estado"] == "respondida"]
     if answered:
-        lines.append("[hub] Respostas do Formiga ainda não aplicadas (aplicar e marcar [x] em duvidas.md):")
-        lines += [f"  {q['id']} {q['title']} → {q['answer']}" for q in answered]
-    open_q = [q for q in p["q"] if not q["done"] and not q["answer"]]
-    if open_q:
-        lines.append(f"[hub] Dúvidas abertas esperando o Formiga (não repetir): " + "; ".join(f"{q['id']} {q['title']}" for q in open_q[:6]))
-    decs = [d for d in p["dec"] if not d.get("status", "").startswith("substitu")][-8:]
+        lines.append(f"[hub] Respostas de {dono} ainda não aplicadas (aplicar e marcar [x] em duvidas.md):")
+        lines += [f"  {r['gid']} {r['titulo']} → {r['resposta']}" for r in answered]
+    waiting = [r for r in rows if r["estado"] in ("proposta", "pendente") and r not in late]
+    if waiting:
+        lines.append(f"[hub] Pendências desde a última sessão (não repetir; siga a suposição registrada):")
+        lines += [f"  {r['gid']} [{r['estado']}] {r['titulo']}" + (f" · prazo {r['prazo']}" if r["prazo"] else "")
+                  for r in waiting[:10]]
+    drafts = [d for d in p["dec"] if explanation_state(proj, d) in ("falta", "rascunho")]
+    if drafts:
+        lines.append("[hub] Decisões de impacto alto com explicação visual incompleta (preencha antes de seguir):")
+        lines += [f"  {gid(proj, d['id'])} → {HUB / proj / d['explicação'] if d.get('explicação') else 'sem página: hub registrar … --impacto alto gera uma'}"
+                  for d in drafts[:5]]
+    decs = [d for d in p["dec"] if estado("decisao", d) == "aceita"][-8:]
     if decs:
         lines.append("[hub] Decisões vigentes mais recentes (detalhe em decisoes.md):")
-        lines += [f"  {d['id']} {d['title']}" for d in reversed(decs)]
-    open_n = [n for n in p["nec"] if not n["done"]]
-    if open_n:
-        lines.append("[hub] Necessidades abertas: " + "; ".join(f"{n['id']} {n['title']}" for n in open_n[:6]))
+        lines += [f"  {d['id']} {d['title'] if not is_sensitive(d) else '(sensível)'}" for d in reversed(decs)]
+    unlogged = [u for u in unlogged_sessions(proj) if u["trabalho"] and u["sessao"] != sid]
+    if unlogged:
+        lines.append(f"[hub] {len(unlogged)} conversa(s) recentes mudaram arquivos e não deixaram log. "
+                     f"Se você souber o que fizeram, registre; senão, não invente.")
     if p["sess"]:
         s = p["sess"][0]
         lines.append(f"[hub] Última conversa registrada: {s['file'].name} — {s['pedido'] or s['title']}")
@@ -438,6 +843,12 @@ def hook_start(agent: str) -> None:
     cwd = Path(data.get("cwd") or os.getcwd())
     source = data.get("source", "")
     proj, root = find_project(cwd)
+    if proj:
+        remember_root(proj, root)
+        try:
+            ingest_inbox()
+        except Exception as exc:  # a pasta de troca nunca tira o contexto do agente
+            log_event(ev="entrada_erro", error=repr(exc)[:300])
     st = load_state(sid)
     if not st:
         st = {"start": time.time(), "agent": agent, "project": proj, "root": str(root) if root else None,
@@ -526,6 +937,7 @@ def cmd_new(name: str, quiet=False) -> str:
 def cmd_link(name: str) -> None:
     slug = cmd_new(name, quiet=True)
     Path(".hub").write_text(slug + "\n", encoding="utf-8")
+    remember_root(slug, Path.cwd())
     print(f".hub → {slug}  ({HUB / slug})")
     gi = Path(".gitignore")
     if Path(".git").exists() and ".hub" not in read(gi).split():
@@ -542,8 +954,7 @@ def cmd_id(name: str, kind: str) -> None:
     kind = kind.upper()
     if kind not in FILES:
         sys.exit("tipo: D (decisão) | N (necessidade) | R (dado) | Q (dúvida)")
-    nums = [int(n) for n in re.findall(rf"\b{kind}-(\d+)\b", read(HUB / name / FILES[kind]))]
-    print(f"{kind}-{max(nums, default=0) + 1:03d}")
+    print(gid(name, next_id(read(HUB / name / FILES[kind]), kind)))
 
 
 def pendencias(ps: list):
@@ -554,7 +965,7 @@ def pendencias(ps: list):
                 continue
             (aguardando if q["answer"] else perguntas).append((p, q))
         for n in p["nec"]:
-            if not n["done"] and OWNER.lower() in n["dono"].lower():
+            if not n["done"] and owner().casefold() in n["dono"].casefold():
                 precisa.append((p, n))
     return perguntas, aguardando, precisa
 
@@ -567,7 +978,7 @@ def cmd_eu() -> None:
         print(f"  {p['name']}/{q['id']}  {q['title']}")
         if q.get("suposição adotada"):
             print(f"      suposição: {q['suposição adotada']}")
-    print(f"── {len(precisa)} necessidades com dono: {OWNER}")
+    print(f"── {len(precisa)} necessidades com dono: {owner()}")
     for p, n in precisa:
         print(f"  {p['name']}/{n['id']}  {n['title']}")
     if aguardando:
@@ -600,6 +1011,19 @@ def check_issues() -> list:
         for r in parse_blocks(read(path / "dados.md")):
             if not r.get("fonte"):
                 issues.append((name, "aviso", f"{r['id']} sem fonte"))
+        records = (parse_blocks(read(path / "decisoes.md")) + parse_blocks(read(path / "dados.md"))
+                   + parse_checks(read(path / "necessidades.md")) + parse_checks(read(path / "duvidas.md")))
+        for d in records:
+            if d.get("projeto") and d["projeto"] != name:
+                issues.append((name, "erro", f"{d['id']} declara projeto: {d['projeto']}, mas está em {name}/"))
+            page = explanation_state(name, d)
+            if page in ("falta", "rascunho"):
+                issues.append((name, "aviso", f"{d['id']} tem impacto alto e a explicação visual está {page}"))
+            if d.get("em resumo") == SEM_RESUMO:
+                issues.append((name, "info", f"{d['id']} sem resumo em linguagem simples"))
+            raw = "\n".join(d["_raw"])
+            if not is_sensitive(d) and RE_EMAIL.search(raw):
+                issues.append((name, "aviso", f"{d['id']} cita um endereço de email: guarde o link e marque `sensível: sim`"))
         a = parse_agora(read(path / "AGORA.md"))
         m = re.match(r"(\d{4}-\d{2}-\d{2})", a.get("atualizado", ""))
         sess = sorted((path / "sessoes").glob("*.md"))
@@ -865,6 +1289,11 @@ BASE_TIPOS = ("comentario", "duvida_depois", "perguntar_agente", "entendi", "nao
 TODOS_TIPOS = BASE_TIPOS + ("resposta", "promover", "arquivar")
 
 
+def is_human(autor) -> bool:
+    """Anotações antigas usam "formiga"; as novas usam "dono". Agentes gravam "agente:<nome>"."""
+    return str(autor) in ("dono", "formiga")
+
+
 def active_project():
     name = read(ATIVO).strip()
     return name if name and (HUB / name / "AGORA.md").exists() else None
@@ -941,16 +1370,16 @@ def queue_text(proj: str) -> list:
     if not q:
         return []
     cli = f'python3 "{HUB / "hub.py"}"'
-    lines = [f"[hub] Comentários do Formiga esperando resposta ({len(q)}). Responda cada um com "
+    lines = [f"[hub] Comentários de {owner()} esperando resposta ({len(q)}). Responda cada um com "
              f"`{cli} responder {proj} <id> --autor agente:<seu-nome> --texto \"...\"` (a resposta aparece no app dele):"]
     for t in q[:10]:
-        last_f = ([t] + [r for r in t["respostas"] if r.get("autor") == "formiga"])[-1]
+        last_f = ([t] + [r for r in t["respostas"] if is_human(r.get("autor"))])[-1]
         texto = " / ".join(x.strip() for x in str(last_f.get("texto") or "").splitlines() if x.strip())
         lines.append(f"  {t['id']} ({describe_target(proj, t.get('alvo'))}): {texto[:400]}")
     return lines
 
 
-def _item(kind, d, arquivo, ordem):
+def _item(kind, d, arquivo, ordem, proj, commits, today):
     campos = {k: v for k, v in d.get("_campos", {}).items()}
     titulo = d.get("title", "")
     if kind == "necessidade":
@@ -966,10 +1395,16 @@ def _item(kind, d, arquivo, ordem):
             else:
                 resto.append(parte)
         titulo = " — ".join([partes[0]] + resto)
-    return {"id": d["id"], "tipo": kind, "data": d.get("date", ""), "titulo": titulo,
+    sensivel = is_sensitive(d)
+    return {"id": d["id"], "gid": gid(proj, d["id"]), "tipo": kind, "data": d.get("date", ""), "titulo": titulo,
             "campos": campos, "status": campos.get("status", ""), "arquivo": arquivo,
             "texto": "\n".join(d.get("_raw", [])), "ordem": ordem,
-            "feito": d.get("done"), "resposta": d.get("answer"), "dono": d.get("dono")}
+            "feito": d.get("done"), "resposta": d.get("answer"), "dono": d.get("dono"),
+            "projeto": campos.get("projeto") or proj, "projeto_explicito": bool(campos.get("projeto")),
+            "estado": estado(kind, d), "sensivel": sensivel, "expirado": is_expired(d, today),
+            "vencido": overdue(d, today), "commits": commits.get(d["id"], []),
+            "explicacao": {short: campos[k] for k, short in EXPLICACAO.items() if campos.get(k)},
+            "explicacao_estado": explanation_state(proj, campos)}
 
 
 def _session_item(f: Path, ordem: int) -> dict:
@@ -999,7 +1434,7 @@ def _session_item(f: Path, ordem: int) -> dict:
             "mtime": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")}
 
 
-def project_brief(agora: dict, items: list) -> dict:
+def project_brief(agora: dict, items: list, unlogged=()) -> dict:
     """Relaciona apenas campos explícitos do mesmo projeto."""
     signals = []
     by_id = {item["id"]: item for item in items}
@@ -1037,7 +1472,18 @@ def project_brief(agora: dict, items: list) -> dict:
         ident, fields = item["id"], item["campos"]
         if item.get("feito") or ident in cited:
             continue
-        if item["tipo"] == "duvida" and not item.get("resposta"):
+        page = item.get("explicacao_estado")
+        if item["tipo"] == "decisao" and page in ("falta", "rascunho") and item.get("estado") != "substituida":
+            add("revisar", f"Explicação visual {'em rascunho' if page == 'rascunho' else 'ausente'}: {item['titulo']}",
+                f"{ident} tem impacto alto. A página que mostra o efeito para quem usa, o fluxo e os testes "
+                f"{'ainda tem seções por preencher' if page == 'rascunho' else 'não existe'}.", ident)
+        plan = fields.get("se não responder")
+        plan_text = f" Se ninguém responder: {plan}" if plan else ""
+        if item.get("estado") in ("proposta", "pendente") and (item.get("expirado") or item.get("vencido")):
+            add("revisar", item["titulo"], f"{ident} passou do prazo ({fields.get('prazo') or fields.get('expira')})." + plan_text, ident)
+        elif item.get("estado") == "proposta" and item["tipo"] == "decisao":
+            add("pendencia", item["titulo"], f"{ident} foi proposta por {fields.get('agente') or 'um agente'} e espera aceite." + plan_text, ident)
+        elif item["tipo"] == "duvida" and not item.get("resposta"):
             reason = [f"{ident} aguarda resposta."]
             for key, label in (("suposição adotada", "Suposição adotada"), ("impacto se errado", "Impacto se estiver errada")):
                 if fields.get(key):
@@ -1047,9 +1493,13 @@ def project_brief(agora: dict, items: list) -> dict:
             task = fields.get("bloqueia", "").strip()
             if task.casefold() not in ("", "nada", "nenhum", "nenhuma", "(preencher)"):
                 add("bloqueio", item["titulo"], f"{ident} está aberta e registra que bloqueia “{task}”.", ident)
-            elif (item.get("dono") or "").strip().casefold() == OWNER.casefold():
-                add("pendencia", item["titulo"], f"{ident} está aberta e atribui a necessidade a {OWNER}.", ident)
+            elif (item.get("dono") or "").strip().casefold() == owner().casefold():
+                add("pendencia", item["titulo"], f"{ident} está aberta e atribui a necessidade a {owner()}.", ident)
 
+    worked = [u for u in unlogged if u["trabalho"]]
+    if worked:
+        add("revisar", f"{len(worked)} conversa(s) mudaram arquivos sem registro",
+            "O hook viu a conversa começar e arquivos mudarem, mas o log não existe.", *[u["arquivo"] or u["sessao"] for u in worked[:3]])
     if agora.get("próximo passo", "").strip() in ("", "(preencher)"):
         add("contexto", "Próximo passo não registrado", "Falta preencher o próximo passo em AGORA.md.", "AGORA.md")
 
@@ -1066,11 +1516,12 @@ def project_snapshot(path: Path) -> dict:
     p = load(path)
     name = p["name"]
     items, n = [], 0
+    commits, today = decision_commits(name), dt.date.today().isoformat()
     for kind, key, fn in (("decisao", "dec", "decisoes.md"), ("dado", "dados", "dados.md"),
                           ("necessidade", "nec", "necessidades.md"), ("duvida", "q", "duvidas.md")):
         for d in p[key]:
             n += 1
-            items.append(_item(kind, d, fn, n))
+            items.append(_item(kind, d, fn, n, name, commits, today))
     for f in sorted((path / "sessoes").glob("*.md")):
         n += 1
         items.append(_session_item(f, n))
@@ -1084,9 +1535,11 @@ def project_snapshot(path: Path) -> dict:
                       "mtime": dt.datetime.fromtimestamp(v.stat().st_mtime).isoformat(timespec="seconds")})
     items.sort(key=lambda i: (i["data"], i["ordem"]))
     th = threads(name)
+    unlogged = unlogged_sessions(name)
     return {"nome": name, "caminho": str(path), "agora": p["agora"], "agora_texto": read(path / "AGORA.md"),
             "atividade": dt.datetime.fromtimestamp(p["mtime"]).isoformat(timespec="seconds") if p["mtime"] else None,
-            "itens": items, "anotacoes": th, "panorama": project_brief(p["agora"], items),
+            "itens": items, "anotacoes": th, "panorama": project_brief(p["agora"], items, unlogged),
+            "sessoes_sem_registro": unlogged,
             "fila_agente": [t["id"] for t in th if t["estado"] == "na_fila"],
             "contagens": {"decisoes": len(p["dec"]), "dados": len(p["dados"]),
                           "duvidas_abertas": sum(1 for q in p["q"] if not q["done"] and not q["answer"]),
@@ -1149,15 +1602,14 @@ def cmd_panorama(args: list) -> None:
 def cmd_snapshot() -> None:
     ps = [project_snapshot(path) for path in projects()]
     ps.sort(key=lambda x: x["atividade"] or "", reverse=True)
-    loaded = [load(path) for path in projects()]
-    perguntas, aguardando, precisa = pendencias(loaded)
+    me = owner().casefold()
+    waiting = [r for r in pending() if r["estado"] != "respondida"
+               and (r["tipo"] != "necessidade" or me in r["responsavel"].casefold())]
+    supos = {(p["name"], q["id"]): q.get("suposição adotada", "") for p in map(load, projects()) for q in p["q"]}
     out = {
-        "versao": 1, "gerado": dt.datetime.now().isoformat(timespec="seconds"), "hub": str(HUB),
-        "ativo": active_project(), "projetos": ps,
-        "precisa_de_voce": [{"projeto": p["name"], "id": q["id"], "tipo": "duvida", "titulo": q["title"],
-                             "suposicao": q.get("suposição adotada", "")} for p, q in perguntas]
-                           + [{"projeto": p["name"], "id": n["id"], "tipo": "necessidade", "titulo": n["title"],
-                               "suposicao": ""} for p, n in precisa],
+        "versao": 2, "gerado": dt.datetime.now().isoformat(timespec="seconds"), "hub": str(HUB),
+        "dono": owner(), "ativo": active_project(), "projetos": ps,
+        "precisa_de_voce": [{**r, "suposicao": supos.get((r["projeto"], r["id"]), "")} for r in waiting],
         "saude": [{"projeto": a, "gravidade": b, "mensagem": c} for a, b, c in check_issues()],
         "stats": compute_stats(14),
     }
@@ -1176,7 +1628,7 @@ def cmd_app(argv: list) -> None:
     a.add_argument("projeto")
     a.add_argument("--tipo", default="comentario", choices=BASE_TIPOS)
     a.add_argument("--texto", required=True, help="'-' lê do stdin")
-    a.add_argument("--autor", default="formiga")
+    a.add_argument("--autor", default="dono")
     g = a.add_mutually_exclusive_group()
     g.add_argument("--alvo-item")
     g.add_argument("--alvo-viz")
@@ -1206,12 +1658,12 @@ def cmd_app(argv: list) -> None:
     elif args.cmd == "responder":
         if args.id not in {t["id"] for t in threads(args.projeto)}:
             sys.exit(f"anotação não encontrada: {args.id}")
-        autor = args.autor if args.autor == "formiga" or args.autor.startswith("agente") else "agente:" + args.autor
+        autor = args.autor if is_human(args.autor) or args.autor.startswith("agente") else "agente:" + args.autor
         rec = append_anot(args.projeto, {"autor": autor, "tipo": "resposta", "pai": args.id, "texto": _texto(args)})
     elif args.cmd in ("promover", "arquivar"):
         if args.id not in {t["id"] for t in threads(args.projeto)}:
             sys.exit(f"anotação não encontrada: {args.id}")
-        rec = append_anot(args.projeto, {"autor": "formiga", "tipo": args.cmd, "pai": args.id})
+        rec = append_anot(args.projeto, {"autor": "dono", "tipo": args.cmd, "pai": args.id})
     elif args.cmd == "ativar":
         if args.nenhum or not args.projeto:
             ATIVO.unlink(missing_ok=True) if hasattr(Path, "unlink") else None
@@ -1226,18 +1678,170 @@ def cmd_app(argv: list) -> None:
     print(json.dumps(rec, ensure_ascii=False))
 
 
+# ================================================================ registrar / status / ver / config / entrada
+
+
+def cmd_registrar(argv: list) -> None:
+    import argparse
+    ap = argparse.ArgumentParser(prog="hub registrar", description="Grava um registro com projeto explícito e ID livre.")
+    ap.add_argument("projeto")
+    ap.add_argument("tipo", choices=list("DNRQdnrq"))
+    ap.add_argument("--titulo", required=True)
+    for flag in ("em-resumo", "impacto", "explicacao", "decisao", "contexto", "porque", "alternativas", "suposicoes", "fonte", "prazo", "se-nao-responder",
+                 "responsavel", "agente", "tarefa", "expira", "valor", "dono", "bloqueia", "suposicao-adotada",
+                 "impacto-se-errado", "revisitar-se", "sessao", "status", "substitui"):
+        ap.add_argument("--" + flag)
+    ap.add_argument("--sensivel", action="store_true", help="marca o item como sensível (o app oculta o corpo)")
+    args = vars(ap.parse_args(argv))
+    proj, kind, title = args.pop("projeto"), args.pop("tipo"), args.pop("titulo")
+    fields = {FIELD_ALIASES.get(k, k): v for k, v in args.items()}
+    print(json.dumps(add_record(proj, kind, title, fields, status_ok=True), ensure_ascii=False))
+
+
+def cmd_config(argv: list) -> None:
+    if len(argv) >= 2:
+        data = config()
+        data[argv[0]] = " ".join(argv[1:])
+        HUB.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({**config(), "dono_efetivo": owner(), "entrada_efetiva": str(inbox_dir())}, ensure_ascii=False))
+
+# ================================================================ servidor MCP (stdio, JSON-RPC por linha)
+
+MCP_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26")
+MCP_INFO = {"name": "hub", "title": "Agent Hub", "version": "0.1.0"}
+MCP_STR = {"type": "string"}
+MCP_TOOLS = [
+    {"name": "registrar_decisao", "title": "Registrar decisão",
+     "description": ("Grava uma decisão no projeto do hub. Ela entra como 'proposta' até o dono aceitar. "
+                     "Diga sempre o porquê; se não souber, deixe vazio e o hub grava 'porquê não registrado'. "
+                     "Fonte é um link (commit, tarefa, email), nunca o conteúdo. Marque sensivel quando tocar "
+                     "dado pessoal, cliente ou dinheiro."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["projeto", "titulo", "decisao"],
+                     "properties": {"projeto": {**MCP_STR, "description": "slug do projeto no hub"},
+                                    "titulo": MCP_STR, "decisao": {**MCP_STR, "description": "o que foi decidido"},
+                                    "em_resumo": {**MCP_STR, "description": "uma frase sem jargão: o que muda para quem usa"},
+                                    "impacto": {"type": "string", "enum": ["alto", "médio", "baixo"],
+                                                "description": "alto = arquitetura, fluxo do usuário, dados ou API; gera uma página HTML a preencher"},
+                                    "porque": MCP_STR, "alternativas": MCP_STR, "suposicoes": MCP_STR,
+                                    "fonte": {**MCP_STR, "description": "link para commit, tarefa ou email"},
+                                    "prazo": {**MCP_STR, "description": "AAAA-MM-DD até quando o dono deve responder"},
+                                    "se_nao_responder": {**MCP_STR, "description": "o que o agente fará se não houver resposta"},
+                                    "responsavel": {**MCP_STR, "description": "quem responde pela decisão"},
+                                    "agente": {**MCP_STR, "description": "qual agente decidiu"},
+                                    "tarefa": MCP_STR, "contexto": MCP_STR, "expira": MCP_STR,
+                                    "sensivel": {"type": "boolean"}}},
+     "outputSchema": {"type": "object", "required": ["gid", "estado"],
+                      "properties": {"gid": MCP_STR, "id": MCP_STR, "projeto": MCP_STR, "arquivo": MCP_STR, "estado": MCP_STR,
+                                     "explicacao": MCP_STR, "proximo": MCP_STR}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
+    {"name": "listar_pendencias", "title": "Listar pendências",
+     "description": ("Lista o que espera resposta: decisões propostas ou pendentes, dúvidas e necessidades abertas, "
+                     "com prazo e o plano 'se não responder'. Use no início da sessão."),
+     "inputSchema": {"type": "object", "additionalProperties": False,
+                     "properties": {"projeto": {**MCP_STR, "description": "omita para todos os projetos"}}},
+     "outputSchema": {"type": "object", "required": ["pendencias"],
+                      "properties": {"pendencias": {"type": "array", "items": {"type": "object"}}}},
+     "annotations": {"readOnlyHint": True}},
+]
+
+
+def mcp_call(name: str, args: dict) -> dict:
+    if not isinstance(args, dict) or not all(isinstance(v, (str, bool)) for v in args.values()):
+        raise SystemExit("argumentos devem ser texto (sensivel pode ser booleano)")
+    if name == "registrar_decisao":
+        args = dict(args)
+        proj, title = args.pop("projeto", ""), args.pop("titulo", "")
+        return add_record(proj, "D", title, {FIELD_ALIASES.get(k, k): v for k, v in args.items()})
+    if args.get("projeto") and not (HUB / args["projeto"] / "AGORA.md").exists():
+        raise SystemExit(f"projeto não existe: {args['projeto']}")
+    return {"pendencias": pending(args.get("projeto") or None)}
+
+
+def mcp_handle(msg: dict):
+    method, params, mid = msg.get("method"), msg.get("params") or {}, msg.get("id")
+    caps = {"tools": {"listChanged": False}}
+    if method == "server/discover":
+        result = {"supportedVersions": list(MCP_VERSIONS), "capabilities": caps, "serverInfo": MCP_INFO,
+                  "instructions": "Registre decisões do projeto com registrar_decisao; leia listar_pendencias ao começar."}
+    elif method == "initialize":  # clientes anteriores a 2026-07-28
+        asked = params.get("protocolVersion")
+        result = {"protocolVersion": asked if asked in MCP_VERSIONS else MCP_VERSIONS[0],
+                  "capabilities": caps, "serverInfo": MCP_INFO}
+    elif method == "ping":
+        result = {}
+    elif method == "tools/list":
+        result = {"tools": MCP_TOOLS, "ttlMs": 3_600_000, "cacheScope": "public"}
+    elif method == "tools/call":
+        name = params.get("name")
+        if name not in {t["name"] for t in MCP_TOOLS}:
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"ferramenta desconhecida: {name}"}}
+        try:
+            data = mcp_call(name, params.get("arguments") or {})
+            result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
+                      "structuredContent": data, "isError": False}
+        except SystemExit as exc:
+            result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
+        except Exception as exc:
+            result = {"content": [{"type": "text", "text": f"erro interno: {type(exc).__name__}: {exc}"[:300]}], "isError": True}
+    elif mid is None:
+        return None  # notificação (ex.: notifications/initialized)
+    else:
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"método desconhecido: {method}"}}
+    if mid is None:
+        return None
+    return {"jsonrpc": "2.0", "id": mid, "result": {"resultType": "complete", **result}}
+
+
+def cmd_mcp() -> None:
+    """Servidor MCP por stdio: cada linha é uma mensagem JSON-RPC. Sem estado entre chamadas."""
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON inválido"}}
+        else:
+            reply = mcp_handle(msg) if isinstance(msg, dict) else None
+        if reply is not None:
+            sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+            sys.stdout.flush()
+
+
 # ================================================================ onboarding de agente: hub info / hub adotar
 
 REPO_MARK = "<!-- hub:projeto"
 
 
 def repo_block(proj: str) -> str:
-    return (f"{REPO_MARK} (gerenciado por `hub adotar`) -->\n"
-            f"## Hub de rastreabilidade\n"
-            f"Este repositório está ligado ao projeto `{proj}` do hub ({HUB / proj}). Registre decisões, necessidades, "
-            f"dados, dúvidas e visualizações HTML lá, no momento em que acontecem, seguindo {HUB / 'PROTOCOLO.md'}. "
-            f"Comentários do Formiga feitos no app chegam no contexto como linhas `[hub]`; responda com `hub responder`. "
-            f"{LOG_GUIDANCE} Para relembrar tudo: `hub info`.\n{MARK_END}")
+    """Bloco único de instruções: vive no AGENTS.md; o CLAUDE.md só importa o AGENTS.md."""
+    return f"""{REPO_MARK} (gerenciado por `hub adotar`; não edite à mão) -->
+## Hub de rastreabilidade
+Este repositório pertence ao projeto `{proj}` do hub ({HUB / proj}). Registre ali, no momento em que acontece, o que
+foi decidido, o que falta, o que foi obtido e o que só o dono pode responder.
+
+- Grave com `hub registrar {proj} D|N|R|Q --titulo "…"` ou, sem hook, pela ferramenta MCP `registrar_decisao`.
+  O comando escolhe o ID e escreve `projeto: {proj}` no registro. Fora deste projeto, cite IDs como `{proj}/D-004`.
+- Escreva para quem não leu o código: comece pelo efeito para quem usa, explique cada termo técnico e diga de onde
+  veio o problema. Numa decisão, `--em-resumo` é uma frase assim; depois vêm `--decisao` e `--porque`, e quando houver
+  `--alternativas`, `--suposicoes`, `--fonte` (link para commit, tarefa ou email), `--prazo`, `--se-nao-responder`
+  e `--responsavel`.
+- Decisão grande (arquitetura, fluxo do usuário, dados, API, migração) leva `--impacto alto`. O hub cria uma página em
+  `viz/` com antes/depois para quem usa, o fluxo em diagrama, o efeito no sistema, os testes e como desfazer.
+  Preencha todas as seções e apague a linha de rascunho antes de encerrar.
+- Se ninguém disse o motivo, escreva literalmente "porquê não registrado". Nunca invente motivo nem fonte.
+- Decisão de agente entra como `proposta`. Só o dono a muda para `aceita`. Os outros estados são `pendente`,
+  `não verificada` e `substituída por D-0xx`.
+- Privacidade: guarde só o link para o conteúdo (email, documento, conversa), nunca o conteúdo copiado.
+  Use `--sensivel` quando o registro tocar dado pessoal, cliente ou dinheiro.
+- Commit que aplica uma decisão leva no fim da mensagem a linha `Decision: {proj}/D-004`.
+- No início da conversa, leia as pendências nas linhas `[hub]`. Se um prazo venceu, aplique o plano
+  "se não responder" e registre o que fez.
+- Log da conversa: o caminho vem nas linhas `[hub]`. {LOG_GUIDANCE}
+- Comentários do dono chegam como linhas `[hub]`. Responda com `hub responder {proj} <A-id> --texto "…"`.
+- Formatos completos: {HUB / 'PROTOCOLO.md'}. Para relembrar tudo: `hub info`.
+{MARK_END}"""
 
 
 def hooks_installed() -> dict:
@@ -1254,10 +1858,11 @@ def cmd_info() -> None:
     cli = f'python3 "{HUB / "hub.py"}"'
     sug = slugify(cwd.name) or "meu-projeto"
     linked = proj and root is not None
+    dono = owner()
     print(f"""HUB — instruções para o agente (leia tudo e execute os passos)
 
 O que é: ~/hub guarda, por projeto, o que os agentes decidem, precisam, obtêm e perguntam, para que a próxima
-conversa (sua ou de outro agente) continue de onde parou e para que o Formiga entenda o que foi feito. Ele lê
+conversa (sua ou de outro agente) continue de onde parou e para que {dono} entenda o que foi feito. O dono lê
 tudo num app (Agent Hub) e num dashboard, e pode comentar qualquer item; os comentários voltam para você.
 
 Estado detectado agora:
@@ -1275,36 +1880,47 @@ PASSOS
 2. Leia {HUB / 'PROTOCOLO.md'} (formatos de cada arquivo). É curto.
 3. Semeie o hub com o que você JÁ sabe desta conversa (só o que foi de fato dito ou feito; nada inventado):
      - reescreva {HUB}/<projeto>/AGORA.md (objetivo, onde parei, próximo passo, bloqueios)
-     - registre em decisoes.md as decisões já tomadas aqui, com motivo e alternativas descartadas
-     - registre em dados.md resultados/números obtidos, com a fonte (comando, arquivo)
-     - registre em duvidas.md o que está em aberto e precisa do Formiga, com a suposição adotada
+     - decisões já tomadas aqui: {cli} registrar <projeto> D --titulo … --decisao … --porque … --alternativas …
+     - resultados obtidos:       {cli} registrar <projeto> R --titulo … --valor … --fonte …
+     - o que só {dono} responde:  {cli} registrar <projeto> Q --titulo … --suposicao-adotada … --prazo …
+     - motivo desconhecido → deixe sem --porque; o hub grava "porquê não registrado"
      - crie o log desta conversa em sessoes/AAAA-MM-DD_<agente>-adocao.md com o que foi feito até aqui
-   IDs: `{cli} id <projeto> D|N|R|Q`.
+   O comando escolhe o ID e grava `projeto:`; agentes sem hook usam o servidor MCP (`{cli} mcp`).
 4. A partir daqui, registre na hora em que acontecer. {LOG_GUIDANCE}
    Visualizações HTML vão só em {HUB}/<projeto>/viz/.
 5. Se o hook de parada pedir registro, use exatamente o caminho de log que ele indicar.
-6. Responda ao Formiga em uma linha: projeto ligado, quantos registros criou (IDs) e o que ficou em aberto.
+6. Responda a {dono} em uma linha: projeto ligado, quantos registros criou (IDs) e o que ficou em aberto.
 """ + ("" if all(hk.values()) else
-       "\nOBS.: hooks ausentes → peça ao Formiga para rodar `hub install`. Sem hooks o hub funciona, mas o contexto\n"
+       "\nOBS.: hooks ausentes → peça ao dono para rodar `hub install`. Sem hooks o hub funciona, mas o contexto\n"
        "não é carregado sozinho em conversas novas (rode `hub context` no início, nesse caso).\n"))
+
+
+def upsert_repo_block(text: str, new: str) -> str:
+    if REPO_MARK in text:
+        return re.sub(re.escape(REPO_MARK) + r".*?" + re.escape(MARK_END), lambda _: new, text, flags=re.S)
+    return (text.rstrip() + "\n\n" if text.strip() else "") + new + "\n"
 
 
 def cmd_adotar(name: str) -> None:
     slug = cmd_new(name, quiet=True)
     cwd = Path.cwd()
     (cwd / ".hub").write_text(slug + "\n", encoding="utf-8")
-    targets = [cwd / f for f in ("AGENTS.md", "CLAUDE.md") if (cwd / f).exists()] or [cwd / "AGENTS.md", cwd / "CLAUDE.md"]
+    remember_root(slug, cwd)
     done = []
-    for f in targets:
-        text = read(f)
-        new = repo_block(slug)
-        if REPO_MARK in text:
-            text2 = re.sub(re.escape(REPO_MARK) + r".*?" + re.escape(MARK_END), lambda _: new, text, flags=re.S)
-        else:
-            text2 = (text.rstrip() + "\n\n" if text.strip() else "") + new + "\n"
-        if text2 != text:
-            f.write_text(text2, encoding="utf-8")
-            done.append(f.name)
+    agents, claude = cwd / "AGENTS.md", cwd / "CLAUDE.md"
+    text = read(agents)
+    text2 = upsert_repo_block(text, repo_block(slug))
+    if text2 != text:
+        agents.write_text(text2, encoding="utf-8")
+        done.append(agents.name)
+    # O Claude Code lê CLAUDE.md; a importação evita duas cópias das instruções.
+    text = read(claude)
+    text2 = re.sub(re.escape(REPO_MARK) + r".*?" + re.escape(MARK_END) + r"\n?", "", text, flags=re.S)
+    if not re.search(r"(?m)^@AGENTS\.md\s*$", text2):
+        text2 = "@AGENTS.md\n" + ("\n" + text2.lstrip() if text2.strip() else "")
+    if text2 != text:
+        claude.write_text(text2, encoding="utf-8")
+        done.append(claude.name)
     print(json.dumps({"projeto": slug, "pasta_projeto": str(HUB / slug), ".hub": str(cwd / ".hub"),
                       "arquivos_atualizados": done,
                       "proximo": f"leia {HUB / 'PROTOCOLO.md'} e semeie AGORA.md/decisoes.md com o que já sabe"},
@@ -1393,13 +2009,45 @@ def codex_config(dry: bool) -> str:
     return f"{path}: writable_roots += {HUB}"
 
 
+def mcp_install(dry: bool) -> list:
+    """Registra `hub mcp` no Claude Code (escopo do usuário) e no Codex."""
+    out = []
+    cmd = ["python3", str(HUB / "hub.py"), "mcp"]
+    claude = shutil.which("claude")
+    if claude:
+        listed = subprocess.run([claude, "mcp", "get", "hub"], capture_output=True, text=True, timeout=20)
+        if listed.returncode == 0:
+            out.append("Claude Code: servidor MCP `hub` já registrado")
+        elif not dry:
+            res = subprocess.run([claude, "mcp", "add", "--scope", "user", "hub", "--", *cmd],
+                                 capture_output=True, text=True, timeout=20)
+            out.append("Claude Code: servidor MCP `hub` registrado" if res.returncode == 0
+                       else f"Claude Code: falhou ao registrar MCP ({res.stderr.strip()[:120]})")
+        else:
+            out.append("Claude Code: registraria o servidor MCP `hub`")
+    else:
+        out.append(f"Claude Code não encontrado. Para registrar à mão: claude mcp add --scope user hub -- {' '.join(cmd)}")
+    path = Path("~/.codex/config.toml").expanduser()
+    text = read(path)
+    if "[mcp_servers.hub]" in text:
+        out.append(f"{path}: servidor MCP `hub` já presente")
+    else:
+        if not dry:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            backup(path)
+            path.write_text((text.rstrip() + "\n\n" if text.strip() else "")
+                            + f'[mcp_servers.hub]\ncommand = "python3"\nargs = ["{HUB / "hub.py"}", "mcp"]\n', encoding="utf-8")
+        out.append(f"{path}: servidor MCP `hub`")
+    return out
+
+
 def cmd_install(dry: bool) -> None:
     log = []
     same_dir = HUB.exists() and SRC == HUB.resolve()
     if not same_dir:
         if not dry:
             HUB.mkdir(parents=True, exist_ok=True)
-            for name in ("PROTOCOLO.md", "hub.py", "LEIA-ME.md", "arquitetura.html"):
+            for name in ("PROTOCOLO.md", "hub.py", "LEIA-ME.md", "arquitetura.html", "explicacao-modelo.html"):
                 if (SRC / name).exists():
                     shutil.copy2(SRC / name, HUB / name)
             if (HUB / "_template").exists():
@@ -1422,11 +2070,14 @@ def cmd_install(dry: bool) -> None:
     log.append(json_settings(Path("~/.claude/settings.json").expanduser(), "claude", dry, add_dir=True))
     log.append(json_settings(Path("~/.codex/hooks.json").expanduser(), "codex", dry, add_dir=False))
     log.append(codex_config(dry))
+    log += mcp_install(dry)
     if not dry:
         cmd_index(quiet=True)
         log.append(f"dashboard: {HUB / 'index.html'}")
     print(("[dry-run] nada foi escrito\n" if dry else "") + "\n".join(f"• {l}" for l in log))
     print("\nCodex: abra o codex e rode /hooks para revisar e confiar nos 2 hooks novos (hooks não confiáveis são ignorados).")
+    if "dono" not in config():
+        print("\nDefina quem responde pelo hub: hub config dono <seu nome>  (aparece em 'Precisa de você')")
     if str(bin_.parent) not in os.environ.get("PATH", "").split(":"):
         print(f"! {bin_.parent} não está no PATH:\n  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc && source ~/.zshrc")
 
@@ -1475,6 +2126,20 @@ def main(argv: list) -> None:
             cmd_panorama(rest)
         elif cmd in ("anotar", "responder", "promover", "arquivar", "ativar", "anotacoes"):
             cmd_app(argv)
+        elif cmd == "registrar":
+            cmd_registrar(rest)
+        elif cmd == "status":
+            print(json.dumps(set_status(rest[0], " ".join(rest[1:])), ensure_ascii=False))
+        elif cmd == "ver":
+            print(find_record(rest[0])["texto"])
+        elif cmd == "pendencias":
+            print(json.dumps(pending(rest[0] if rest else None), ensure_ascii=False, indent=2))
+        elif cmd == "config":
+            cmd_config(rest)
+        elif cmd == "entrada":
+            print(json.dumps(ingest_inbox(), ensure_ascii=False, indent=2))
+        elif cmd == "mcp":
+            cmd_mcp()
         elif cmd == "install":
             cmd_install(dry="--dry-run" in rest)
         else:
