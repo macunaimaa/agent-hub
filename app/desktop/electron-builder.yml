@@ -1,0 +1,38 @@
+appId: dev.agenthub.desktop
+productName: Agent Hub
+copyright: Agent Hub
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asar: true
+icon: resources/icon.png
+mac:
+  category: public.app-category.developer-tools
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  # Unsigned: there is no Developer ID certificate yet. Gatekeeper asks for a right-click > Open the first time.
+  identity: null
+  darkModeSupport: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Development
+  desktop:
+    entry:
+      StartupWMClass: Agent Hub
+  maintainer: Agent Hub <agent-hub@users.noreply.github.com>
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
