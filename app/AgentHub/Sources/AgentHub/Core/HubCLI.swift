@@ -78,7 +78,7 @@ struct HubCLI {
     }
 
     func reply(project: String, threadID: String, text: String) async throws {
-        _ = try await run(["responder", project, threadID, "--autor", "formiga", "--texto", "-"], stdin: text)
+        _ = try await run(["responder", project, threadID, "--autor", "dono", "--texto", "-"], stdin: text)
     }
 
     func promote(project: String, threadID: String) async throws {
@@ -87,6 +87,13 @@ struct HubCLI {
 
     func archive(project: String, threadID: String) async throws {
         _ = try await run(["arquivar", project, threadID])
+    }
+
+    /// `hub status <gid> <estado>`; devolve o rótulo exato que estava gravado antes (para desfazer).
+    func setStatus(gid: String, state: String) async throws -> String {
+        let data = try await run(["status", gid, state])
+        let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        return reply?["anterior"] as? String ?? ""
     }
 
     func setActive(_ project: String?) async throws {

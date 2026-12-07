@@ -26,6 +26,11 @@ final class HubStore: ObservableObject {
     @Published var focusedField: String?
     /// Thread a destacar/rolar no inspetor (ex.: clique num trecho marcado da visualização).
     @Published var focusedThreadID: String?
+    /// Decisões já respondidas neste app e ainda não confirmadas pelo próximo snapshot (gid -> estado).
+    /// Faz o cartão sair da fila na hora; volta sozinho se o CLI falhar.
+    @Published private(set) var optimisticStates: [String: RecordState] = [:]
+    /// Última mudança de estado feita pelo app; o desfazer grava de volta o rótulo anterior exato.
+    @Published private(set) var lastStatusChange: StatusChange?
 
     let cli: HubCLI
 
@@ -34,7 +39,6 @@ final class HubStore: ObservableObject {
     private var reloadRequested = false
     private(set) var activityByProject: [String: [ActivityEntry]] = [:]
     private(set) var recentUpdates: [ProjectUpdate] = []
-    private(set) var categoryUpdates: [String: [ItemKind: ProjectUpdate]] = [:]
 
     private(set) var searchIndex = HubSearchIndex()
     private var records: [String: [HubLocation: ProjectUpdate]] = [:]
@@ -65,6 +69,21 @@ final class HubStore: ObservableObject {
     // MARK: - Dados derivados
 
     var projects: [HubProject] { snapshot?.projetos ?? [] }
+
+    /// Nome do dono no snapshot v2; "você" quando o hub ainda é v1 ou não configurou.
+    var ownerName: String {
+        let name = snapshot?.dono?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "você" : name
+    }
+
+    /// ID global ("projeto/D-004") de um registro, mesmo em snapshots v1.
+    func gid(_ item: HubItem, in project: String) -> String {
+        item.gid ?? (project + "/" + item.id)
+    }
+
+    func state(of item: HubItem, in project: String) -> RecordState? {
+        optimisticStates[gid(item, in: project)] ?? item.recordState
+    }
 
     func displayName(_ project: String) -> String {
         appearances[project]?.name ?? project
@@ -339,7 +358,6 @@ final class HubStore: ObservableObject {
         let hasPriorVisits = !visits.isEmpty
         var initializedVisit = false
         activityByProject = [:]
-        categoryUpdates = [:]
 
         for project in fresh.projetos {
             let name = project.nome
@@ -356,9 +374,6 @@ final class HubStore: ObservableObject {
             }.sorted(by: ProjectUpdate.newestFirst)
             let current = Dictionary(updates.map { ($0.location, $0) }, uniquingKeysWith: { first, _ in first })
             nextRecords[name] = current
-            categoryUpdates[name] = updates.reduce(into: [:]) { categories, update in
-                if let kind = update.kind, categories[kind] == nil { categories[kind] = update }
-            }
 
             if let seen = visits[name] {
                 let unread = updates.filter { seen[$0.location] != $0.fingerprint }
@@ -391,6 +406,32 @@ final class HubStore: ObservableObject {
         await perform {
             try await self.cli.setActive(project)
         }
+    }
+
+    /// Muda o estado de uma decisão ou dado. O estado novo aparece antes da releitura.
+    @discardableResult
+    func setStatus(gid: String, to state: RecordState) async -> Bool {
+        optimisticStates[gid] = state
+        var previous = ""
+        let ok = await perform {
+            previous = try await self.cli.setStatus(gid: gid, state: state.rawValue)
+        }
+        optimisticStates[gid] = nil
+        if ok { lastStatusChange = StatusChange(gid: gid, previous: previous, applied: state) }
+        return ok
+    }
+
+    /// Desfaz a última mudança feita pelo app gravando o rótulo anterior exato.
+    @discardableResult
+    func undoLastStatus() async -> Bool {
+        guard let change = lastStatusChange, !change.previous.isEmpty else { return false }
+        optimisticStates[change.gid] = change.previousState
+        let ok = await perform {
+            _ = try await self.cli.setStatus(gid: change.gid, state: change.previous)
+        }
+        optimisticStates[change.gid] = nil
+        if ok { lastStatusChange = nil }
+        return ok
     }
 
     func annotate(kind: AnnotationKind, text: String, target: AnnotationTarget, project: String? = nil) async -> Bool {

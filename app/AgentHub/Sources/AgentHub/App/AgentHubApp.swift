@@ -24,7 +24,7 @@ struct AgentHubApp: App {
                 .environmentObject(store)
                 .registersWindowOpener()
                 .frame(minWidth: 1_040, minHeight: 640)
-                .task { store.start() }
+                .task { store.start(); WindowShot.scheduleIfRequested(store: store) }
         }
         .defaultSize(width: 1_160, height: 760)
         .commands {
@@ -48,6 +48,12 @@ struct AgentHubApp: App {
                     WindowOpener.shared.openCapture()
                 }
                 .keyboardShortcut("h", modifiers: [.command, .option])
+            }
+            CommandGroup(replacing: .help) {
+                Button("Atalhos do Agent Hub") {
+                    NotificationCenter.default.post(name: .agentHubShortcuts, object: nil)
+                }
+                .keyboardShortcut("/", modifiers: .command)
             }
         }
 

@@ -68,6 +68,41 @@ extension ItemKind {
     }
 }
 
+extension Color {
+    /// Cor que muda com a aparência: tons escuros no claro (texto legível), tons claros no escuro.
+    static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let c = isDark ? dark : light
+            return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+        })
+    }
+}
+
+extension RecordState {
+    /// Cor do estado. Cada estado tem cor, símbolo e texto próprios (não depende só da cor).
+    var color: Color {
+        switch self {
+        case .proposta: return .adaptive(light: (0.33, 0.27, 0.80), dark: (0.70, 0.66, 1.00))
+        case .aceita, .resolvida: return .adaptive(light: (0.08, 0.48, 0.24), dark: (0.46, 0.86, 0.56))
+        case .substituida: return .adaptive(light: (0.38, 0.38, 0.42), dark: (0.70, 0.70, 0.74))
+        case .pendente: return .adaptive(light: (0.70, 0.36, 0.00), dark: (1.00, 0.75, 0.32))
+        case .naoVerificada: return .adaptive(light: (0.08, 0.38, 0.70), dark: (0.52, 0.76, 1.00))
+        case .respondida: return .adaptive(light: (0.00, 0.43, 0.48), dark: (0.42, 0.86, 0.92))
+        }
+    }
+}
+
+extension Theme {
+    static let expired = Color.adaptive(light: (0.76, 0.12, 0.14), dark: (1.00, 0.52, 0.48))
+    /// Barras de atividade (oklch aproximado): verde, âmbar, vermelho.
+    static let barGreen = Color(red: 0.25, green: 0.74, blue: 0.45)
+    static let barAmber = Color(red: 0.96, green: 0.68, blue: 0.18)
+    static let barRed = Color(red: 0.92, green: 0.32, blue: 0.30)
+    /// Texto secundário com contraste mais forte que `.secondary` no papel claro.
+    static let body2 = Color.primary.opacity(0.74)
+}
+
 extension AnnotationKind {
     var color: Color {
         switch self {

@@ -12,7 +12,6 @@ struct SidebarView: View {
     var onSelect: (String) -> Void
     var onNewNote: () -> Void
     var onSearch: () -> Void
-    var onPending: () -> Void
     var onConversations: () -> Void
     var onUpdate: (ProjectUpdate) -> Void
     var onUpdates: (String) -> Void
@@ -26,21 +25,8 @@ struct SidebarView: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(alignment: .leading, spacing: 0) {
-                Button(action: onOverview) {
-                    HStack {
-                        Label("Panorama", systemImage: "square.grid.2x2")
-                            .font(.headline)
-                        Spacer()
-                        Text("⌘1").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(9)
-                    .background(.primary.opacity(inOverview ? 0.12 : 0.035), in: RoundedRectangle(cornerRadius: 8))
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut("1", modifiers: .command)
-                .accessibilityLabel("Panorama")
-                .accessibilityAddTraits(inOverview ? .isSelected : [])
-                .padding(.horizontal, 12).padding(.top, 12)
+                overviewButton
+                    .padding(.horizontal, 12).padding(.top, 12)
                 projectsHeader
                 ScrollView {
                     LazyVStack(spacing: 3) {
@@ -77,6 +63,39 @@ struct SidebarView: View {
                 .overlay(accent.opacity(colorScheme == .dark ? 0.06 : 0.045))
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: accent)
         }
+    }
+
+    private var overviewButton: some View {
+        let count = store.snapshot?.precisaDeVoce.count ?? 0
+        return Button(action: onOverview) {
+            HStack(spacing: 10) {
+                Image(systemName: count > 0 ? "hand.raised.fill" : "checkmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 30, height: 30)
+                    .background(count > 0 ? accent : Theme.barGreen, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Precisa de você").font(.system(size: 15, weight: .bold))
+                    Text(count > 0 ? "Comece por aqui" : "Tudo em dia").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text("\(count)").font(.system(size: 13, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(accent, in: Capsule())
+                }
+                Text("⌘1").font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(10)
+            .background(accent.opacity(inOverview ? 0.20 : 0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(accent.opacity(inOverview ? 0.6 : 0.25), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut("1", modifiers: .command)
+        .accessibilityLabel("Precisa de você, \(count)")
+        .accessibilityAddTraits(inOverview ? .isSelected : [])
     }
 
     private var projectsHeader: some View {
@@ -143,8 +162,6 @@ struct SidebarView: View {
 
     private var utilityActions: some View {
         VStack(spacing: 2) {
-            utilityButton("Precisa de você", symbol: "hand.raised",
-                          count: store.snapshot?.precisaDeVoce.count ?? 0, action: onPending)
             utilityButton("Conversas", symbol: "bubble.left.and.bubble.right",
                           count: store.unreadCount, action: onConversations)
         }
@@ -215,6 +232,7 @@ private struct ProjectRow: View {
             }
             .buttonStyle(HighlightOnHover())
             .accessibilityAddTraits(selected ? .isSelected : [])
+            if canReview {
             Button(action: onUpdates) {
                 Text("\(count)")
                     .font(.caption2.weight(.semibold).monospacedDigit())
@@ -227,7 +245,7 @@ private struct ProjectRow: View {
             .accessibilityHint(canReview ? "Abre as atualizações do projeto" : "")
             .help(canReview ? "Ver atualizações de " + store.displayName(project.nome) : "Nenhuma atualização nova")
             .buttonStyle(.plain)
-            .disabled(!canReview)
+            }
         }
         .padding(.horizontal, 5)
         .frame(height: 37)

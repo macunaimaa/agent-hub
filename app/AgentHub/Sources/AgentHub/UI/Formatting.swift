@@ -86,12 +86,14 @@ func relative(_ iso: String?, now: Date = Date()) -> String {
 /// Markdown simples (inline, preservando quebras). Se não der para interpretar, texto puro.
 func markdown(_ text: String) -> AttributedString {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-    return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    // "~" costuma ser o diretório pessoal (~/hub), não riscado.
+    let safe = text.replacingOccurrences(of: "~", with: "\\~")
+    return (try? AttributedString(markdown: safe, options: options)) ?? AttributedString(text)
 }
 
 /// "formiga" -> "Você"; "agente:claude" -> "Agente (claude)".
 func authorLabel(_ autor: String) -> String {
-    if autor == "formiga" { return "Você" }
+    if autor == "formiga" || autor == "dono" { return "Você" }
     if autor.hasPrefix("agente:") {
         let name = autor.dropFirst("agente:".count)
         return name.isEmpty ? "Agente" : "Agente (\(name))"
@@ -171,3 +173,27 @@ func firstLine(_ text: String?, limit: Int = 140) -> String? {
 
 /// "1 decisão", "3 decisões".
 func plural(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+
+/// Saudação pelo horário. Com o nome do dono ("Bom dia, Ana."), sem ele ("Bom dia.").
+func greeting(owner: String, now: Date = Date()) -> String {
+    let hour = Calendar.current.component(.hour, from: now)
+    let base = hour < 5 ? "Boa madrugada" : hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite"
+    return owner == "você" ? base + "." : base + ", " + owner + "."
+}
+
+/// Prazo legível a partir de uma data ISO: "vence hoje", "vence em 3 dias", "venceu há 2 dias".
+func dueLabel(_ iso: String?, today: String) -> (text: String, overdue: Bool)? {
+    guard let iso, iso.count >= 10 else { return nil }
+    let parse = DateFormatter()
+    parse.locale = Locale(identifier: "en_US_POSIX")
+    parse.dateFormat = "yyyy-MM-dd"
+    guard let due = parse.date(from: String(iso.prefix(10))), let ref = parse.date(from: today) else { return nil }
+    let days = Calendar.current.dateComponents([.day], from: ref, to: due).day ?? 0
+    switch days {
+    case ..<(-1): return ("venceu há \(-days) dias", true)
+    case -1: return ("venceu ontem", true)
+    case 0: return ("vence hoje", false)
+    case 1: return ("vence amanhã", false)
+    default: return ("vence em \(days) dias", false)
+    }
+}

@@ -5,6 +5,7 @@ struct PanoramaView: View {
     @Binding var filter: ReviewFilter
     @Binding var expanded: String?
     @Binding var position: String?
+    var showsTitle = true
     var open: (HubLocation) -> Void
     var timeline: (String) -> Void
     @State private var question: ReviewQuestion?
@@ -26,8 +27,10 @@ struct PanoramaView: View {
         VStack(alignment: .leading, spacing: 0) {
             ReadingColumn {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Panorama").font(.system(size: 37, weight: .semibold, design: .serif))
-                        .accessibilityAddTraits(.isHeader)
+                    if showsTitle {
+                        Text("Panorama").font(.system(size: 37, weight: .semibold, design: .serif))
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     Text("Selecione um projeto para conferir os sinais e suas fontes.")
                         .foregroundStyle(.secondary)
                     ScrollView(.horizontal, showsIndicators: false) {

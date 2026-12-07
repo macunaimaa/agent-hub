@@ -3,18 +3,19 @@ import SwiftUI
 extension Notification.Name {
     static let agentHubNewNote = Notification.Name("agentHubNewNote")
     static let agentHubSearch = Notification.Name("agentHubSearch")
+    static let agentHubShortcuts = Notification.Name("agentHubShortcuts")
 }
 
 struct RootView: View {
     private enum Panel: Identifiable {
-        case capture, pending(String?), conversations, appearance(String)
+        case capture, conversations, appearance(String), shortcuts
 
         var id: String {
             switch self {
             case .capture: return "capture"
-            case .pending(let project): return "pending/" + (project ?? "")
             case .conversations: return "conversations"
             case .appearance(let project): return "appearance/" + project
+            case .shortcuts: return "shortcuts"
             }
         }
     }
@@ -36,7 +37,6 @@ struct RootView: View {
         var inspector = false
         var libraryFilter: String?
         var libraryPosition: String?
-        var categoriesExpanded = true
     }
 
     private struct Waypoint: Identifiable {
@@ -69,9 +69,8 @@ struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var panel: Panel?
-    @State private var pendingKind: ItemKind?
-    @State private var pendingQuery = ""
-    @State private var pendingPosition: ActivityEntry.ID?
+    @State private var homeTab = HomeTab.agora
+    @State private var homeProject: String?
     @State private var conversationFilter = ConversasView.Filter.todas
     @State private var conversationPosition: HubLocation?
     @State private var showInspector = false
@@ -113,10 +112,9 @@ struct RootView: View {
         HStack(spacing: 0) {
             if focusSession == nil || !overviewMuted {
                 SidebarView(position: $globalPosition, inOverview: overview && !searchVisible && focusSession == nil,
-                            onOverview: showOverview, onSelect: focus,
+                            onOverview: { openPending() }, onSelect: focus,
                             onNewNote: { panel = .capture },
                             onSearch: beginSearch,
-                            onPending: { openPending() },
                             onConversations: { panel = .conversations },
                             onUpdate: { open($0.location, source: "Atividade geral") },
                             onUpdates: showUpdates, onAppearance: editAppearance,
@@ -194,6 +192,7 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .agentHubNewNote)) { _ in panel = .capture }
         .onReceive(NotificationCenter.default.publisher(for: .agentHubSearch)) { _ in beginSearch() }
+        .onReceive(NotificationCenter.default.publisher(for: .agentHubShortcuts)) { _ in panel = .shortcuts }
         .onChange(of: readings) { _, value in
             if let data = try? JSONEncoder().encode(value) {
                 UserDefaults.standard.set(data, forKey: readingKey)
@@ -204,11 +203,13 @@ struct RootView: View {
         }
         .onChange(of: store.snapshot != nil, initial: true) { _, loaded in
             guard loaded, let name = store.selectedProjectName else { return }
-            overview = store.projects.count > 1 && store.projects.contains { $0.panorama != nil }
+            overview = !store.projects.isEmpty
                 && ProcessInfo.processInfo.environment["AGENTHUB_SELECT"] == nil
-                && ProcessInfo.processInfo.environment["AGENTHUB_VIEW"] == nil
+                && ["precisa", "panorama", nil].contains(ProcessInfo.processInfo.environment["AGENTHUB_VIEW"])
             if ProcessInfo.processInfo.environment["AGENTHUB_SELECT"] != nil {
                 showInspector = store.selectedItem != nil
+            } else if ProcessInfo.processInfo.environment["AGENTHUB_VIEW"] == "biblioteca" {
+                showLibrary = true
             } else if let saved = readings[name], let location = saved.location {
                 select(location)
                 showInspector = saved.inspector
@@ -218,8 +219,11 @@ struct RootView: View {
             if let data = UserDefaults.standard.data(forKey: readingKey),
                let saved = try? JSONDecoder().decode([String: Reading].self, from: data) { readings = saved }
             switch ProcessInfo.processInfo.environment["AGENTHUB_VIEW"] {
-            case "precisa": panel = .pending(nil)
+            case "precisa": homeTab = .agora
+            case "panorama": homeTab = .panorama
+            case "biblioteca": showLibrary = true
             case "conversas": panel = .conversations
+            case "atalhos": panel = .shortcuts
             default: break
             }
         }
@@ -257,13 +261,23 @@ struct RootView: View {
                         openSearchResult(result)
                     }
                 }
-            Picker("Alcance da busca", selection: Binding(get: { searchScope }, set: { searchScope = $0; searchPosition = nil; searchSelection = nil })) {
+            Menu {
                 ForEach(SearchScope.allCases, id: \.self) { scope in
-                    Text(scope.rawValue).tag(scope).disabled(scope == .project && store.selectedProject == nil)
+                    Button {
+                        searchScope = scope
+                        searchPosition = nil
+                        searchSelection = nil
+                    } label: {
+                        if searchScope == scope { Label(scope.rawValue, systemImage: "checkmark") } else { Text(scope.rawValue) }
+                    }
+                    .disabled(scope == .project && store.selectedProject == nil)
                 }
+            } label: {
+                Text(searchScope.rawValue).font(.system(size: 13.5))
             }
-            .labelsHidden()
+            .menuStyle(.button)
             .fixedSize()
+            .accessibilityLabel("Alcance da busca: " + searchScope.rawValue)
             if searchVisible {
                 Button(action: closeSearch) { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).help("Fechar busca").accessibilityLabel("Fechar busca")
@@ -282,21 +296,28 @@ struct RootView: View {
                              position: $searchPosition, open: openSearchResult,
                              focus: { enterFocus($0.location) })
         } else if overview, !store.projects.isEmpty {
-            PanoramaView(filter: $overviewFilter, expanded: $overviewExpanded, position: $overviewPosition,
-                         open: { open($0, source: "Panorama") }, timeline: { name in
-                             open(HubLocation(project: name), source: "Panorama")
-                             showInspector = false
-                             readings[name, default: Reading()].inspector = false
-                         })
+            HomeView(tab: $homeTab, projectFilter: $homeProject, panoramaFilter: $overviewFilter,
+                     panoramaExpanded: $overviewExpanded, panoramaPosition: $overviewPosition,
+                     open: { open($0, source: "Início") },
+                     openTimeline: { name in
+                         open(HubLocation(project: name), source: "Início")
+                         showInspector = false
+                         readings[name, default: Reading()].inspector = false
+                     },
+                     showShortcuts: { panel = .shortcuts })
         } else if let name = updateProject {
             updatesView(name)
         } else if let project = store.selectedProject {
             if showLibrary {
                 HTMLLibrary(project: project, filter: reading(project.nome, \.libraryFilter),
-                            position: reading(project.nome, \.libraryPosition)) { page in
-                    open(HubLocation(project: project.nome, itemID: page.id), source: "Arquivos HTML")
-                    showInspector = false
-                }
+                            position: reading(project.nome, \.libraryPosition),
+                            open: { page in
+                                open(HubLocation(project: project.nome, itemID: page.id), source: "Arquivos HTML")
+                                showInspector = false
+                            },
+                            openDecision: { decision in
+                                open(HubLocation(project: project.nome, itemID: decision.id), source: "Arquivos HTML")
+                            })
                 .id(project.nome)
             } else if let item = store.selectedItem, item.kind == .viz {
                 VizReader(project: project, item: item, fragment: currentLocation?.fragment,
@@ -306,7 +327,7 @@ struct RootView: View {
                               showInspector = false
                           }, onClose: closeVisualization)
             } else {
-                ActivityView(scope: .project(project.nome), open: { open(HubLocation($0), source: "Linha do tempo") },
+                ActivityView(projectName: project.nome, open: { open(HubLocation($0), source: "Linha do tempo") },
                              showNotes: { open(HubLocation(project: project.nome)) },
                              openLocation: { open($0) }, showState: $showProjectState,
                              openPending: { openPending(project.nome) },
@@ -317,18 +338,13 @@ struct RootView: View {
                                  showLibrary = true
                              }, editAppearance: { editAppearance(project.nome) },
                              onFocus: { enterFocus(HubLocation($0), source: "Linha do tempo") }, homeRequest: homeRequest, kindFilter: reading(project.nome, \.kind), searchText: reading(project.nome, \.query),
-                             position: reading(project.nome, \.position),
-                             categoriesExpanded: reading(project.nome, \.categoriesExpanded))
+                             position: reading(project.nome, \.position))
                     .id(project.nome)
             }
         } else if store.snapshot == nil, store.cli.isInstalled, store.lastError == nil {
             ProgressView()
-        } else if !store.cli.isInstalled {
-            EmptyHint(symbol: "folder.badge.plus", title: "Hub não instalado",
-                      message: "No repositório do Agent Hub, execute python3 hub/hub.py install.")
         } else {
-            EmptyHint(symbol: "folder.badge.plus", title: "Nenhum projeto",
-                      message: "Na pasta do projeto, peça ao agente para rodar hub info.")
+            WelcomeView(installed: store.cli.isInstalled)
         }
     }
 
@@ -348,11 +364,11 @@ struct RootView: View {
         panel = .appearance(project)
     }
 
+    /// "Precisa de você" é a tela inicial: filtra por projeto quando vem de dentro de um.
     private func openPending(_ project: String? = nil) {
-        pendingKind = nil
-        pendingQuery = ""
-        pendingPosition = nil
-        panel = .pending(project)
+        homeProject = project
+        homeTab = .agora
+        showOverview(force: true)
     }
 
     private func beginSearch() {
@@ -435,8 +451,8 @@ struct RootView: View {
                                       store.setAppearance(name, name: label, rgb: color)
                                       panel = nil
                                   }, onCancel: { panel = nil })
-        case .pending(let project):
-            auxiliaryPanel { PendingView(project: project, open: openFromPanel, kindFilter: $pendingKind, searchText: $pendingQuery, position: $pendingPosition) }
+        case .shortcuts:
+            ShortcutsSheet(onClose: { panel = nil })
         case .conversations:
             auxiliaryPanel {
                 ConversasView(filter: $conversationFilter, position: $conversationPosition) { location in
@@ -459,8 +475,8 @@ struct RootView: View {
         .frame(minWidth: 600, idealWidth: 700, minHeight: 430, idealHeight: 560)
     }
 
-    private func showOverview() {
-        if overview && !searchVisible && focusSession == nil { return }
+    private func showOverview(force: Bool = false) {
+        if !force && overview && !searchVisible && focusSession == nil { return }
         remember()
         closeSearch()
         focusSession = nil
@@ -486,11 +502,6 @@ struct RootView: View {
             store.select(project: project, itemID: nil)
         }
         showInspector = saved.inspector
-    }
-
-    private func openFromPanel(_ project: String, _ itemID: String?) {
-        open(HubLocation(project: project, itemID: itemID), source: "Precisa de você")
-        panel = nil
     }
 
     private func select(_ location: HubLocation) {
@@ -582,7 +593,7 @@ struct RootView: View {
     private var currentTitle: String {
         if focusSession != nil { return "Rascunho" }
         if searchVisible { return searchTitle }
-        if overview { return "Panorama" }
+        if overview { return "Início" }
         if updateProject != nil { return "Atualizações" }
         if showLibrary { return "Arquivos HTML" }
         return visibleLocation.map(locationLabel) ?? "Linha do tempo"
