@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Agent Hub: guide to the app and the CLI</title>
+<style>
+:root{color-scheme:light dark;--paper:#faf7f2;--ink:#252320;--muted:#625d57;--line:#cfc8bd;--accent:#aa372b;--wash:#f0eae0;--code:#252624;--ivory:#fff9ef;--mono:"SFMono-Regular",Menlo,Consolas,monospace;--serif:"Iowan Old Style","Palatino Linotype",Georgia,serif}
+@media(prefers-color-scheme:dark){:root{--paper:#20211f;--ink:#f4efe7;--muted:#c1b8ac;--line:#57534d;--accent:#ff9b88;--wash:#2d2d29;--code:#151614}}
+*{box-sizing:border-box}html{scroll-padding-top:1.5rem}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-underline-offset:.2em}a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:4px}.skip{position:absolute;left:.6rem;top:-5rem;background:var(--paper);padding:.5rem}.skip:focus{top:.5rem;z-index:2}
+.shell{width:min(72rem,100%);margin:auto;padding:0 clamp(1.15rem,4vw,3.6rem)}header{padding:2.6rem 0 1.65rem;border-bottom:2px solid var(--ink)}.brand{display:flex;align-items:center;gap:.8rem;font-size:1.12rem;font-weight:700}.brand img{width:2.5rem;height:2.5rem}.brand small{margin-left:auto;color:var(--muted);font: .83rem var(--mono)}h1,h2,h3,p,figure{margin:0}h1,h2{font-family:var(--serif);letter-spacing:-.035em;line-height:1.08}h1{font-size:clamp(3rem,7vw,5.45rem);font-weight:500;margin:.5em 0 .18em}header p{font-size:clamp(1.05rem,2vw,1.32rem);max-width:51rem;color:var(--muted)}.layout{display:grid;grid-template-columns:11.5rem minmax(0,1fr);gap:clamp(1.5rem,5vw,4.5rem)}nav{align-self:start;position:sticky;top:1.5rem;padding-top:2rem}nav strong,.caption{font:600 .8rem/1.35 var(--mono);color:var(--muted)}nav a{display:block;color:var(--ink);text-decoration:none;padding:.38rem 0}nav a:hover{text-decoration:underline;color:var(--accent)}main{min-width:0}section{padding:2.4rem 0;border-bottom:1px solid var(--line);scroll-margin-top:.7rem}h2{font-size:clamp(2.05rem,4vw,3.2rem);font-weight:500;margin-bottom:.65rem}h3{font-size:1.06rem;margin:1.4rem 0 .35rem}p+p{margin-top:.7rem}.flow{padding-left:1.6rem}.flow li{padding:.2rem 0 .5rem .2rem}.flow li::marker{font-family:var(--mono);color:var(--accent);font-weight:700}figure{margin:1.3rem 0 0}figure img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:.5rem}figcaption{margin-top:.5rem;color:var(--muted);font-size:.88rem}dl{margin:.75rem 0 0}dl>div{display:grid;grid-template-columns:minmax(7.5rem,28%) 1fr;gap:.85rem;padding:.7rem 0;border-top:1px solid var(--line)}dt{font-weight:650}dd{margin:0}code,kbd{font-family:var(--mono);font-size:.88em}p code,dd code,li code{overflow-wrap:anywhere}kbd{white-space:nowrap;border:1px solid var(--line);border-bottom-width:2px;padding:.08rem .3rem;border-radius:.3rem}pre{background:var(--code);color:var(--ivory);border-left:3px solid #df735a;padding:.9rem 1.1rem;line-height:1.65;overflow:auto;border-radius:.25rem}pre code{font-size:.86rem}.note{background:var(--wash);border-left:3px solid var(--accent);padding:.7rem 1rem;margin-top:1rem}.cmds dt code{font-size:.86em}footer{padding:1.3rem 0 3rem;color:var(--muted);font-size:.91rem}footer a{float:right}
+@media(max-width:760px){.layout{display:block}nav{position:static;display:flex;flex-wrap:wrap;gap:.4rem 1rem;border-bottom:1px solid var(--line);padding:1rem 0}nav strong{flex-basis:100%}nav a{font-size:.91rem;padding:.1rem 0}.brand small{display:none}header{padding-top:1.4rem}section{padding:1.75rem 0}}
+@media(max-width:480px){dl>div{display:block}dd{margin-top:.25rem}}
+@media print{body{color:#111;background:white}.layout{display:block}nav,.skip,footer a{display:none}h2,h3,dt{break-after:avoid}pre,figure,dl>div{break-inside:avoid}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:black;background:#eee}section{padding:1rem 0}}
+</style>
+</head>
+<body id="top">
+<a class="skip" href="#needs">Skip to content</a>
+<div class="shell">
+<header>
+<div class="brand"><img src="icon.png" alt="">Agent Hub <small>macOS · Windows · Linux · Terminal</small></div>
+<h1>Guide to the app and the CLI</h1>
+<p>See what agents changed in each project, decide what waits for you, find the decision that explains a change, and send a question to the next conversation.</p>
+</header>
+<div class="layout">
+<nav aria-label="In this guide"><strong>In this guide</strong>
+<a href="#needs">Decide what waits</a><a href="#overview">Compare projects</a><a href="#window">Read the window</a><a href="#investigate">Investigate a decision</a><a href="#library">Reopen an HTML page</a><a href="#talk">Talk to the agent</a><a href="#setup">Set up the hub</a><a href="#cli">Use the CLI</a><a href="#files">Understand the files</a>
+</nav>
+<main>
+<section id="needs">
+<h2>Decide what waits</h2>
+<p>The app opens on <strong>Needs you</strong>. Each card is a record that waits for your answer: a proposed or pending decision, an open question, or a need assigned to you. The card shows the summary, the context, the reason, the deadline, and what the agent does if you do not answer.</p>
+<figure><a href="screenshot.png"><img src="screenshot.png" alt="Agent Hub on the Needs you view. The sidebar lists the projects atlas and workshop above the activity feed. The main area shows the proposed decision atlas/D-003 with Accept and Leave pending buttons."></a><figcaption>Needs you with sample data. Open the image to enlarge it.</figcaption></figure>
+<ol class="flow">
+<li>Read the card. For a high-impact decision, click <strong>Open visual explanation</strong> to see the before and after, the flow, and how to undo it.</li>
+<li>Click <strong>Accept</strong> or <strong>Leave pending</strong>. With the keyboard, press <kbd>A</kbd> or <kbd>P</kbd>. Arrow keys move between cards, and <kbd>Enter</kbd> opens one.</li>
+<li>If you change your mind, click <strong>Undo</strong> in the notice, or press <kbd>Ctrl Z</kbd> (<kbd>⌘ Z</kbd> on a Mac) outside a text field. The record goes back to its previous state.</li>
+</ol>
+<p class="note">To set whose name <strong>Needs you</strong> matches, run <code>hub config owner &lt;your name&gt;</code>. Press <kbd>Ctrl 1</kbd> (<kbd>⌘ 1</kbd> on a Mac) to return to this view from anywhere.</p>
+</section>
+<section id="overview">
+<h2>Compare projects</h2>
+<p>Open the <strong>Overview</strong> tab to choose what to investigate first. Each project shows signals that the hub computes from its records. A project can need a decision from you even after several days without updates.</p>
+<ol class="flow">
+<li>Filter by <strong>Blockers</strong> and open the project you want to investigate. Read which task is blocked and open the source to see who can unblock it.</li>
+<li>Check the <strong>Review</strong> signals before you act. For example, the state of workshop cites <code>N-003</code> as a blocker, but the need is already resolved. Open <code>NOW.md</code> and <code>N-003</code>. Then decide whether the plan needs an update or a new dependency appeared.</li>
+<li>If the evidence is not enough, click <strong>Ask the agent…</strong>. A concrete question for workshop is "Can the acceptance test continue now that N-003 is resolved? Update the next step in NOW.md." The next conversation linked to the project receives the question. The signal updates when the records change.</li>
+</ol>
+<p>To see the same overview in the terminal, run <code>hub overview</code>. To read one project from a script, run <code>hub overview workshop --json</code>.</p>
+</section>
+<section id="window">
+<h2>Read the window</h2>
+<p>Start with the sidebar to find <strong>where there was activity</strong>. Choose a project to see <strong>what changed</strong>. Open a record to read <strong>why it changed</strong>.</p>
+<dl>
+<div><dt>Projects</dt><dd>Click a name to open the project. A code such as P1 or P2 marks the same project everywhere in the window. <strong>Name and color…</strong> changes how the project looks in this app. A star marks the active project.</dd></div>
+<div><dt>All activity</dt><dd>Each row shows the project, a description, and the time or date. Click a row to go to its source. The <strong>Live</strong> dot turns red when the last update failed. The button next to it reloads the hub.</dd></div>
+<div><dt>Open project</dt><dd>The header shows the next step, the blocker, and where the agent left off. Kind chips filter the timeline by record type. The timeline groups records and session turns by day and task. A session reads as a story, with tests, what is still to verify, files, and the records it created or cited.</dd></div>
+</dl>
+</section>
+<section id="investigate">
+<h2>Investigate a decision</h2>
+<ol class="flow">
+<li>Press <kbd>Ctrl K</kbd> (<kbd>⌘ K</kbd> on a Mac) to search. Type an ID such as <code>D-001</code> or words such as <em>cache validity</em>. Choose <strong>All projects</strong> or the current project. The <strong>Filter</strong> field in a project only filters that project's timeline.</li>
+<li>Press <kbd>Enter</kbd> or click a result. The inspector on the right shows the record: summary, context, reason, alternatives, assumptions, source, deadline, commits, and the other IDs it mentions. An HTML page opens in the main area.</li>
+<li>Click a cited ID, such as <code>D-004</code> in a session, to open that record. Click <strong>Back</strong> at the top, or press <kbd>Esc</kbd>, to return one step.</li>
+</ol>
+<p class="note">A decision with no reason shows "why not recorded". The agent did not write one, and the hub does not invent it. Ask for the reason in the comments.</p>
+</section>
+<section id="library">
+<h2>Reopen an HTML page</h2>
+<p>Choose a project and click <strong>HTML files</strong>. The library lists the pages in <code>viz/</code> and its subfolders, old reports included. The gallery shows a thumbnail of each page. Switch to the list layout for denser rows. Filter by title, by part of the path, or by the decision that a page explains. Click a page to read it in the app.</p>
+<p>Click <strong>Import</strong> to copy a standalone HTML file. If the report has images, CSS, scripts, or other local pages, choose the folder of the publication. The import keeps its internal structure. An agent can also write the report straight into <code>viz/</code>. Declare <code>&lt;meta charset="utf-8"&gt;</code> in the head of a generated page. Under <strong>Open with</strong>, choose <strong>Open with the system app</strong> or <strong>Show in folder</strong>.</p>
+<pre><code>hub html atlas
+hub html atlas --json
+hub import-html atlas "/path/to/report.html"
+hub import-html atlas "/path/to/publication"</code></pre>
+<p>Replace the paths with yours. In a linked folder, <code>hub html</code> uses the current project. Each import makes a copy in <code>viz/</code>. To update the page that the app shows, the agent must edit the copy in the project. The import never overwrites an existing name.</p>
+</section>
+<section id="talk">
+<h2>Talk to the agent</h2>
+<p>Open a record, a session, or a page and use the composer at the bottom of the inspector. Choose the type in the menu next to <strong>Send</strong>.</p>
+<dl>
+<div><dt>Comment</dt><dd>Keeps a note with the record. <strong>Understood</strong> and <strong>Unclear</strong> also stay linked to the record you chose.</dd></div>
+<div><dt>Question for later</dt><dd>Keeps a question for review. When you want the agent to receive it, click <strong>Send to the agent</strong> on the thread.</dd></div>
+<div><dt>Ask the agent</dt><dd>Goes to the agent queue at once. When the next conversation linked to the project starts, the hook adds the question to the context. When the agent replies, the app updates the thread and marks it <strong>New reply</strong>.</dd></div>
+<div><dt>Conversations</dt><dd>At the bottom of the sidebar. It lists the threads of every project. Filter by <strong>Unread</strong> or <strong>In the agent queue</strong>.</dd></div>
+</dl>
+<figure><a href="screenshot-conversations.png"><img src="screenshot-conversations.png" alt="The Conversations view with one thread on atlas D-003. The thread is of type Ask the agent, is answered, and shows the agent's reply."></a><figcaption>A question to the agent and its reply.</figcaption></figure>
+</section>
+<section id="setup">
+<h2>Set up the hub</h2>
+<p>The CLI needs Python 3.9 or later. It runs on macOS, Linux, and Windows.</p>
+<h3>1. Install the CLI</h3>
+<p>In the root of the repository, check the dry run first. Then run the install.</p>
+<pre><code>python3 hub/hub.py install --dry-run
+python3 hub/hub.py install</code></pre>
+<p>The installer prepares <code>~/hub</code>, creates the <code>hub</code> command in <code>~/.local/bin</code>, and registers the hooks and the MCP server for Claude Code and Codex. On Windows, the command is <code>hub.cmd</code> in <code>%USERPROFILE%\.local\bin</code>. If your shell cannot find the command, add that folder to <code>PATH</code>. In Codex, run <code>/hooks</code> and trust the two hub hooks.</p>
+<h3>2. Link a working folder</h3>
+<p>In the terminal, go to the folder of the project you want to follow. In this example, the project name in the hub is <code>atlas</code>.</p>
+<pre><code>hub info
+hub adopt atlas
+hub context</code></pre>
+<p><code>adopt</code> creates or reuses the project, writes the link in <code>.hub</code>, and adds the agent instructions to the folder. Ask the agent to record the goal in <code>NOW.md</code> and the first decision as <code>PROTOCOL.md</code> describes.</p>
+<h3>3. Open the app</h3>
+<p>Download the installer for your system from the Releases page of the repository, or build it in the repository.</p>
+<pre><code>cd app/desktop
+npm ci
+npm run dist</code></pre>
+<p>The builds are not signed yet. On macOS, right-click <strong>Agent Hub</strong> and choose <strong>Open</strong> the first time. On Windows, click <strong>More info</strong> and then <strong>Run anyway</strong> in SmartScreen.</p>
+<p>The star marks the <strong>active project</strong> that the hooks use in folders without a link. To choose it, use <strong>Make active project</strong> in the project menu, or run <code>hub activate atlas</code>. A click on a name in the sidebar only changes the project you are reading.</p>
+</section>
+<section id="cli">
+<h2>Use the CLI</h2>
+<h3>From a comment to a reply</h3>
+<p>The example assumes that <code>atlas</code> has decision <code>D-001</code>. Replace these values with your project's. The CLI returns an ID for each annotation. The first command saves that ID in the variable <code>question</code> for the next steps.</p>
+<pre><code>question=$(printf '%s\n' 'When do we review the cache?' |
+  hub annotate atlas --type later --target-item D-001 --text - |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+
+hub promote atlas "$question"
+hub context</code></pre>
+<p>In the linked folder, <code>hub context</code> shows the question that the next conversation will receive. To try the way back in the same shell, run the next commands as the agent.</p>
+<pre><code>printf '%s\n' 'After we measure one hour of use.' |
+  hub reply atlas "$question" --author agent:codex --text -
+hub annotations atlas</code></pre>
+<p>The thread becomes <code>answered</code>. When you finish the review, <code>hub archive atlas "$question"</code> removes it from the open conversations. To send a question straight to the queue, create it with the type <code>ask_agent</code>.</p>
+<h3>Lookup commands</h3>
+<dl class="cmds">
+<div><dt><code>hub ls</code> · <code>hub me</code></dt><dd>List the projects and their next steps, or see what waits for your answer.</dd></div>
+<div><dt><code>hub pending</code></dt><dd>See what waits for an answer, with deadlines and fallback plans, as JSON.</dd></div>
+<div><dt><code>hub snapshot</code></dt><dd>Print the JSON that the app reads. To read it in the terminal, run <code>hub snapshot | python3 -m json.tool</code>.</dd></div>
+<div><dt><code>hub check</code> · <code>hub stats 7</code></dt><dd>Find gaps and malformed records. See how often conversations with work left a log in the last seven days.</dd></div>
+<div><dt><code>hub new atlas</code> · <code>hub link atlas</code></dt><dd>Create the project folder, or link the current folder with a <code>.hub</code> file. Run <code>hub adopt atlas</code> to also add the agent instructions.</dd></div>
+<div><dt><code>hub id atlas D</code></dt><dd>Get the next free ID for a decision. Use N for a need, R for a result, or Q for a question.</dd></div>
+<div><dt><code>hub index</code> · <code>hub open</code></dt><dd>Regenerate the HTML dashboard of the hub, or regenerate it and open it in the browser.</dd></div>
+<div><dt><code>hub help</code></dt><dd>See the full syntax, including targets for comments on sessions and HTML passages. <code>hub activate --none</code> clears the active project.</dd></div>
+</dl>
+</section>
+<section id="files">
+<h2>Understand the files</h2>
+<p>The agent records its work in <code>~/hub/&lt;project&gt;/</code>. The CLI reads the files and builds the snapshot. The app watches the folder for changes, asks for a new snapshot, and updates the window. A comment or a reply in the app calls the same CLI that you use in the terminal.</p>
+<p>When you read a turn, look for the link between the change and the step that depends on it. For example: "The importer now keeps the order ID. Reconciliation uses that field to match the payment to the sale, and the test with two sales of the same amount passed." When the effect still needs a test, the agent records what remains to verify.</p>
+<dl>
+<div><dt>State and decisions</dt><dd><code>NOW.md</code> holds the goal, the progress, the next step, and the blocker. <code>decisions.md</code> holds the D- choices, with context, state, and conditions to revisit them.</dd></div>
+<div><dt>Results and open items</dt><dd><code>results.md</code> holds the R- results and their sources. <code>needs.md</code> holds the N- dependencies. <code>questions.md</code> holds the Q- questions and the assumptions the agent made.</dd></div>
+<div><dt>Conversations and HTML</dt><dd><code>sessions/</code> holds the agents' logs and turns. <code>viz/</code> holds the HTML pages. <code>annotations.jsonl</code> collects the comments, replies, and events that set the state of each thread.</dd></div>
+<div><dt>Local preferences</dt><dd>Display names, colors, read marks, and the library layout stay in the app on this computer. The CLI keeps the original project name.</dd></div>
+</dl>
+<p class="note">If a record does not appear, compare <code>hub context</code> in the working folder with the project name, check <code>hub snapshot</code>, and click the reload button in the sidebar. If you use another data folder, start the CLI and the app with the same <code>HUB_DIR</code>, or set <strong>Hub folder</strong> in the app's <strong>Settings</strong>.</p>
+</section>
+</main>
+</div>
+<footer>Agent Hub · User guide <a href="#top">Back to top ↑</a></footer>
+</div>
+</body>
+</html>
