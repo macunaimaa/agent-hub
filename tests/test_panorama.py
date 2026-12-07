@@ -9,13 +9,13 @@ import unittest
 CLI = Path(__file__).resolve().parents[1] / "hub" / "hub.py"
 
 
-class PanoramaTest(unittest.TestCase):
+class OverviewTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.cli("new", "atlas")
-        self.cli("new", "oficina")
+        self.cli("new", "harbor")
 
     def cli(self, *args):
         return subprocess.check_output([sys.executable, str(CLI), *args], cwd=self.root,
@@ -23,28 +23,29 @@ class PanoramaTest(unittest.TestCase):
 
     def test_cross_project_sources_and_resolution(self):
         atlas = self.root / "atlas"
-        state = atlas / "AGORA.md"
-        state.write_text("próximo passo: publicar\nbloqueado por: N-001\n")
-        (atlas / "necessidades.md").write_text("- [x] N-001 · 2026-11-30 · Acesso de teste\n")
-        (atlas / "duvidas.md").write_text("- [ ] Q-001 · 2026-11-30 · Ativar cache?\n  - suposição adotada: manter desligado\n")
-        rows = json.loads(self.cli("panorama", "--json"))
-        self.assertEqual([r["projeto"] for r in rows], ["atlas", "oficina"])
-        signals = rows[0]["panorama"]["sinais"]
-        self.assertEqual([s["tipo"] for s in signals], ["revisar", "pendencia"])
-        self.assertEqual(signals[0]["fontes"], ["AGORA.md", "N-001"])
-        self.assertIn("manter desligado", signals[1]["motivo"])
-        projects = json.loads(self.cli("snapshot"))["projetos"]
-        self.assertEqual(next(p["panorama"] for p in projects if p["nome"] == "atlas"), rows[0]["panorama"])
-        state.write_text("próximo passo: publicar\nbloqueado por: nada\n")
-        self.assertEqual(len(json.loads(self.cli("panorama", "atlas", "--json"))[0]["panorama"]["sinais"]), 1)
+        state = atlas / "NOW.md"
+        state.write_text("next step: publish\nblocked by: N-001\n")
+        (atlas / "needs.md").write_text("- [x] N-001 · 2026-11-30 · Test access\n")
+        (atlas / "questions.md").write_text("- [ ] Q-001 · 2026-11-30 · Turn the cache on?\n  - assumption: keep it off\n")
+        rows = json.loads(self.cli("overview", "--json"))
+        self.assertEqual([r["project"] for r in rows], ["atlas", "harbor"])
+        signals = rows[0]["overview"]["signals"]
+        self.assertEqual([s["kind"] for s in signals], ["review", "pending"])
+        self.assertEqual(signals[0]["sources"], ["NOW.md", "N-001"])
+        self.assertIn("keep it off", signals[1]["reason"])
+        projects = json.loads(self.cli("snapshot"))["projects"]
+        self.assertEqual(next(p["overview"] for p in projects if p["name"] == "atlas"), rows[0]["overview"])
+        state.write_text("next step: publish\nblocked by: nothing\n")
+        self.assertEqual(len(json.loads(self.cli("overview", "atlas", "--json"))[0]["overview"]["signals"]), 1)
+        self.assertIn("Pending · Turn the cache on?", self.cli("panorama"))
 
     def test_decision_conflict_and_open_dependency(self):
         project = self.root / "atlas"
-        (project / "decisoes.md").write_text("## D-001 · 2026-11-20 · Antiga\n- status: aceita\n"
-                                            "## D-002 · 2026-11-21 · Nova\n- status: aceita\n- substitui: D-001\n")
-        (project / "necessidades.md").write_text("- [ ] N-001 · 2026-11-20 · Acesso — bloqueia: homologação\n")
-        brief = json.loads(self.cli("panorama", "atlas", "--json"))[0]["panorama"]
-        self.assertEqual(brief["decisao"], "D-002")
-        self.assertEqual(brief["sinais"][0]["fontes"], ["D-002", "D-001"])
-        self.assertIn("homologação", brief["sinais"][1]["motivo"])
-        self.assertEqual(brief["sinais"][2]["tipo"], "contexto")
+        (project / "decisions.md").write_text("## D-001 · 2026-11-20 · Old\n- status: accepted\n"
+                                             "## D-002 · 2026-11-21 · New\n- status: accepted\n- supersedes: D-001\n")
+        (project / "needs.md").write_text("- [ ] N-001 · 2026-11-20 · Access — blocks: staging\n")
+        brief = json.loads(self.cli("overview", "atlas", "--json"))[0]["overview"]
+        self.assertEqual(brief["decision"], "D-002")
+        self.assertEqual(brief["signals"][0]["sources"], ["D-002", "D-001"])
+        self.assertIn("staging", brief["signals"][1]["reason"])
+        self.assertEqual(brief["signals"][2]["kind"], "context")

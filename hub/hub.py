@@ -1,60 +1,62 @@
 #!/usr/bin/env python3
-"""hub — rastreabilidade de projetos com agentes (só stdlib, Python 3.9+).
+"""hub — traceability for projects worked on by coding agents (stdlib only, Python 3.9+).
 
-Para agentes
-  hub info                   instruções de adoção para o agente (rode e siga)
-  hub adotar <projeto>       liga a pasta; bloco único no AGENTS.md, CLAUDE.md importa com @AGENTS.md
-  hub registrar <projeto> D|N|R|Q --titulo T [--decisao --porque --alternativas --suposicoes --fonte
-             --prazo --se-nao-responder --responsavel --agente --expira --sensivel …]
-                             grava com ID livre e `projeto:` explícito; decisão entra como proposta
-  hub pendencias [projeto]   o que espera resposta, com prazo e plano "se não responder" (JSON)
-  hub mcp                    servidor MCP (stdio): registrar_decisao, listar_pendencias
-  hub entrada                importa registros JSON da pasta de troca (agentes na nuvem)
+For agents
+  hub info                   onboarding instructions for the agent (run it and follow them)
+  hub adopt <project>        links this folder; one block in AGENTS.md, CLAUDE.md imports it with @AGENTS.md
+  hub record <project> D|N|R|Q --title T [--summary --decision --why --alternatives --assumptions --source
+             --deadline --fallback --accountable --agent --expires --impact --sensitive …]
+                             writes with the next free ID and an explicit `project:`; decisions start as proposed
+  hub pending [project]      what waits for an answer, with deadline and fallback plan (JSON)
+  hub mcp                    MCP server (stdio): record_decision, list_pending
+  hub inbox                  imports JSON records from the drop folder (cloud agents)
 
-Registros
-  hub status <proj/D-004> aceita|proposta|pendente|nao_verificada|"substituída por D-0xx"
-  hub ver <proj/D-004>       imprime o registro
-  hub config [chave valor]   ex.: hub config dono Ana · hub config entrada ~/Dropbox/hub-entrada
+Records
+  hub status <proj/D-004> accepted|proposed|pending|unverified|"superseded by D-0xx"
+  hub show <proj/D-004>      prints the record
+  hub config [key value]     e.g. hub config owner Ana · hub config inbox ~/Dropbox/hub-inbox
 
-Uso diário
-  hub panorama [projeto] [--json]   panorama dos projetos; indique um para investigar sinais e fontes
-  hub open                   regenera e abre o dashboard
-  hub eu                     o que precisa de você (dúvidas + necessidades), no terminal
-  hub link <projeto>         liga a pasta atual a um projeto (cria .hub; cria o projeto se não existir)
+Daily use
+  hub overview [project] [--json]   signals across projects; name one to see every signal and its sources
+  hub open                   regenerates and opens the dashboard
+  hub me                     what needs you (questions + needs), in the terminal
+  hub link <project>         links the current folder to a project (creates .hub; creates the project if missing)
 
-Projetos
-  hub new <projeto>          cria ~/hub/<projeto>/ a partir do template
-  hub ls                     lista projetos + próximo passo
-  hub id <projeto> D|N|R|Q   próximo ID livre, já global (ex.: meu-projeto/D-007)
-  hub context [pasta]        imprime o contexto que o hook injeta (útil no Cowork / teste)
+Projects
+  hub new <project>          creates ~/hub/<project>/ from the template
+  hub ls                     lists projects + next step
+  hub id <project> D|N|R|Q   next free ID, already global (e.g. my-project/D-007)
+  hub context [folder]       prints the context the hook injects (useful in Cowork / for testing)
 
-Validação
-  hub check                  procura registros malformados e lacunas
-  hub stats [dias]           adesão: conversas com trabalho vs. conversas registradas (padrão 14 dias)
-  hub index                  regenera ~/hub/index.html
+Validation
+  hub check                  looks for malformed records and gaps
+  hub stats [days]           adherence: conversations with work vs. logged conversations (default 14 days)
+  hub index                  regenerates ~/hub/index.html
 
-Instalação
-  hub install [--dry-run]    instala em ~/hub, protocolo + hooks no Claude Code e no Codex
+Install and upgrade
+  hub install [--dry-run]    installs into ~/hub; protocol + hooks for Claude Code and Codex
+  hub migrate [--dry-run]    converts a v0.1 (Portuguese) hub to v0.2 names; full backup first
 
-App (Agent Hub) — saída em JSON
-  hub html [projeto] [--json]   lista páginas HTML; usa a pasta vinculada ou o projeto ativo
-  hub importar-html <projeto> <arquivo-ou-pasta>   copia uma página ou uma pasta de páginas e recursos para viz/
-  hub snapshot               estado completo do hub (projetos, itens, anotações, fila, saúde, stats)
-  hub ativar <projeto>       projeto ativo (usado pelo hook quando a pasta não tem .hub); --nenhum limpa
-  hub anotar <projeto> --tipo comentario|duvida_depois|perguntar_agente|entendi|nao_entendi --texto T
-             [--alvo-item D-004 | --alvo-viz viz/x.html --exato X --prefixo P --sufixo S | --alvo-sessao sessoes/x.md]
-  hub responder <projeto> <A-id> --texto T [--autor agente:claude|dono]
-  hub promover|arquivar <projeto> <A-id>
-  hub anotacoes <projeto>    threads com estado derivado
+App (Agent Hub), JSON output
+  hub html [project] [--json]   lists HTML pages; uses the linked folder or the active project
+  hub import-html <project> <file-or-folder>   copies a page, or a folder of pages and assets, into viz/
+  hub snapshot               full hub state (projects, items, annotations, queue, health, stats)
+  hub activate <project>     active project (used by the hook when the folder has no .hub); --none clears it
+  hub annotate <project> --type comment|later|ask_agent|understood|unclear --text T
+             [--target-item D-004 | --target-viz viz/x.html --exact X --prefix P --suffix S | --target-session sessions/x.md]
+  hub reply <project> <A-id> --text T [--author agent:claude|owner]
+  hub promote|archive <project> <A-id>
+  hub annotations <project>  threads with derived state
 
-Interno (chamado pelos hooks)
-  hub hook start <agente>    SessionStart: registra evento, injeta contexto
-  hub hook stop <agente>     Stop: cobra registro se o código mudou depois do último log
+Internal (called by the hooks)
+  hub hook start <agent>     SessionStart: logs the event, injects context
+  hub hook stop <agent>      Stop: asks for a log entry if code changed after the last one
 
-Pasta do hub: $HUB_DIR ou ~/hub
+Hub folder: $HUB_DIR or ~/hub
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import html
 import json
@@ -63,24 +65,234 @@ import re
 import shutil
 import subprocess
 import sys
-import time
 import tempfile
+import time
+import unicodedata
 from pathlib import Path
 
 HUB = Path(os.environ.get("HUB_DIR", "~/hub")).expanduser()
 SRC = Path(__file__).resolve().parent
 CONFIG = HUB / ".config.json"
-FILES = {"D": "decisoes.md", "N": "necessidades.md", "R": "dados.md", "Q": "duvidas.md"}
+EVENTS = HUB / ".events.jsonl"
+STATE = HUB / ".state"
+ACTIVE = HUB / ".active"
+ANNOTATIONS = "annotations.jsonl"
 MARK = "<!-- hub:start"
 MARK_END = "<!-- hub:end -->"
+# Marker of the per-repo block. Kept byte for byte from v0.1 so `hub adopt` replaces blocks written back then.
+REPO_MARK = "<!-- hub:projeto"
 HOOK_RE = re.compile(r'hub\.py\\?"?\s+hook\s')
-EVENTS = HUB / ".eventos.jsonl"
-STATE = HUB / ".estado"
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache", "dist", "build"}
+
+# ================================================================ domain: English names, Portuguese aliases
+#
+# v0.2 writes English only. Every Portuguese name from v0.1 lives in PT below and is read forever: parsers map
+# each alias to its English name, and `hub migrate` rewrites the files with the same table.
+
+KIND = {"D": "decision", "N": "need", "R": "result", "Q": "question"}
+FILES = {"D": "decisions.md", "N": "needs.md", "R": "results.md", "Q": "questions.md"}
+NOW_FILE = "NOW.md"
+STATUSES = ("proposed", "accepted", "pending", "unverified")
+SUPERSEDED = "superseded by"
+IMPACTS = ("high", "medium", "low")
+WHY_NONE = "why not recorded"
+SUMMARY_NONE = "summary not recorded"
+SOURCE_NONE = "not recorded"
+DRAFT_MARK = "hub:explanation draft"
+DRAFT_LINE = "<!-- hub:explanation draft — delete this line once every section is filled in -->"
+# Order a record is written in: state and authorship first, then what was done and why.
+FIELD_ORDER = ["project", "status", "impact", "agent", "accountable", "task", "summary", "context", "decision",
+               "value", "why", "explanation", "alternatives", "assumptions", "assumption", "if wrong", "source",
+               "deadline", "fallback", "expires", "revisit if", "supersedes", "sensitive", "origin", "session"]
+HEAD_FIELDS = ("owner", "blocks", "resolved")  # live on the `- [ ] N-001 · … — owner: X` line of needs/questions
+EXPLAIN = ("summary", "impact", "explanation", "why", "alternatives", "assumptions", "source", "deadline",
+           "fallback", "accountable", "agent", "expires")
+NOTHING = ("", "-", "nothing", "none", "no", "no blocker", "(fill in)")
+BASE_TYPES = ("comment", "later", "ask_agent", "understood", "unclear")
+ALL_TYPES = BASE_TYPES + ("reply", "promote", "archive")
+
+PT = {
+    # file and folder names, matched exactly
+    "path": {"AGORA.md": "NOW.md", "decisoes.md": "decisions.md", "necessidades.md": "needs.md",
+             "dados.md": "results.md", "duvidas.md": "questions.md", "sessoes": "sessions",
+             "anotacoes.jsonl": "annotations.jsonl", ".raizes": ".roots", "_entrada": "_inbox",
+             "processados": "processed", "rejeitados": "rejected", ".ativo": ".active",
+             ".eventos.jsonl": ".events.jsonl", ".estado": ".state", "PROTOCOLO.md": "PROTOCOL.md",
+             "LEIA-ME.md": "README.md", "explicacao-modelo.html": "explanation-template.html",
+             "arquitetura.html": "architecture.html"},
+    # the rest is matched folded: case, accents, "_", "-" and spaces do not matter
+    "field": {"projeto": "project", "impacto": "impact", "agente": "agent", "responsável": "accountable",
+              "dono": "owner", "bloqueia": "blocks", "resolvida": "resolved", "tarefa": "task",
+              "em resumo": "summary", "resumo": "summary", "contexto": "context", "decisão": "decision",
+              "valor": "value", "porquê": "why", "explicação": "explanation", "alternativas": "alternatives",
+              "suposições": "assumptions", "suposição adotada": "assumption", "impacto se errado": "if wrong",
+              "fonte": "source", "prazo": "deadline", "se não responder": "fallback", "expira": "expires",
+              "revisitar se": "revisit if", "substitui": "supersedes", "sensível": "sensitive",
+              "origem": "origin", "sessão": "session"},
+    "input": {"titulo": "title", "tipo": "kind", "projeto": "project"},  # inbox JSON, flags and MCP arguments
+    "status": {"proposta": "proposed", "aceita": "accepted", "pendente": "pending",
+               "não verificada": "unverified", "substituída por": SUPERSEDED, "substituída": SUPERSEDED},
+    "impact": {"alto": "high", "médio": "medium", "baixo": "low"},
+    "bool": {"sim": "yes", "não": "no"},
+    "sentinel": {"porquê não registrado": WHY_NONE, "resumo não registrado": SUMMARY_NONE,
+                 "não registrada": SOURCE_NONE, "não registrado": SOURCE_NONE},
+    "marker": {"hub:explicacao rascunho": DRAFT_MARK},
+    "now": {"atualizado": "updated", "objetivo": "goal", "onde parei": "left off", "próximo passo": "next step",
+            "bloqueado por": "blocked by"},
+    "now_value": {"projeto criado": "project created"},
+    "none": {"nada": "nothing", "nenhum": "none", "nenhuma": "none", "nenhum bloqueio": "no blocker", "não": "no",
+             "(preencher)": "(fill in)"},
+    "session": {"agente": "agent", "conversa": "conversation", "tarefa": "task", "pedido": "request",
+                "projeto": "project", "feito": "done", "arquivos": "files", "registros": "records",
+                "testes": "tests", "falta verificar": "to verify"},
+    "annotation": {"tipo": "type", "autor": "author", "pai": "parent", "alvo": "target", "texto": "text"},
+    "annotation_type": {"comentario": "comment", "duvida_depois": "later", "perguntar_agente": "ask_agent",
+                        "entendi": "understood", "nao_entendi": "unclear", "resposta": "reply",
+                        "promover": "promote", "arquivar": "archive"},
+    "author": {"dono": "owner", "formiga": "owner", "agente": "agent"},
+    "target": {"tipo": "type", "arquivo": "file", "exato": "exact", "prefixo": "prefix", "sufixo": "suffix"},
+    "target_type": {"sessao": "session", "projeto": "project"},
+    "config": {"dono": "owner", "entrada": "inbox"},
+    "event": {"estado": "state", "anterior": "previous", "entrada_erro": "inbox_error"},
+    "origin": {"entrada": "inbox"},
+    "command": {"registrar": "record", "ver": "show", "pendencias": "pending", "entrada": "inbox",
+                "adotar": "adopt", "panorama": "overview", "eu": "me", "importar-html": "import-html",
+                "ativar": "activate", "anotar": "annotate", "responder": "reply", "promover": "promote",
+                "arquivar": "archive", "anotacoes": "annotations"},
+    "flag": {"titulo": "title", "tipo": "type", "texto": "text", "autor": "author", "alvo-item": "target-item",
+             "alvo-viz": "target-viz", "alvo-sessao": "target-session", "exato": "exact", "prefixo": "prefix",
+             "sufixo": "suffix", "nenhum": "none"},
+    "mcp_tool": {"registrar_decisao": "record_decision", "listar_pendencias": "list_pending"},
+    # whole lines of v0.1 templates (headings match as prefixes)
+    "heading": {"# AGORA — ": "# NOW — ", "# Decisões — ": "# Decisions — ", "# Dados obtidos — ": "# Results — ",
+                "# Dúvidas do agente — ": "# Agent questions — ",
+                "# Necessidades / dependências — ": "# Needs / dependencies — "},
+    "line": {"<!-- append-only. Formato em ~/hub/PROTOCOLO.md. Novas entradas no FIM. -->":
+             "<!-- append-only. Format in ~/hub/PROTOCOL.md. New entries go at the END. -->",
+             "<!-- append-only. Sempre com fonte reproduzível. -->":
+             "<!-- append-only. Always with a reproducible source. -->",
+             "<!-- Dono do projeto: responda escrevendo depois do →. O agente aplica e marca [x]. -->":
+             "<!-- Project owner: answer by writing after the →. The agent applies it and marks [x]. -->",
+             "<!-- uma linha por item: - [ ] N-001 · data · o quê — dono: X — bloqueia: Y -->":
+             "<!-- one line per item: - [ ] N-001 · date · what — owner: X — blocks: Y -->",
+             "<!-- hub:explicacao rascunho — apague esta linha quando todas as seções estiverem preenchidas -->":
+             DRAFT_LINE},
+}
+LEGACY = {new: old for old, new in PT["path"].items()}
+
+
+def fold(word) -> str:
+    """Case-, accent- and separator-insensitive form of a name."""
+    text = unicodedata.normalize("NFKD", str(word)).encode("ascii", "ignore").decode()
+    return re.sub(r"[\s_-]+", " ", text.casefold()).strip()
+
+
+_FOLDED = {ns: {fold(k): v for k, v in table.items()} for ns, table in PT.items() if ns not in ("path", "heading", "line")}
+
+
+def en(ns: str, word, default=None):
+    """English name of `word` in namespace `ns`; unknown words come back unchanged (or `default`)."""
+    return _FOLDED[ns].get(fold(word), word if default is None else default)
+
+
+def is_pt(ns: str, word) -> bool:
+    return fold(word) in _FOLDED[ns]
+
+
+def input_key(key) -> str:
+    """Flag, MCP or inbox key (`if_wrong`, `se-nao-responder`, `titulo`) → field name (`if wrong`, `fallback`)."""
+    return en("input", key, en("field", key, fold(key)))
+
+
+def at(base: Path, name: str) -> Path:
+    """`base/name`, or its v0.1 twin when only that one exists: reads and appends go to the file that exists."""
+    path = base / name
+    if name in LEGACY and not path.exists() and (base / LEGACY[name]).exists():
+        return base / LEGACY[name]
+    return path
+
+
+def both(base: Path, name: str) -> list:
+    """v0.1 copy first, then the current one: append-only logs and folders can exist twice until `hub migrate`."""
+    names = [LEGACY[name], name] if name in LEGACY else [name]
+    return [base / n for n in names if (base / n).exists()]
+
+
+def lead(value: str, words: dict):
+    """(English word, rest) when `value` starts with one of `words` (folded keys); else (None, value)."""
+    for i in range(len(value), 0, -1):
+        if value[i - 1].isspace() or (i < len(value) and value[i].isalnum()):
+            continue
+        word = words.get(fold(value[:i]))
+        if word:
+            return word, value[i:]
+    return None, value
+
+
+RESOLVED_WORDS = {k: v for k, v in {**_FOLDED["field"], "resolved": "resolved"}.items() if v == "resolved"}
+STATUS_WORDS = {**_FOLDED["status"], **{s: s for s in STATUSES}, SUPERSEDED: SUPERSEDED, "superseded": SUPERSEDED}
+
+
+def status_label(value: str):
+    """English status line for `value` (`aceita (Ana: ok)` → `accepted (Ana: ok)`), or None."""
+    word, rest = lead(one_line(value), STATUS_WORDS)
+    if word == SUPERSEDED and not re.match(r"\s+\S", rest):
+        return None
+    return word + rest if word else None
+
+
+def impact(value) -> str:
+    return en("impact", str(value or "")).casefold()
+
+
+def is_yes(value) -> bool:
+    return fold(en("bool", str(value or ""))) in ("yes", "true", "1")
+
+
+def is_nothing(value) -> bool:
+    return fold(en("none", str(value or "").strip().rstrip("."))) in NOTHING
+
+
+def path_en(value: str) -> str:
+    """`sessoes/x.md` → `sessions/x.md` (first folder only)."""
+    first, sep, rest = str(value).partition("/")
+    return PT["path"].get(first, first) + sep + rest if sep else value
+
+# ================================================================ portable file lock
+
+LOCK_OFFSET = 1 << 30  # Windows locks a byte far past the content, so readers never hit the locked range
+
+
+@contextlib.contextmanager
+def file_lock(path: Path):
+    """Exclusive lock tied to `path` across processes (flock on POSIX, msvcrt on Windows). Creates the file."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(path), os.O_RDWR | os.O_CREAT)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+            while True:
+                try:
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    time.sleep(0.02)
+            try:
+                yield
+            finally:
+                os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+    finally:
+        os.close(fd)
 
 # ================================================================ parsing
 
-# Um ID vale fora do projeto na forma `projeto/D-004`; dentro do arquivo do projeto o prefixo é opcional.
+# An ID is valid outside its project as `project/D-004`; inside the project's file the prefix is optional.
 PROJ_PREFIX = r"(?:[a-z0-9_-]+/)?"
 RE_HEAD = re.compile(rf"^## {PROJ_PREFIX}([DR]-\d+) · (\S+) · (.+?)\s*$")
 RE_LINE = re.compile(rf"^- \[( |x|X)\] {PROJ_PREFIX}([NQ]-\d+) · (\S+) · (.+?)\s*$")
@@ -90,17 +302,30 @@ RE_EMAIL = re.compile(r"(?<![\w/])[\w.+-]+@[\w-]+\.[\w.-]+")
 RE_GID = re.compile(r"^([a-z0-9_-]+)/([DNRQ]-\d+)$")
 
 
+def read(p: Path) -> str:
+    try:
+        return p.read_text(encoding="utf-8")
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError, PermissionError, UnicodeDecodeError):
+        return ""
+
+
 def config() -> dict:
     try:
         data = json.loads(read(CONFIG) or "{}")
     except json.JSONDecodeError:
         return {}
-    return data if isinstance(data, dict) else {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for key, value in data.items():  # an English key wins over its v0.1 alias
+        if not is_pt("config", key) or en("config", key) not in data:
+            out[en("config", key)] = value
+    return out
 
 
 def owner() -> str:
-    """Quem responde pelo hub nesta máquina: `hub config dono <nome>` ou $HUB_OWNER."""
-    return os.environ.get("HUB_OWNER") or config().get("dono") or "você"
+    """Who answers for the hub on this machine: `hub config owner <name>` or $HUB_OWNER."""
+    return os.environ.get("HUB_OWNER") or config().get("owner") or "you"
 
 
 def gid(proj: str, ident: str) -> str:
@@ -110,67 +335,81 @@ def gid(proj: str, ident: str) -> str:
 def split_gid(value: str):
     m = RE_GID.match(value.strip())
     if not m:
-        sys.exit(f"ID global inválido: {value} (use projeto/D-004)")
+        sys.exit(f"invalid global ID: {value} (use project/D-004)")
     return m[1], m[2]
 
 
-def read(p: Path) -> str:
-    try:
-        return p.read_text(encoding="utf-8")
-    except (FileNotFoundError, IsADirectoryError, UnicodeDecodeError):
-        return ""
+def field_key(key: str) -> str:
+    key = key.strip().lower()
+    return en("field", key) if is_pt("field", key) else key
+
+
+def new_record(ident, date, title, line, done=False) -> dict:
+    return {"id": ident, "date": date, "title": title, "done": done, "answer": "", "fields": {}, "raw": [line]}
 
 
 def parse_blocks(text: str) -> list:
-    """## X-001 · data · título  +  '- chave: valor'"""
+    """## X-001 · date · title  +  '- key: value'"""
     out, cur = [], None
     for line in text.splitlines():
         m = RE_HEAD.match(line)
         if m:
-            cur = {"id": m[1], "date": m[2], "title": m[3], "_raw": [line], "_campos": {}}
+            cur = new_record(m[1], m[2], m[3], line)
             out.append(cur)
-        elif cur is not None and RE_KV.match(line):
-            kv = RE_KV.match(line)
-            cur[kv[1].strip().lower()] = kv[2].strip()
-            cur["_campos"][kv[1].strip().lower()] = kv[2].strip()
-            cur["_raw"].append(line)
+        elif cur is not None and (kv := RE_KV.match(line)):
+            cur["fields"][field_key(kv[1])] = kv[2].strip()
+            cur["raw"].append(line)
         elif line.startswith("#"):
             cur = None
         elif cur is not None and line.strip():
-            cur["_raw"].append(line)
+            cur["raw"].append(line)
     return out
 
 
+def split_head(title: str):
+    """'Title — owner: X — blocks: Y' → ('Title', {owner: X, blocks: Y}); other ' — ' parts stay in the title."""
+    parts = [x.strip() for x in title.split(" — ")]
+    keep, fields = [parts[0]], {}
+    for part in parts[1:]:
+        k, sep, v = part.partition(":")
+        word, rest = lead(part, RESOLVED_WORDS)
+        if sep and field_key(k) in HEAD_FIELDS:
+            fields[field_key(k)] = v.strip()
+        elif word and rest.strip():
+            fields["resolved"] = rest.strip()
+        else:
+            keep.append(part)
+    return " — ".join(keep), fields
+
+
 def parse_checks(text: str) -> list:
-    """- [ ] X-001 · data · texto  (+ sub-bullets e '→ resposta')"""
+    """- [ ] X-001 · date · text  (+ sub-bullets and '→ answer')"""
     out, cur = [], None
     for line in text.splitlines():
         m = RE_LINE.match(line)
         if m:
-            cur = {"done": m[1] != " ", "id": m[2], "date": m[3], "title": m[4], "answer": ""}
-            dono = re.search(r"dono:\s*([^—]+)", m[4])
-            cur["dono"] = dono[1].strip() if dono else ""
-            cur["_raw"], cur["_campos"] = [line], {}
+            title, head = split_head(m[4])
+            cur = new_record(m[2], m[3], title, line, m[1] != " ")
+            cur["fields"].update(head)
             out.append(cur)
         elif cur is not None and line.strip().startswith("→"):
             cur["answer"] = line.strip()[1:].strip()
-            cur["_raw"].append(line)
-        elif cur is not None and line.startswith(" ") and RE_KV.match(line):
-            kv = RE_KV.match(line)
-            cur[kv[1].strip().lower()] = kv[2].strip()
-            cur["_campos"][kv[1].strip().lower()] = kv[2].strip()
-            cur["_raw"].append(line)
+            cur["raw"].append(line)
+        elif cur is not None and line.startswith(" ") and (kv := RE_KV.match(line)):
+            cur["fields"][field_key(kv[1])] = kv[2].strip()
+            cur["raw"].append(line)
         elif line.strip() and not line.startswith(" "):
             cur = None
     return out
 
 
-def parse_agora(text: str) -> dict:
+def parse_now(text: str) -> dict:
     d = {}
     for line in text.splitlines():
         if ":" in line and not line.startswith("#"):
             k, v = line.split(":", 1)
-            d[k.strip().lower()] = v.strip()
+            k = k.strip().lower()
+            d[en("now", k) if is_pt("now", k) else k] = v.strip()
     return d
 
 
@@ -204,47 +443,47 @@ def viz_date(path: Path) -> str:
 def cmd_html(args: list) -> None:
     import argparse
     parser = argparse.ArgumentParser(prog="hub html")
-    parser.add_argument("projeto", nargs="?")
+    parser.add_argument("project", nargs="?")
     parser.add_argument("--json", action="store_true")
     options = parser.parse_args(args)
-    name = options.projeto or find_project(Path.cwd())[0]
+    name = options.project or find_project(Path.cwd())[0]
     if not name or HUB / name not in projects():
-        sys.exit("indique um projeto existente: hub html <projeto>")
+        sys.exit("name an existing project: hub html <project>")
     folder = HUB / name / "viz"
-    pages = [{"titulo": html_title(f), "arquivo": f.relative_to(folder.parent).as_posix(),
-              "data": viz_date(f)} for f in viz_files(folder)]
-    pages.sort(key=lambda p: (p["data"], p["arquivo"]), reverse=True)
+    pages = [{"title": html_title(f), "file": f.relative_to(folder.parent).as_posix(),
+              "date": viz_date(f)} for f in viz_files(folder)]
+    pages.sort(key=lambda p: (p["date"], p["file"]), reverse=True)
     if options.json:
         print(json.dumps(pages, ensure_ascii=False))
     elif pages:
         for page in pages:
-            print(f"{page['data']}  {page['titulo']}  {page['arquivo']}")
+            print(f"{page['date']}  {page['title']}  {page['file']}")
     else:
-        print(f"{name} ainda não tem páginas em viz/.")
+        print(f"{name} has no pages in viz/ yet.")
 
 
 def cmd_import_html(project: str, source_name: str) -> None:
     path = HUB / project
     if path not in projects():
-        sys.exit("projeto não encontrado")
+        sys.exit("project not found")
     source = Path(source_name).expanduser().resolve()
     folder = path / "viz"
     folder.mkdir(exist_ok=True)
     if source.is_relative_to(folder.resolve()):
-        sys.exit("este arquivo ou pasta já está na biblioteca do projeto")
+        sys.exit("this file or folder is already in the project's library")
     is_folder = source.is_dir()
     if is_folder:
         if folder.resolve().is_relative_to(source) or not next(viz_files(source), None):
-            sys.exit("selecione uma pasta de páginas HTML e seus recursos")
+            sys.exit("select a folder of HTML pages and their assets")
     elif not source.is_file() or source.suffix.lower() not in (".html", ".htm"):
-        sys.exit("selecione um arquivo HTML ou uma pasta com páginas HTML")
+        sys.exit("select an HTML file or a folder with HTML pages")
 
     name = source.name
     if not re.match(r"^\d{4}-\d{2}-\d{2}_", name):
         name = dt.date.today().isoformat() + "_" + name
     destination = folder / name
     if os.path.lexists(destination):
-        sys.exit("já existe na biblioteca: " + name)
+        sys.exit("already in the library: " + name)
 
     def ignore(directory, names):
         return [n for n in names if n.startswith(".") or n == "node_modules"
@@ -256,26 +495,32 @@ def cmd_import_html(project: str, source_name: str) -> None:
             if is_folder:
                 shutil.copytree(source, staged, ignore=ignore)
                 if not next(viz_files(staged), None):
-                    sys.exit("a pasta não contém páginas HTML importáveis")
+                    sys.exit("the folder has no importable HTML pages")
                 staged.rename(destination)
             else:
                 shutil.copy2(source, staged)
                 os.link(staged, destination)
     except OSError as exc:
-        sys.exit(f"não foi possível importar {source.name}: {exc.strerror or exc}")
-    print(json.dumps({"projeto": project, "arquivo": str(destination.relative_to(path))}, ensure_ascii=False))
+        sys.exit(f"could not import {source.name}: {exc.strerror or exc}")
+    print(json.dumps({"project": project, "file": destination.relative_to(path).as_posix()}, ensure_ascii=False))
 
+
+def is_project(p: Path) -> bool:
+    return at(p, NOW_FILE).is_file()
 
 
 def projects() -> list:
     if not HUB.exists():
         return []
-    return sorted(p for p in HUB.iterdir()
-                  if p.is_dir() and not p.name.startswith((".", "_")) and (p / "AGORA.md").exists())
+    return sorted(p for p in HUB.iterdir() if p.is_dir() and not p.name.startswith((".", "_")) and is_project(p))
 
 
 def last_activity(p: Path) -> float:
     return max((f.stat().st_mtime for f in p.rglob("*") if f.is_file()), default=0)
+
+
+def session_files(p: Path) -> list:
+    return sorted((f for d in both(p, "sessions") for f in d.glob("*.md")), key=lambda f: f.name)
 
 
 def parse_session(f: Path) -> dict:
@@ -284,69 +529,51 @@ def parse_session(f: Path) -> dict:
     kv = {}
     for l in t.splitlines():
         m = RE_KV.match(l)
-        if m and m[1].strip().lower() not in kv:
-            kv[m[1].strip().lower()] = m[2].strip()
-    return {"file": f, "title": h, "date": f.name[:10], "tarefa": kv.get("tarefa", ""),
-            "agente": kv.get("agente", ""), "pedido": kv.get("pedido", ""),
-            "turnos": len(re.findall(r"^### ", t, re.M))}
+        if m and en("session", m[1].strip().lower()) not in kv:
+            kv[en("session", m[1].strip().lower())] = m[2].strip()
+    return {"file": f, "title": h, "date": f.name[:10], "task": kv.get("task", ""),
+            "agent": kv.get("agent", ""), "request": kv.get("request", ""),
+            "turns": len(re.findall(r"^### ", t, re.M))}
 
 
 def load(p: Path) -> dict:
-    sess = [parse_session(f) for f in sorted((p / "sessoes").glob("*.md"), reverse=True)]
+    sess = [parse_session(f) for f in reversed(session_files(p))]
     viz = [{"file": f, "title": html_title(f), "date": viz_date(f)} for f in viz_files(p / "viz")]
     viz.sort(key=lambda v: (v["date"], v["file"]), reverse=True)
-    return {
-        "name": p.name, "path": p,
-        "agora": parse_agora(read(p / "AGORA.md")),
-        "dec": parse_blocks(read(p / "decisoes.md")),
-        "dados": parse_blocks(read(p / "dados.md")),
-        "nec": parse_checks(read(p / "necessidades.md")),
-        "q": parse_checks(read(p / "duvidas.md")),
-        "sess": sess, "viz": viz, "mtime": last_activity(p),
-    }
+    records = {k: (parse_blocks if k in "DR" else parse_checks)(read(at(p, fn))) for k, fn in FILES.items()}
+    return {"name": p.name, "path": p, "now": parse_now(read(at(p, NOW_FILE))), "records": records,
+            "sess": sess, "viz": viz, "mtime": last_activity(p)}
 
-# ================================================================ registros: estados, campos, escritor único
-
-# Campos de explicação na ordem em que são escritos. A chave é o nome no markdown; o valor, a chave no snapshot.
-EXPLICACAO = {"em resumo": "resumo", "impacto": "impacto", "explicação": "explicacao_html", "porquê": "porque", "alternativas": "alternativas", "suposições": "suposicoes", "fonte": "fonte",
-              "prazo": "prazo", "se não responder": "se_nao_responder", "responsável": "responsavel",
-              "agente": "agente", "expira": "expira"}
-SEM_PORQUE = "porquê não registrado"
-SEM_RESUMO = "resumo não registrado"
-EXPLICACAO_RASCUNHO = "hub:explicacao rascunho"
-ESTADOS_DECISAO = {"proposta": "proposta", "aceita": "aceita", "pendente": "pendente",
-                   "não verificada": "nao_verificada", "nao verificada": "nao_verificada", "nao_verificada": "nao_verificada"}
-RE_ESTADO = re.compile(r"(aceita|proposta|pendente|n[aã]o[ _]verificada)\b")
-KINDS = {"D": "decisao", "N": "necessidade", "R": "dado", "Q": "duvida"}
+# ================================================================ records: states, fields, single writer
 
 
-def estado(kind: str, d: dict) -> str:
-    status = d.get("status", "").strip().casefold()
-    if kind in ("necessidade", "duvida"):
-        return "resolvida" if d.get("done") else "respondida" if d.get("answer") else "pendente"
-    if status.startswith("substitu"):
-        return "substituida"
-    m = RE_ESTADO.match(status)
-    if m:
-        return ESTADOS_DECISAO[m[1].replace("ã", "a").replace("_", " ")]
-    if kind == "dado":
-        return "aceita" if d.get("fonte") else "nao_verificada"
-    return "nao_verificada"
+def state(kind: str, rec: dict) -> str:
+    """Derived state: proposed|accepted|superseded|pending|unverified for D/R, pending|answered|resolved for N/Q."""
+    if kind in ("need", "question"):
+        return "resolved" if rec.get("done") else "answered" if rec.get("answer") else "pending"
+    word, _ = lead(rec["fields"].get("status", "").strip(), STATUS_WORDS)
+    if word == SUPERSEDED:
+        return "superseded"
+    if word:
+        return word
+    if kind == "result":
+        return "accepted" if rec["fields"].get("source") else "unverified"
+    return "unverified"
 
 
-def is_sensitive(d: dict) -> bool:
-    return d.get("sensível", d.get("sensivel", "")).strip().casefold() in ("sim", "true", "1", "yes")
+def is_sensitive(fields: dict) -> bool:
+    return is_yes(fields.get("sensitive"))
 
 
-def is_expired(d: dict, today: str) -> bool:
-    if d.get("done"):
+def is_expired(rec: dict, today: str) -> bool:
+    if rec.get("done"):
         return False
-    m = re.match(r"\d{4}-\d{2}-\d{2}", d.get("expira", ""))
+    m = re.match(r"\d{4}-\d{2}-\d{2}", rec["fields"].get("expires", ""))
     return bool(m) and m[0] < today
 
 
-def overdue(d: dict, today: str) -> bool:
-    m = re.match(r"\d{4}-\d{2}-\d{2}", d.get("prazo", ""))
+def overdue(rec: dict, today: str) -> bool:
+    m = re.match(r"\d{4}-\d{2}-\d{2}", rec["fields"].get("deadline", ""))
     return bool(m) and m[0] < today
 
 
@@ -355,195 +582,196 @@ def one_line(value) -> str:
 
 
 def next_id(text: str, kind: str) -> str:
-    """Conta só linhas de registro: o comentário do template cita `N-001` como exemplo."""
+    """Counts record lines only: the template comment quotes `N-001` as an example."""
     nums = [int(m[1][2:]) for line in text.splitlines() if (m := RE_ID.match(line)) and m[1][0] == kind]
     return f"{kind}-{max(nums, default=0) + 1:03d}"
 
 
-# Ordem de leitura de um registro: estado e autoria primeiro, depois o que foi feito e por quê.
-FIELD_ORDER = ["projeto", "status", "impacto", "agente", "responsável", "tarefa", "em resumo", "contexto", "decisão",
-               "valor", "porquê", "explicação",
-               "alternativas", "suposições", "suposição adotada", "impacto se errado", "fonte", "prazo",
-               "se não responder", "expira", "revisitar se", "substitui", "sensível", "origem", "sessão"]
-
-
 def locked_append(path: Path, kind: str, render) -> str:
-    """Reserva o próximo ID e acrescenta a entrada sob trava, para dois agentes não gerarem o mesmo ID."""
-    import fcntl
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a+", encoding="utf-8") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+    """Reserves the next ID and appends the entry under a lock, so two agents never write the same ID."""
+    with file_lock(path), path.open("a+", encoding="utf-8") as fh:
         fh.seek(0)
         text = fh.read()
         ident = next_id(text, kind)
-        fh.write(("" if text.endswith("\n") or not text else "\n") + render(ident, text))
+        fh.write(("" if text.endswith("\n") or not text else "\n") + render(ident))
         fh.flush()
     return ident
 
 
 def add_record(proj, kind, title, fields: dict, status_ok: bool = False) -> dict:
-    """Única porta de escrita de registros (CLI, MCP e pasta de entrada).
+    """The only door records are written through (CLI, MCP and inbox). `fields` uses English field names.
 
-    Garante: campo `projeto` explícito, decisão de agente começa como proposta, motivo nunca inventado.
-    Só o CLI (`status_ok`) aceita um estado inicial; MCP e pasta de troca sempre gravam proposta."""
+    Guarantees an explicit `project`, agent decisions start as proposed, and a reason is never invented.
+    Only the CLI (`status_ok`) may set a starting status; MCP and the inbox always write proposed."""
     if not isinstance(proj, str) or not re.fullmatch(r"[a-z0-9_-]+", proj):
-        sys.exit(f"projeto inválido: {proj!r}")
+        sys.exit(f"invalid project: {proj!r}")
     kind = str(kind).upper()
     if kind not in FILES:
-        sys.exit("tipo: D (decisão) | N (necessidade) | R (dado) | Q (dúvida)")
-    unknown = sorted(k for k in fields if k not in FIELD_ORDER and k not in ("dono", "bloqueia"))
+        sys.exit("kind: D (decision) | N (need) | R (result) | Q (question)")
+    unknown = sorted(str(k) for k in fields if k not in FIELD_ORDER and k not in HEAD_FIELDS)
     if unknown:
-        sys.exit(f"campo desconhecido: {', '.join(map(str, unknown))}")
+        sys.exit(f"unknown field: {', '.join(unknown)}")
     if not status_ok:
         fields = {k: v for k, v in fields.items() if k != "status"}
-    if not (HUB / proj / "AGORA.md").exists():
-        sys.exit(f"projeto não existe: {proj} (crie com `hub new {proj}`)")
+    if not is_project(HUB / proj):
+        sys.exit(f"project does not exist: {proj} (create it with `hub new {proj}`)")
     title = one_line(title)
     if not title:
-        sys.exit("título vazio")
+        sys.exit("empty title")
+    sensitive = fields.pop("sensitive", None)
     fields = {k: one_line(v) for k, v in fields.items() if v not in (None, "", False)}
-    if fields.pop("sensível", None):
-        fields["sensível"] = "sim"
+    if sensitive is True or (isinstance(sensitive, str) and sensitive and fold(en("bool", sensitive)) not in ("false", "no", "0")):
+        fields["sensitive"] = "yes"
+    if "status" in fields:
+        label = status_label(fields["status"])
+        if not label:
+            sys.exit("status: proposed | accepted | pending | unverified | 'superseded by D-0xx'")
+        fields["status"] = label
     if kind == "D":
-        fields.setdefault("status", "proposta")
-        fields.setdefault("porquê", SEM_PORQUE)
-        fields.setdefault("em resumo", SEM_RESUMO)
-    impacto = fields.get("impacto", "").casefold()
-    if impacto and impacto not in ("alto", "médio", "medio", "baixo"):
-        sys.exit("impacto: alto | médio | baixo")
-    needs_page = kind == "D" and impacto == "alto" and not fields.get("explicação")
+        fields.setdefault("status", "proposed")
+        fields.setdefault("why", WHY_NONE)
+        fields.setdefault("summary", SUMMARY_NONE)
+    if "impact" in fields:
+        fields["impact"] = impact(fields["impact"])
+        if fields["impact"] not in IMPACTS:
+            sys.exit("impact: high | medium | low")
+    needs_page = kind == "D" and fields.get("impact") == "high" and not fields.get("explanation")
     today = dt.date.today().isoformat()
 
-    def render(ident, _text):
+    def render(ident):
         if needs_page:
-            fields["explicação"] = f"viz/{today}_{ident}-{slugify(title)[:40].strip('-')}.html"
+            fields["explanation"] = f"viz/{today}_{ident}-{slugify(title)[:40].strip('-')}.html"
         rank = {k: i for i, k in enumerate(FIELD_ORDER)}
-        ordered = dict(sorted({"projeto": proj, **fields}.items(), key=lambda kv: rank.get(kv[0], len(rank))))
+        ordered = dict(sorted({"project": proj, **fields}.items(), key=lambda kv: rank.get(kv[0], len(rank))))
         if kind in ("D", "R"):
             body = "".join(f"- {k}: {v}\n" for k, v in ordered.items())
             return f"\n## {ident} · {today} · {title}\n{body}"
         head = f"- [ ] {ident} · {today} · {title}"
-        for key in ("dono", "bloqueia"):
+        for key in ("owner", "blocks"):
             if key in ordered:
                 head += f" — {key}: {ordered.pop(key)}"
         body = "".join(f"  - {k}: {v}\n" for k, v in ordered.items())
         return f"{head}\n{body}" + ("  → \n" if kind == "Q" else "")
 
-    ident = locked_append(HUB / proj / FILES[kind], kind, render)
-    out = {"gid": gid(proj, ident), "id": ident, "projeto": proj, "arquivo": FILES[kind],
-           "estado": fields.get("status", "pendente") if kind == "D" else "pendente"}
+    path = at(HUB / proj, FILES[kind])
+    ident = locked_append(path, kind, render)
+    out = {"gid": gid(proj, ident), "id": ident, "project": proj, "file": path.name,
+           "state": state(KIND[kind], {"fields": fields})}
     if needs_page:
-        page = HUB / proj / fields["explicação"]
+        page = HUB / proj / fields["explanation"]
         page.parent.mkdir(parents=True, exist_ok=True)
         if not page.exists():
             page.write_text(explanation_page(gid(proj, ident), today, title, fields), encoding="utf-8")
-        out["explicacao"] = str(page)
-        out["proximo"] = (f"preencha {page}: o que muda para quem usa (antes/depois), o fluxo em diagrama, o efeito no "
-                          f"sistema, os testes e como desfazer; depois apague a linha '{EXPLICACAO_RASCUNHO}'")
+        out["explanation"] = str(page)
+        out["next"] = (f"fill in {page}: what changes for the people who use it (before/after), the flow as a "
+                       f"diagram, the effect on the system, the tests and how to undo it; then delete the line "
+                       f"'{DRAFT_LINE}'")
     return out
 
 
 def explanation_page(ident: str, today: str, title: str, fields: dict) -> str:
-    model = HUB / "explicacao-modelo.html"
-    text = read(model) or read(SRC / "explicacao-modelo.html")
-    values = {"gid": ident, "data": today, "titulo": title, "decisao": fields.get("decisão", ""),
-              "porque": fields.get("porquê", ""), "alternativas": fields.get("alternativas", "não registradas"),
-              "suposicoes": fields.get("suposições", "não registradas"), "prazo": fields.get("prazo", "sem prazo"),
-              "se_nao_responder": fields.get("se não responder", "não registrado")}
+    name = "explanation-template.html"
+    text = read(HUB / name) or read(SRC / name)
+    values = {"gid": ident, "date": today, "title": title, "decision": fields.get("decision", ""),
+              "why": fields.get("why", ""), "alternatives": fields.get("alternatives", "not recorded"),
+              "assumptions": fields.get("assumptions", "not recorded"),
+              "deadline": fields.get("deadline", "no deadline"), "fallback": fields.get("fallback", "not recorded")}
     for key, value in values.items():
         text = text.replace("{{" + key + "}}", html.escape(value))
     return text
 
 
-def explanation_state(proj: str, d: dict) -> str:
-    """"" (não exigida), "falta", "rascunho" ou "pronta"."""
-    page = d.get("explicação", "")
+def explanation_state(proj: str, fields: dict) -> str:
+    """"" (not required), "missing", "draft" or "ready"."""
+    page = fields.get("explanation", "")
     if not page:
-        return "falta" if d.get("impacto", "").casefold() == "alto" else ""
+        return "missing" if impact(fields.get("impact")) == "high" else ""
     text = read(HUB / proj / page)
     if not text:
-        return "falta"
-    return "rascunho" if EXPLICACAO_RASCUNHO in text else "pronta"
+        return "missing"
+    return "draft" if any(mark in text for mark in (DRAFT_MARK, *PT["marker"])) else "ready"
 
 
 def set_status(value: str, new: str) -> dict:
-    """Muda só a linha `status:` de uma decisão ou dado (a única edição permitida em entrada antiga)."""
+    """Changes only the `status:` line of a decision or result (the one edit allowed on an old entry)."""
     proj, ident = split_gid(value)
     if ident[0] not in "DR":
-        sys.exit("estado só muda em decisões (D) e dados (R); dúvidas e necessidades fecham com [x]")
-    label = {"aceita": "aceita", "proposta": "proposta", "pendente": "pendente",
-             "nao_verificada": "não verificada", "não verificada": "não verificada"}.get(new.casefold())
-    # Um rótulo anterior completo ("aceita (Ana, 01/12: ok)") também vale: é assim que o desfazer restaura.
-    if not label and (RE_ESTADO.match(new.casefold()) or re.match(r"substitu[ií]da por \S+", new)):
-        label = one_line(new)
+        sys.exit("only decisions (D) and results (R) have a status; questions and needs close with [x]")
+    # A full earlier label ("accepted (Ana, 01/12: ok)") is valid too: that is how undo restores it.
+    label = status_label(new)
     if not label:
-        sys.exit("estado: proposta | aceita | pendente | nao_verificada | 'substituída por D-0xx'")
-    label = label or new
-    import fcntl
-    path = HUB / proj / FILES[ident[0]]
+        sys.exit("status: proposed | accepted | pending | unverified | 'superseded by D-0xx'")
+    path = at(HUB / proj, FILES[ident[0]])
     if not path.exists():
-        sys.exit(f"registro não encontrado: {value}")
-    with path.open("r+", encoding="utf-8") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+        sys.exit(f"record not found: {value}")
+    with file_lock(path), path.open("r+", encoding="utf-8") as fh:
         lines = fh.read().splitlines()
         head = next((i for i, line in enumerate(lines) if (m := RE_HEAD.match(line)) and m[1] == ident), None)
         if head is None:
-            sys.exit(f"registro não encontrado: {value}")
+            sys.exit(f"record not found: {value}")
         end = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("#")), len(lines))
-        at = next((i for i in range(head + 1, end) if lines[i].startswith("- status:")), None)
-        previous = lines[at].split(":", 1)[1].strip() if at is not None else ""
-        if at is None:
+        at_line = next((i for i in range(head + 1, end) if (m := RE_KV.match(lines[i]))
+                        and lines[i].startswith("- ") and field_key(m[1]) == "status"), None)
+        previous = lines[at_line].split(":", 1)[1].strip() if at_line is not None else ""
+        if at_line is None:
             lines.insert(head + 1, f"- status: {label}")
         else:
-            lines[at] = f"- status: {label}"
+            lines[at_line] = f"- status: {label}"
         fh.seek(0)
         fh.write("\n".join(lines) + "\n")
         fh.truncate()
-    log_event(ev="status", gid=value, estado=label, anterior=previous)
-    # `anterior` é o rótulo exato de antes; `hub status <gid> "<anterior>"` desfaz a mudança.
-    return {"gid": value, "estado": estado(KINDS[ident[0]], {"status": label, "fonte": "x"}), "anterior": previous}
+    log_event(ev="status", gid=value, state=label, previous=previous)
+    # `previous` is the exact earlier label; `hub status <gid> "<previous>"` undoes the change.
+    return {"gid": value, "state": state(KIND[ident[0]], {"fields": {"status": label, "source": "x"}}),
+            "previous": previous}
 
 
 def find_record(value: str) -> dict:
     proj, ident = split_gid(value)
     p = load(HUB / proj)
-    for key in ("dec", "dados", "nec", "q"):
-        for d in p[key]:
-            if d["id"] == ident:
-                return {"gid": value, "projeto": proj, "texto": "\n".join(d["_raw"])}
-    sys.exit(f"registro não encontrado: {value}")
+    for rec in p["records"].get(ident[0], []):
+        if rec["id"] == ident:
+            return {"gid": value, "project": proj, "text": "\n".join(rec["raw"])}
+    sys.exit(f"record not found: {value}")
 
-# ================================================================ pendências (dono, agente no início da sessão, MCP)
+# ================================================================ pending (owner, agent at session start, MCP)
 
 
 def pending(proj=None) -> list:
-    """Tudo que espera alguém: propostas, dúvidas, necessidades e decisões pendentes, com prazo e plano B."""
+    """Everything that waits on someone: proposals, questions, needs and pending decisions, with deadline and plan B."""
     today = dt.date.today().isoformat()
     out = []
     for path in projects():
         if proj and path.name != proj:
             continue
         p = load(path)
-        rows = [("decisao", d) for d in p["dec"]] + [("duvida", q) for q in p["q"]] + [("necessidade", n) for n in p["nec"]]
-        for kind, d in rows:
-            st = estado(kind, d)
-            if st not in ("proposta", "pendente", "respondida"):
-                continue
-            hidden = is_sensitive(d)
-            out.append({"gid": gid(path.name, d["id"]), "projeto": path.name, "id": d["id"], "tipo": kind,
-                        "estado": st, "titulo": "(sensível)" if hidden else d["title"].split(" — ")[0],
-                        "sensivel": hidden, "prazo": d.get("prazo", ""), "expira": d.get("expira", ""),
-                        "se_nao_responder": "" if hidden else d.get("se não responder", ""),
-                        "responsavel": d.get("responsável", d.get("dono", "")),
-                        "vencido": overdue(d, today), "expirado": is_expired(d, today),
-                        "resposta": "" if hidden else d.get("answer", "")})
+        for letter in ("D", "Q", "N"):
+            kind = KIND[letter]
+            for rec in p["records"][letter]:
+                st = state(kind, rec)
+                if st not in ("proposed", "pending", "answered"):
+                    continue
+                f = rec["fields"]
+                hidden = is_sensitive(f)
+                out.append({"gid": gid(path.name, rec["id"]), "project": path.name, "id": rec["id"], "kind": kind,
+                            "state": st, "title": "(sensitive)" if hidden else rec["title"].split(" — ")[0],
+                            "deadline": f.get("deadline", ""), "expires": f.get("expires", ""),
+                            "fallback": "" if hidden else f.get("fallback", ""),
+                            "accountable": f.get("accountable", f.get("owner", "")),
+                            "overdue": overdue(rec, today), "expired": is_expired(rec, today),
+                            "answer": "" if hidden else rec["answer"], "sensitive": hidden,
+                            "assumption": "" if hidden else f.get("assumption", "")})
     return out
 
-# ================================================================ sessões sem registro
+# ================================================================ sessions without a log
+
+
+def session_logged(proj: str, file: str) -> bool:
+    return bool(file) and any((HUB / proj / f).exists() for f in {file, path_en(file)})
 
 
 def unlogged_sessions(proj: str, days: int = 14) -> list:
-    """Conversas que o hook viu começar neste projeto e que não deixaram log."""
+    """Conversations the hook saw start in this project that left no log."""
     cutoff = (dt.datetime.now() - dt.timedelta(days=days)).isoformat()
     seen = {}
     for e in events():
@@ -551,38 +779,37 @@ def unlogged_sessions(proj: str, days: int = 14) -> list:
         if not sid or e.get("t", "") < cutoff or sid.startswith("manual-"):
             continue
         if e.get("ev") == "start" and e.get("project") == proj and sid not in seen:
-            seen[sid] = {"sessao": sid, "agente": e.get("agent", ""), "inicio": e["t"], "cwd": e.get("cwd", ""),
-                         "trabalho": False}
+            seen[sid] = {"session": sid, "agent": e.get("agent", ""), "started": e["t"], "cwd": e.get("cwd", ""),
+                         "worked": False}
         elif sid in seen and e.get("ev") in ("stop_block", "stop_ok"):
-            seen[sid]["trabalho"] |= e.get("ev") == "stop_block" or e.get("changed", 0) > 0
+            seen[sid]["worked"] |= e.get("ev") == "stop_block" or e.get("changed", 0) > 0
     out = []
     for sid, row in seen.items():
         file = load_state(sid).get("file") or ""
-        if file and (HUB / proj / file).exists():
+        if session_logged(proj, file):
             continue
-        out.append({**row, "arquivo": file})
-    return sorted(out, key=lambda r: r["inicio"], reverse=True)
+        out.append({**row, "file": file})
+    return sorted(out, key=lambda r: r["started"], reverse=True)
 
-# ================================================================ commits com `Decision: <ID>`
+# ================================================================ commits with `Decision: <ID>`
 
 
 def project_roots(proj: str) -> list:
-    roots = [Path(l) for l in read(HUB / proj / ".raizes").splitlines() if l.strip()]
+    roots = [Path(l) for f in both(HUB / proj, ".roots") for l in read(f).splitlines() if l.strip()]
     return [r for r in dict.fromkeys(roots) if (r / ".git").exists()]
 
 
 def remember_root(proj: str, root) -> None:
     if not root:
         return
-    path = HUB / proj / ".raizes"
-    known = read(path).splitlines()
+    known = [l for f in both(HUB / proj, ".roots") for l in read(f).splitlines()]
     if str(root) not in known:
-        with path.open("a", encoding="utf-8") as fh:
+        with (HUB / proj / ".roots").open("a", encoding="utf-8") as fh:
             fh.write(f"{root}\n")
 
 
 def decision_commits(proj: str) -> dict:
-    """{ "D-004": [commit, …] } a partir das linhas `Decision:` nos commits dos repositórios do projeto."""
+    """{ "D-004": [commit, …] } from the `Decision:` lines in the commits of the project's repositories."""
     out = {}
     for root in project_roots(proj):
         try:
@@ -599,43 +826,46 @@ def decision_commits(proj: str) -> dict:
             for value in re.findall(r"(?im)^decision:\s*(.+)$", body):
                 for ref in re.findall(r"(?:([a-z0-9_-]+)/)?([DNRQ]-\d+)", value):
                     if ref[0] in ("", proj):
-                        out.setdefault(ref[1], []).append({"hash": h, "titulo": subject, "data": date, "repo": str(root)})
+                        out.setdefault(ref[1], []).append({"hash": h, "title": subject, "date": date, "repo": str(root)})
     return out
 
-# ================================================================ ponto de troca para agentes na nuvem
+# ================================================================ drop folder for cloud agents
 
 
 def inbox_dir() -> Path:
-    return Path(config().get("entrada") or HUB / "_entrada").expanduser()
+    return Path(config().get("inbox") or at(HUB, "_inbox")).expanduser()
 
 
 def ingest_inbox() -> list:
-    """Lê `<entrada>/*.json` (pasta sincronizada ou clone de repositório) e grava pela mesma porta do CLI.
+    """Reads `<inbox>/*.json` (a synced folder or a repo clone) and writes through the same door as the CLI.
 
-    Cada agente escreve o próprio arquivo, então ninguém disputa o mesmo arquivo do projeto. A origem guarda o nome e
-    um hash do conteúdo: reprocessar não duplica, e um nome reaproveitado com conteúdo novo não se perde."""
+    Each agent writes its own file, so nobody competes for the project's file. The origin keeps the name and a
+    content hash: reprocessing does not duplicate, and a reused name with new content is not lost."""
     import hashlib
     folder = inbox_dir()
+    origin_keys = "|".join(re.escape(k) for k in ("origin", *(k for k, v in PT["field"].items() if v == "origin")))
+    origin_dirs = "|".join(re.escape(k) for k in ("inbox", *PT["origin"]))
     out = []
     for f in sorted(folder.glob("*.json")) if folder.is_dir() else []:
-        row, dest = {"entrada": f.name}, "rejeitados"
+        row, dest = {"inbox": f.name}, "rejected"
         try:
             raw = f.read_bytes()
             rec = json.loads(raw)
             if not isinstance(rec, dict):
-                raise ValueError("o arquivo precisa ser um objeto JSON")
-            proj, kind, title = rec.pop("projeto", None), str(rec.pop("tipo", "D")).upper(), rec.pop("titulo", "")
-            origin = f"entrada/{f.name}#{hashlib.sha256(raw).hexdigest()[:8]}"
-            if isinstance(proj, str) and kind in FILES and f"origem: {origin}" in read(HUB / proj / FILES[kind]):
-                row["repetido"], dest = True, "processados"
+                raise ValueError("the file must hold a JSON object")
+            rec = {input_key(k): v for k, v in rec.items()}
+            proj, kind, title = rec.pop("project", None), str(rec.pop("kind", "D")).upper(), rec.pop("title", "")
+            digest = hashlib.sha256(raw).hexdigest()[:8]
+            seen = re.compile(rf"(?m)^\s*- (?:{origin_keys}): (?:{origin_dirs})/{re.escape(f.name)}#{digest}\s*$")
+            if isinstance(proj, str) and kind in FILES and seen.search(read(at(HUB / proj, FILES[kind]))):
+                row["repeated"], dest = True, "processed"
             else:
-                fields = {FIELD_ALIASES.get(k, k): v for k, v in rec.items()}
-                row.update(add_record(proj, kind, title, {**fields, "origem": origin}))
-                dest = "processados"
+                row.update(add_record(proj, kind, title, {**rec, "origin": f"inbox/{f.name}#{digest}"}))
+                dest = "processed"
         except SystemExit as exc:
-            row["erro"] = str(exc)
-        except Exception as exc:  # um arquivo ruim nunca impede os outros nem o hook
-            row["erro"] = f"{type(exc).__name__}: {exc}"[:200]
+            row["error"] = str(exc)
+        except Exception as exc:  # one bad file never blocks the others or the hook
+            row["error"] = f"{type(exc).__name__}: {exc}"[:200]
         target = folder / dest / f.name
         target.parent.mkdir(parents=True, exist_ok=True)
         n = 1
@@ -646,19 +876,11 @@ def ingest_inbox() -> list:
         out.append(row)
     return out
 
-
-# Nomes sem acento (MCP, JSON, flags) → campo do markdown.
-FIELD_ALIASES = {"em_resumo": "em resumo", "resumo": "em resumo", "explicacao": "explicação", "porque": "porquê", "suposicoes": "suposições", "se_nao_responder": "se não responder",
-                 "responsavel": "responsável", "decisao": "decisão", "sensivel": "sensível",
-                 "revisitar_se": "revisitar se", "sessao": "sessão", "suposicao_adotada": "suposição adotada",
-                 "impacto_se_errado": "impacto se errado"}
-
-
 # ================================================================ project resolution
 
 
 def find_project(cwd: Path):
-    """Sobe a partir de cwd procurando um arquivo .hub com o nome do projeto."""
+    """Walks up from cwd looking for a .hub file naming the project."""
     try:
         cwd = cwd.resolve()
     except OSError:
@@ -666,7 +888,7 @@ def find_project(cwd: Path):
     try:
         if cwd == HUB.resolve() or HUB.resolve() in cwd.parents:
             rel_parts = cwd.relative_to(HUB.resolve()).parts
-            if rel_parts and (HUB / rel_parts[0] / "AGORA.md").exists():
+            if rel_parts and is_project(HUB / rel_parts[0]):
                 return rel_parts[0], cwd
     except (OSError, ValueError):
         pass
@@ -674,17 +896,18 @@ def find_project(cwd: Path):
         f = d / ".hub"
         if f.is_file():
             name = read(f).strip().splitlines()[0].strip() if read(f).strip() else ""
-            if name and (HUB / name / "AGORA.md").exists():
+            if name and is_project(HUB / name):
                 return name, d
             return None, d
-    ativo = active_project()
-    if ativo:
-        return ativo, None  # sem .hub: usa o projeto ativo escolhido no app (raiz desconhecida)
+    active = active_project()
+    if active:
+        return active, None  # no .hub: the active project chosen in the app (root unknown)
     return None, None
 
 
 def slugify(name: str) -> str:
-    return re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-")
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9_-]+", "-", ascii_name.lower()).strip("-")
 
 # ================================================================ events / state
 
@@ -701,92 +924,115 @@ def log_event(**kw) -> None:
 
 def events() -> list:
     out = []
-    for line in read(EVENTS).splitlines():
-        try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
-            pass
+    for f in both(HUB, ".events.jsonl"):
+        for line in read(f).splitlines():
+            try:
+                out.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
     return out
 
 
-def state_path(session_id: str) -> Path:
-    return STATE / (re.sub(r"[^A-Za-z0-9_-]", "", session_id)[:80] or "sem-id")
+def state_name(session_id: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]", "", session_id)[:80] or "no-id"
 
 
 def load_state(session_id: str) -> dict:
-    try:
-        return json.loads(read(state_path(session_id)) or "{}")
-    except json.JSONDecodeError:
-        return {}
+    for folder in reversed(both(HUB, ".state")):
+        try:
+            data = json.loads(read(folder / state_name(session_id)) or "null")
+        except json.JSONDecodeError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return {}
 
 
 def save_state(session_id: str, st: dict) -> None:
     STATE.mkdir(parents=True, exist_ok=True)
-    state_path(session_id).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    (STATE / state_name(session_id)).write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+
+
+def active_project():
+    name = read(at(HUB, ".active")).strip()
+    return name if name and is_project(HUB / name) else None
 
 # ================================================================ context (what the agent sees at start)
 
 
-LOG_GUIDANCE = ("No log, use uma ou duas frases: diga o que mudou e qual etapa, decisão ou pessoa "
-                "depende disso. Quando houver, cite o ID ou teste que confirma o resultado. "
-                "Se o efeito ainda for esperado, indique o que falta verificar.")
+LOG_GUIDANCE = ("In the log, use one or two sentences: say what changed and which step, decision or person "
+                "depends on it. When there is one, cite the ID or test that confirms the result. "
+                "If the effect is still expected, say what remains to verify.")
+
+
+def quote(path) -> str:
+    return '"' + Path(path).as_posix() + '"'
+
+
+def cli_command() -> str:
+    """How hooks, MCP clients and agents run this hub: the interpreter that ran `hub install`, then hub.py."""
+    return f"{quote(sys.executable)} {quote(HUB / 'hub.py')}"
 
 
 def context_text(proj: str, session_file=None, sid: str = "") -> str:
     p = load(HUB / proj)
-    a = read(HUB / proj / "AGORA.md").strip()
-    dono = owner()
-    lines = [f"[hub] Esta conversa pertence ao projeto `{proj}` do hub ({HUB / proj}). Todo registro leva `projeto: {proj}`; "
-             f"fora do projeto, cite IDs na forma `{proj}/D-004`.",
-             f"[hub] Registre com `hub registrar {proj} D|N|R|Q --titulo … --porque …` (ou a ferramenta MCP registrar_decisao). "
-             f"Sem motivo dito, o campo fica \"{SEM_PORQUE}\"; nunca invente motivo ou fonte. Regras: {HUB / 'PROTOCOLO.md'}.",
+    now_text = read(at(HUB / proj, NOW_FILE)).strip()
+    who = owner()
+    lines = [f"[hub] This conversation belongs to hub project `{proj}` ({HUB / proj}). Every record carries "
+             f"`project: {proj}`; outside the project, cite IDs as `{proj}/D-004`.",
+             f"[hub] Record with `hub record {proj} D|N|R|Q --title … --why …` (or the MCP tool record_decision). "
+             f"If nobody stated a reason, the field stays \"{WHY_NONE}\"; never invent a reason or a source. "
+             f"Rules: {HUB / 'PROTOCOL.md'}.",
              f"[hub] {LOG_GUIDANCE}"]
     if session_file:
         exists = (HUB / proj / session_file).exists()
-        lines.append(f"[hub] O log desta conversa é {HUB / proj / session_file} "
-                     f"({'já existe; novos turnos vão no fim' if exists else 'ainda não existe; é criado no primeiro turno com trabalho'}).")
+        lines.append(f"[hub] This conversation's log is {HUB / proj / session_file} "
+                     f"({'it exists; add new turns at the end' if exists else 'it does not exist yet; create it on the first turn with work'}).")
         if sid:
-            lines.append(f"[hub] Id desta conversa (vai no cabeçalho do log, campo `conversa:`): {sid}")
-    lines += ["", a, ""]
+            lines.append(f"[hub] Conversation id (goes in the log head, field `conversation:`): {sid}")
+    lines += ["", now_text, ""]
     lines += queue_text(proj)
     rows = pending(proj)
-    late = [r for r in rows if r["vencido"] or r["expirado"]]
+    late = [r for r in rows if r["overdue"] or r["expired"]]
     if late:
-        lines.append(f"[hub] Prazo vencido sem resposta de {dono}. Aplique o plano “se não responder”, registre o que fez "
-                     f"e mude o estado (`hub status <gid> aceita|pendente`):")
-        lines += [f"  {r['gid']} {r['titulo']} → {r['se_nao_responder'] or 'sem plano registrado: pergunte de novo'}" for r in late]
-    answered = [r for r in rows if r["estado"] == "respondida"]
+        lines.append(f"[hub] Deadline passed without an answer from {who}. Apply the fallback, record what you did "
+                     f"and change the status (`hub status <gid> accepted|pending`):")
+        lines += [f"  {r['gid']} {r['title']} → {r['fallback'] or 'no fallback recorded: ask again'}" for r in late]
+    answered = [r for r in rows if r["state"] == "answered"]
     if answered:
-        lines.append(f"[hub] Respostas de {dono} ainda não aplicadas (aplicar e marcar [x] em duvidas.md):")
-        lines += [f"  {r['gid']} {r['titulo']} → {r['resposta']}" for r in answered]
-    waiting = [r for r in rows if r["estado"] in ("proposta", "pendente") and r not in late]
+        lines.append(f"[hub] Answers from {who} not applied yet (apply them and mark [x] in questions.md):")
+        lines += [f"  {r['gid']} {r['title']} → {r['answer']}" for r in answered]
+    waiting = [r for r in rows if r["state"] in ("proposed", "pending") and r not in late]
     if waiting:
-        lines.append(f"[hub] Pendências desde a última sessão (não repetir; siga a suposição registrada):")
-        lines += [f"  {r['gid']} [{r['estado']}] {r['titulo']}" + (f" · prazo {r['prazo']}" if r["prazo"] else "")
+        lines.append("[hub] Pending since the last session (do not ask again; follow the recorded assumption):")
+        lines += [f"  {r['gid']} [{r['state']}] {r['title']}" + (f" · deadline {r['deadline']}" if r["deadline"] else "")
                   for r in waiting[:10]]
-    drafts = [d for d in p["dec"] if explanation_state(proj, d) in ("falta", "rascunho")]
+    decisions = p["records"]["D"]
+    drafts = [d for d in decisions if explanation_state(proj, d["fields"]) in ("missing", "draft")]
     if drafts:
-        lines.append("[hub] Decisões de impacto alto com explicação visual incompleta (preencha antes de seguir):")
-        lines += [f"  {gid(proj, d['id'])} → {HUB / proj / d['explicação'] if d.get('explicação') else 'sem página: hub registrar … --impacto alto gera uma'}"
+        lines.append("[hub] High-impact decisions with an incomplete visual explanation (finish it before moving on):")
+        lines += [f"  {gid(proj, d['id'])} → "
+                  + (str(HUB / proj / d["fields"]["explanation"]) if d["fields"].get("explanation")
+                     else "no page: hub record … --impact high creates one")
                   for d in drafts[:5]]
-    decs = [d for d in p["dec"] if estado("decisao", d) == "aceita"][-8:]
-    if decs:
-        lines.append("[hub] Decisões vigentes mais recentes (detalhe em decisoes.md):")
-        lines += [f"  {d['id']} {d['title'] if not is_sensitive(d) else '(sensível)'}" for d in reversed(decs)]
-    unlogged = [u for u in unlogged_sessions(proj) if u["trabalho"] and u["sessao"] != sid]
+    accepted = [d for d in decisions if state("decision", d) == "accepted"][-8:]
+    if accepted:
+        lines.append("[hub] Most recent accepted decisions (details in decisions.md):")
+        lines += [f"  {d['id']} {d['title'] if not is_sensitive(d['fields']) else '(sensitive)'}" for d in reversed(accepted)]
+    unlogged = [u for u in unlogged_sessions(proj) if u["worked"] and u["session"] != sid]
     if unlogged:
-        lines.append(f"[hub] {len(unlogged)} conversa(s) recentes mudaram arquivos e não deixaram log. "
-                     f"Se você souber o que fizeram, registre; senão, não invente.")
+        lines.append(f"[hub] {len(unlogged)} recent conversation(s) changed files and left no log. "
+                     f"If you know what they did, record it; otherwise do not invent.")
     if p["sess"]:
         s = p["sess"][0]
-        lines.append(f"[hub] Última conversa registrada: {s['file'].name} — {s['pedido'] or s['title']}")
+        lines.append(f"[hub] Last logged conversation: {s['file'].name} — {s['request'] or s['title']}")
     return "\n".join(lines).strip() + "\n"
 
 
 def cmd_context(path: str) -> None:
     proj, _ = find_project(Path(path or ".").expanduser())
     if not proj:
-        sys.exit("nenhum projeto ligado a esta pasta (crie com `hub link <projeto>`)")
+        sys.exit("no project is linked to this folder (create one with `hub link <project>`)")
     print(context_text(proj))
 
 # ================================================================ hooks
@@ -801,7 +1047,7 @@ def stdin_json() -> dict:
 
 
 def repo_changed_after(root: Path, since: float, walk: bool = True) -> list:
-    """Arquivos do repo (não ignorados) modificados depois de `since`."""
+    """Repo files (not ignored) modified after `since`."""
     changed = []
     try:
         out = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "-uall", "-z"],
@@ -820,7 +1066,7 @@ def repo_changed_after(root: Path, since: float, walk: bool = True) -> list:
         pass
     if not walk:
         return changed
-    # sem git: varredura limitada
+    # no git: bounded walk
     n = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
@@ -831,10 +1077,14 @@ def repo_changed_after(root: Path, since: float, walk: bool = True) -> list:
             f = Path(dirpath) / fn
             try:
                 if f.stat().st_mtime > since:
-                    changed.append(str(f.relative_to(root)))
+                    changed.append(Path(os.path.relpath(f, root)).as_posix())
             except OSError:
                 pass
     return changed
+
+
+def session_log_name(agent: str, sid: str) -> str:
+    return f"sessions/{dt.date.today().isoformat()}_{agent}-{sid.replace('-', '')[:8] or 'noid'}.md"
 
 
 def hook_start(agent: str) -> None:
@@ -847,18 +1097,18 @@ def hook_start(agent: str) -> None:
         remember_root(proj, root)
         try:
             ingest_inbox()
-        except Exception as exc:  # a pasta de troca nunca tira o contexto do agente
-            log_event(ev="entrada_erro", error=repr(exc)[:300])
+        except Exception as exc:  # the drop folder never takes the agent's context away
+            log_event(ev="inbox_error", error=repr(exc)[:300])
     st = load_state(sid)
     if not st:
         st = {"start": time.time(), "agent": agent, "project": proj, "root": str(root) if root else None,
-              "file": f"sessoes/{dt.date.today().isoformat()}_{agent}-{sid.replace('-', '')[:8]}.md"}
+              "file": session_log_name(agent, sid)}
         save_state(sid, st)
     log_event(ev="start", agent=agent, session=sid, project=proj, source=source, cwd=str(cwd))
     if proj:
         txt = context_text(proj, st["file"], sid)
         if root is None:
-            txt = f"[hub] (Esta pasta não tem .hub; usando o projeto ativo escolhido no app Agent Hub.)\n" + txt
+            txt = "[hub] (This folder has no .hub; using the active project chosen in the Agent Hub app.)\n" + txt
         sys.stdout.write(txt)
 
 
@@ -873,34 +1123,36 @@ def hook_stop(agent: str) -> None:
             return
         proj = p2
         st = {"start": time.time(), "agent": agent, "project": proj, "root": str(root),
-              "file": f"sessoes/{dt.date.today().isoformat()}_{agent}-{sid.replace('-', '')[:8] or 'semid'}.md"}
+              "file": session_log_name(agent, sid)}
         if sid:
             save_state(sid, st)
     log_file = HUB / proj / st["file"]
+    if not log_file.exists() and (HUB / proj / path_en(st["file"])).exists():
+        log_file = HUB / proj / path_en(st["file"])
     last_log = log_file.stat().st_mtime if log_file.exists() else 0
     since = max(st.get("start", 0), last_log)
     root = Path(st.get("root") or data.get("cwd") or ".")
     if st.get("root"):
         changed = repo_changed_after(root, since) if root.exists() else []
-    else:  # projeto ativo sem .hub: só confia em git, nunca varre a pasta
+    else:  # active project without .hub: trust git only, never walk the folder
         changed = repo_changed_after(root, since, walk=False) if (root / ".git").exists() else []
     if changed:
         st["work"] = True
         save_state(sid, st) if sid else None
     if changed and not data.get("stop_hook_active"):
         log_event(ev="stop_block", agent=agent, session=sid, project=proj, changed=len(changed))
-        reason = (f"[hub] {len(changed)} arquivo(s) do projeto mudaram depois do último registro desta conversa "
+        reason = (f"[hub] {len(changed)} project file(s) changed after this conversation's last log entry "
                   f"({', '.join(changed[:5])}{'…' if len(changed) > 5 else ''}). "
-                  f"Acrescente ao log {log_file} um bloco '### HH:MM'. {LOG_GUIDANCE} "
-                  f"Registre decisões, dados, dúvidas e necessidades novas nos arquivos do projeto. "
-                  f"se mudou o rumo, atualize AGORA.md. Depois disso pode encerrar.")
+                  f"Append a '### HH:MM' block to the log {log_file}. {LOG_GUIDANCE} "
+                  f"Record new decisions, results, questions and needs in the project files. "
+                  f"If the direction changed, update NOW.md. Then you can stop.")
         print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False))
         return
     log_event(ev="stop_ok", agent=agent, session=sid, project=proj, changed=len(changed),
               logged=log_file.exists(), forced=bool(data.get("stop_hook_active")))
     try:
         cmd_index(quiet=True)
-    except Exception:  # dashboard nunca derruba o agente
+    except Exception:  # the dashboard never takes the agent down
         pass
 
 
@@ -910,7 +1162,7 @@ def cmd_hook(kind: str, agent: str) -> None:
             hook_start(agent)
         elif kind == "stop":
             hook_stop(agent)
-    except Exception as exc:  # hook nunca derruba o agente
+    except Exception as exc:  # a hook never takes the agent down
         log_event(ev="hook_error", kind=kind, agent=agent, error=repr(exc)[:300])
     sys.exit(0)
 
@@ -919,16 +1171,17 @@ def cmd_hook(kind: str, agent: str) -> None:
 
 def cmd_new(name: str, quiet=False) -> str:
     slug = slugify(name)
+    if not slug:
+        sys.exit(f"invalid project name: {name!r}")
     dest = HUB / slug
     if dest.exists():
         if not quiet:
-            sys.exit(f"já existe: {dest}")
+            sys.exit(f"already exists: {dest}")
         return slug
-    tpl = HUB / "_template" if (HUB / "_template").exists() else SRC / "_template"
-    shutil.copytree(tpl, dest)
+    shutil.copytree(SRC / "_template", dest)
     today = dt.date.today().isoformat()
     for f in dest.glob("*.md"):
-        f.write_text(read(f).replace("{{projeto}}", slug).replace("{{data}}", today), encoding="utf-8")
+        f.write_text(read(f).replace("{{project}}", slug).replace("{{date}}", today), encoding="utf-8")
     if not quiet:
         print(dest)
     return slug
@@ -939,125 +1192,122 @@ def cmd_link(name: str) -> None:
     Path(".hub").write_text(slug + "\n", encoding="utf-8")
     remember_root(slug, Path.cwd())
     print(f".hub → {slug}  ({HUB / slug})")
-    gi = Path(".gitignore")
-    if Path(".git").exists() and ".hub" not in read(gi).split():
-        print("dica: adicione `.hub` ao .gitignore se o repo for compartilhado")
+    if Path(".git").exists() and ".hub" not in read(Path(".gitignore")).split():
+        print("tip: add `.hub` to .gitignore if the repo is shared")
 
 
 def cmd_ls() -> None:
     for p in sorted(projects(), key=last_activity, reverse=True):
-        a = parse_agora(read(p / "AGORA.md"))
-        print(f"{p.name:28} {a.get('próximo passo', '')[:80]}")
+        print(f"{p.name:28} {parse_now(read(at(p, NOW_FILE))).get('next step', '')[:80]}")
 
 
 def cmd_id(name: str, kind: str) -> None:
     kind = kind.upper()
     if kind not in FILES:
-        sys.exit("tipo: D (decisão) | N (necessidade) | R (dado) | Q (dúvida)")
-    print(gid(name, next_id(read(HUB / name / FILES[kind]), kind)))
+        sys.exit("kind: D (decision) | N (need) | R (result) | Q (question)")
+    print(gid(name, next_id(read(at(HUB / name, FILES[kind])), kind)))
 
 
-def pendencias(ps: list):
-    perguntas, aguardando, precisa = [], [], []
+def waiting_on_owner(ps: list):
+    questions, answered, needs = [], [], []
     for p in ps:
-        for q in p["q"]:
+        for q in p["records"]["Q"]:
             if q["done"]:
                 continue
-            (aguardando if q["answer"] else perguntas).append((p, q))
-        for n in p["nec"]:
-            if not n["done"] and owner().casefold() in n["dono"].casefold():
-                precisa.append((p, n))
-    return perguntas, aguardando, precisa
+            (answered if q["answer"] else questions).append((p, q))
+        for n in p["records"]["N"]:
+            if not n["done"] and owner().casefold() in n["fields"].get("owner", "").casefold():
+                needs.append((p, n))
+    return questions, answered, needs
 
 
-def cmd_eu() -> None:
-    ps = [load(p) for p in projects()]
-    perguntas, aguardando, precisa = pendencias(ps)
-    print(f"── {len(perguntas)} dúvidas pra você responder")
-    for p, q in perguntas:
+def cmd_me() -> None:
+    questions, answered, needs = waiting_on_owner([load(p) for p in projects()])
+    print(f"── {len(questions)} question(s) for you to answer")
+    for p, q in questions:
         print(f"  {p['name']}/{q['id']}  {q['title']}")
-        if q.get("suposição adotada"):
-            print(f"      suposição: {q['suposição adotada']}")
-    print(f"── {len(precisa)} necessidades com dono: {owner()}")
-    for p, n in precisa:
+        if q["fields"].get("assumption"):
+            print(f"      assumption: {q['fields']['assumption']}")
+    print(f"── {len(needs)} need(s) owned by {owner()}")
+    for p, n in needs:
         print(f"  {p['name']}/{n['id']}  {n['title']}")
-    if aguardando:
-        print(f"── {len(aguardando)} respondidas, esperando um agente aplicar")
+    if answered:
+        print(f"── {len(answered)} answered, waiting for an agent to apply them")
 
 
 def check_issues() -> list:
-    """(projeto, gravidade, mensagem)"""
+    """(project, severity, message) with severity error|warning|info"""
     issues = []
     today = dt.date.today()
     for path in projects():
         name = path.name
+        p = load(path)
         for kind, fn in FILES.items():
-            text = read(path / fn)
+            file = at(path, fn)
+            text = read(file)
             ids = [m[1] for line in text.splitlines() if (m := RE_ID.match(line))]
             dup = sorted({i for i in ids if ids.count(i) > 1})
             if dup:
-                issues.append((name, "erro", f"{fn}: IDs repetidos {', '.join(dup)}"))
+                issues.append((name, "error", f"{file.name}: repeated IDs {', '.join(dup)}"))
             wrong = [i for i in ids if not i.startswith(kind)]
             if wrong:
-                issues.append((name, "erro", f"{fn}: IDs do tipo errado {', '.join(wrong)}"))
+                issues.append((name, "error", f"{file.name}: IDs of the wrong kind {', '.join(wrong)}"))
             loose = [l for l in text.splitlines() if re.match(r"^(## |- \[)", l) and not RE_ID.match(l)]
             if loose:
-                issues.append((name, "aviso", f"{fn}: {len(loose)} linha(s) fora do formato, ex.: {loose[0][:60]}"))
-        for d in parse_blocks(read(path / "decisoes.md")):
-            if not d.get("status"):
-                issues.append((name, "aviso", f"{d['id']} sem status"))
-            if not d.get("decisão"):
-                issues.append((name, "aviso", f"{d['id']} sem campo decisão"))
-        for r in parse_blocks(read(path / "dados.md")):
-            if not r.get("fonte"):
-                issues.append((name, "aviso", f"{r['id']} sem fonte"))
-        records = (parse_blocks(read(path / "decisoes.md")) + parse_blocks(read(path / "dados.md"))
-                   + parse_checks(read(path / "necessidades.md")) + parse_checks(read(path / "duvidas.md")))
-        for d in records:
-            if d.get("projeto") and d["projeto"] != name:
-                issues.append((name, "erro", f"{d['id']} declara projeto: {d['projeto']}, mas está em {name}/"))
-            page = explanation_state(name, d)
-            if page in ("falta", "rascunho"):
-                issues.append((name, "aviso", f"{d['id']} tem impacto alto e a explicação visual está {page}"))
-            if d.get("em resumo") == SEM_RESUMO:
-                issues.append((name, "info", f"{d['id']} sem resumo em linguagem simples"))
-            raw = "\n".join(d["_raw"])
-            if not is_sensitive(d) and RE_EMAIL.search(raw):
-                issues.append((name, "aviso", f"{d['id']} cita um endereço de email: guarde o link e marque `sensível: sim`"))
-        a = parse_agora(read(path / "AGORA.md"))
-        m = re.match(r"(\d{4}-\d{2}-\d{2})", a.get("atualizado", ""))
-        sess = sorted((path / "sessoes").glob("*.md"))
+                issues.append((name, "warning", f"{file.name}: {len(loose)} line(s) out of format, e.g. {loose[0][:60]}"))
+        for d in p["records"]["D"]:
+            if not d["fields"].get("status"):
+                issues.append((name, "warning", f"{d['id']} has no status"))
+            if not d["fields"].get("decision"):
+                issues.append((name, "warning", f"{d['id']} has no decision field"))
+        for r in p["records"]["R"]:
+            if not r["fields"].get("source"):
+                issues.append((name, "warning", f"{r['id']} has no source"))
+        for d in (rec for recs in p["records"].values() for rec in recs):
+            f = d["fields"]
+            if f.get("project") and f["project"] != name:
+                issues.append((name, "error", f"{d['id']} declares project: {f['project']}, but lives in {name}/"))
+            page = explanation_state(name, f)
+            if page in ("missing", "draft"):
+                issues.append((name, "warning", f"{d['id']} has high impact and its visual explanation is {page}"))
+            if en("sentinel", f.get("summary", "")) == SUMMARY_NONE:
+                issues.append((name, "info", f"{d['id']} has no plain-language summary"))
+            if not is_sensitive(f) and RE_EMAIL.search("\n".join(d["raw"])):
+                issues.append((name, "warning", f"{d['id']} quotes an email address: keep the link and mark `sensitive: yes`"))
+        m = re.match(r"(\d{4}-\d{2}-\d{2})", p["now"].get("updated", ""))
+        sess = session_files(path)
+        now_name = at(path, NOW_FILE).name
         if m and sess:
             last_sess = sess[-1].name[:10]
             if last_sess > m[1]:
-                issues.append((name, "aviso", f"AGORA.md ({m[1]}) mais velho que a última sessão ({last_sess})"))
+                issues.append((name, "warning", f"{now_name} ({m[1]}) is older than the last session ({last_sess})"))
         if m:
             try:
                 age = (today - dt.date.fromisoformat(m[1])).days
                 if age > 21:
-                    issues.append((name, "info", f"AGORA.md sem atualização há {age} dias"))
+                    issues.append((name, "info", f"{now_name} not updated for {age} days"))
             except ValueError:
                 pass
         for f in (path / "viz").glob("*.html"):
             if not re.match(r"\d{4}-\d{2}-\d{2}_", f.name):
-                issues.append((name, "aviso", f"viz/{f.name} sem prefixo de data"))
+                issues.append((name, "warning", f"viz/{f.name} has no date prefix"))
         for f in sess:
             if not re.match(r"\d{4}-\d{2}-\d{2}_", f.name):
-                issues.append((name, "aviso", f"sessoes/{f.name} sem prefixo de data"))
+                issues.append((name, "warning", f"{f.parent.name}/{f.name} has no date prefix"))
         stray = [f.name for f in path.glob("*.html")]
         if stray:
-            issues.append((name, "aviso", f"HTML fora de viz/: {', '.join(stray)}"))
+            issues.append((name, "warning", f"HTML outside viz/: {', '.join(stray)}"))
     return issues
 
 
 def cmd_check() -> None:
     iss = check_issues()
     if not iss:
-        print("ok — nenhum problema encontrado")
+        print("ok — no problems found")
         return
     for proj, sev, msg in iss:
         print(f"[{sev}] {proj}: {msg}")
-    sys.exit(1 if any(s == "erro" for _, s, _ in iss) else 0)
+    sys.exit(1 if any(s == "error" for _, s, _ in iss) else 0)
 
 
 def compute_stats(days: int = 14) -> dict:
@@ -1080,36 +1330,35 @@ def compute_stats(days: int = 14) -> dict:
     for sid, s in sessions.items():
         if not s["project"]:
             continue
-        st = load_state(sid)
-        logged = bool(st.get("file")) and (HUB / s["project"] / st["file"]).exists()
-        r = rows.setdefault(s["project"], {"conversas": 0, "com_trabalho": 0, "registradas": 0,
-                                           "trabalho_sem_registro": 0, "cobrancas": 0, "ignoradas": 0})
-        r["conversas"] += 1
-        r["com_trabalho"] += s["work"]
-        r["registradas"] += logged
-        r["trabalho_sem_registro"] += s["work"] and not logged
-        r["cobrancas"] += s["blocks"]
-        r["ignoradas"] += bool(s["forced"])
-    return {"dias": days, "projetos": rows}
+        logged = session_logged(s["project"], load_state(sid).get("file") or "")
+        r = rows.setdefault(s["project"], {"conversations": 0, "with_work": 0, "logged": 0,
+                                           "work_unlogged": 0, "reminders": 0, "ignored": 0})
+        r["conversations"] += 1
+        r["with_work"] += s["work"]
+        r["logged"] += logged
+        r["work_unlogged"] += s["work"] and not logged
+        r["reminders"] += s["blocks"]
+        r["ignored"] += bool(s["forced"])
+    return {"days": days, "projects": rows}
 
 
 def cmd_stats(days: str = "14") -> None:
     st = compute_stats(int(days))
-    if not st["projetos"]:
-        print(f"sem eventos de hook nos últimos {st['dias']} dias (os hooks estão instalados? rode `hub install`)")
+    if not st["projects"]:
+        print(f"no hook events in the last {st['days']} days (are the hooks installed? run `hub install`)")
         return
-    print(f"últimos {st['dias']} dias — conversas iniciadas pelos hooks")
-    print(f"{'projeto':24} {'conversas':>9} {'c/trabalho':>10} {'registradas':>11} {'trab. s/ reg.':>13} {'cobranças':>9} {'ignoradas':>9}")
-    for proj, r in sorted(st["projetos"].items()):
-        print(f"{proj:24} {r['conversas']:>9} {r['com_trabalho']:>10} {r['registradas']:>11} "
-              f"{r['trabalho_sem_registro']:>13} {r['cobrancas']:>9} {r['ignoradas']:>9}")
+    print(f"last {st['days']} days — conversations started by the hooks")
+    print(f"{'project':24} {'convs':>6} {'w/ work':>8} {'logged':>7} {'work unlogged':>13} {'reminders':>9} {'ignored':>8}")
+    for proj, r in sorted(st["projects"].items()):
+        print(f"{proj:24} {r['conversations']:>6} {r['with_work']:>8} {r['logged']:>7} "
+              f"{r['work_unlogged']:>13} {r['reminders']:>9} {r['ignored']:>8}")
 
 # ================================================================ dashboard
 
 CSS = """
 :root{--bg:#fafaf9;--fg:#1c1917;--mut:#78716c;--card:#fff;--line:#e7e5e4;--acc:#c2410c;--ok:#15803d;--chip:#f5f5f4;--warn:#a16207}
 @media(prefers-color-scheme:dark){:root{--bg:#0c0a09;--fg:#e7e5e4;--mut:#a8a29e;--card:#1c1917;--line:#292524;--acc:#fb923c;--ok:#4ade80;--chip:#292524;--warn:#facc15}}
-*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Inter",sans-serif;background:var(--bg);color:var(--fg)}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Inter",sans-serif;background:var(--bg);color:var(--fg)}
 main{max-width:1100px;margin:0 auto;padding:28px 20px 80px}
 header{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin-bottom:20px}
 h1{font-size:22px;margin:0}h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:32px 0 10px}
@@ -1118,7 +1367,7 @@ input{flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--line);borde
 .you{border:2px solid var(--acc);border-radius:12px;padding:14px 16px;background:var(--card)}
 .you.empty{border-color:var(--ok)}
 .item{padding:6px 0;border-top:1px solid var(--line)}.item:first-child{border-top:0}
-.id{font:12px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 6px;border-radius:5px;margin-right:6px;white-space:nowrap}
+.id{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--chip);padding:1px 6px;border-radius:5px;margin-right:6px;white-space:nowrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .next{margin:8px 0;padding:8px 10px;background:var(--chip);border-radius:8px}
@@ -1127,10 +1376,10 @@ input{flex:1;min-width:220px;padding:8px 12px;border:1px solid var(--line);borde
 .counts b.hot{color:var(--acc)}
 details{margin-top:6px}summary{cursor:pointer;color:var(--mut);font-size:13px}
 details ul{margin:4px 0 0;padding-left:18px}details li{margin:2px 0}
-.tl .item{display:flex;gap:10px}.tl .d{font:12px ui-monospace,Menlo,monospace;color:var(--mut);min-width:84px}
+.tl .item{display:flex;gap:10px}.tl .d{font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--mut);min-width:84px}
 .tag{font-size:12px;color:var(--mut)}
 table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px 8px;border-top:1px solid var(--line);text-align:right}th{color:var(--mut);font-weight:500}td:first-child,th:first-child{text-align:left}
-.sev-erro{color:var(--acc)}.sev-aviso{color:var(--warn)}
+.sev-error{color:var(--acc)}.sev-warning{color:var(--warn)}
 .hide{display:none!important}
 """
 
@@ -1166,90 +1415,92 @@ def _li_viz(v):
 
 def _li_dec(d):
     return '<li><span class=id>%s</span>%s <span class=tag>%s</span><br><small>%s</small></li>' % (
-        e(d["id"]), e(d["title"]), e(d.get("status", "")), e(d.get("decisão", "")))
+        e(d["id"]), e(d["title"]), e(d["fields"].get("status", "")), e(d["fields"].get("decision", "")))
 
 
-def _li_dado(d):
-    return '<li><span class=id>%s</span>%s: <b>%s</b></li>' % (e(d["id"]), e(d["title"]), e(d.get("valor", "")))
+def _li_result(d):
+    return '<li><span class=id>%s</span>%s: <b>%s</b></li>' % (e(d["id"]), e(d["title"]), e(d["fields"].get("value", "")))
 
 
-def _li_nec(n):
+def _li_need(n):
     return '<li><span class=id>%s</span>%s</li>' % (e(n["id"]), e(n["title"]))
 
 
 def _li_sess(s):
-    return '<li><a href="%s">%s</a> <span class=tag>%s · %s turnos</span></li>' % (
-        rel(s["file"]), e(s["title"]), e(s["agente"]), s["turnos"])
+    return '<li><a href="%s">%s</a> <span class=tag>%s · %s turns</span></li>' % (
+        rel(s["file"]), e(s["title"]), e(s["agent"]), s["turns"])
 
 
 def card(p: dict) -> str:
-    a, name = p["agora"], p["name"]
-    open_q = [q for q in p["q"] if not q["done"] and not q["answer"]]
-    open_n = [n for n in p["nec"] if not n["done"]]
-    blk = a.get("bloqueado por", "")
-    blk_html = "<div class=blk>bloqueado: %s</div>" % e(blk) if blk and blk.lower() not in ("nada", "-", "") else ""
-    search = ds(name, a, [d["title"] for d in p["dec"]], [d.get("tarefa") for d in p["dec"]])
+    now, name, path, recs = p["now"], p["name"], p["path"], p["records"]
+    open_q = [q for q in recs["Q"] if not q["done"] and not q["answer"]]
+    open_n = [n for n in recs["N"] if not n["done"]]
+    blk = now.get("blocked by", "")
+    blk_html = "<div class=blk>blocked: %s</div>" % e(blk) if not is_nothing(blk) else ""
+    search = ds(name, now, [d["title"] for d in recs["D"]], [d["fields"].get("task") for d in recs["D"]])
+    link = lambda fn: rel(at(path, fn))
     return f"""
 <div class=card data-s="{search}">
-  <h3><a href="{e(name)}/AGORA.md">{e(name)}</a></h3>
-  <small>{e(a.get('atualizado', ''))}</small>
-  <div class=mut style="margin-top:6px">{e(a.get('objetivo', ''))}</div>
-  <div class=next><b>próximo:</b> {e(a.get('próximo passo', '—'))}<br><small>onde parei: {e(a.get('onde parei', ''))}</small></div>
+  <h3><a href="{link(NOW_FILE)}">{e(name)}</a></h3>
+  <small>{e(now.get('updated', ''))}</small>
+  <div class=mut style="margin-top:6px">{e(now.get('goal', ''))}</div>
+  <div class=next><b>next:</b> {e(now.get('next step', '—'))}<br><small>left off: {e(now.get('left off', ''))}</small></div>
   {blk_html}
   <div class=counts>
-    <a href="{e(name)}/duvidas.md"><b class="{'hot' if open_q else ''}">{len(open_q)}</b> dúvidas</a>
-    <a href="{e(name)}/necessidades.md"><b>{len(open_n)}</b> necessidades</a>
-    <a href="{e(name)}/decisoes.md"><b>{len(p['dec'])}</b> decisões</a>
-    <a href="{e(name)}/dados.md"><b>{len(p['dados'])}</b> dados</a>
+    <a href="{link(FILES['Q'])}"><b class="{'hot' if open_q else ''}">{len(open_q)}</b> questions</a>
+    <a href="{link(FILES['N'])}"><b>{len(open_n)}</b> needs</a>
+    <a href="{link(FILES['D'])}"><b>{len(recs['D'])}</b> decisions</a>
+    <a href="{link(FILES['R'])}"><b>{len(recs['R'])}</b> results</a>
     <span><b>{len(p['viz'])}</b> viz</span>
   </div>
-  <details open><summary>visualizações</summary>{li_list(p['viz'], _li_viz, 6)}</details>
-  <details><summary>últimas decisões</summary>{li_list(list(reversed(p['dec'])), _li_dec, 6)}</details>
-  <details><summary>últimos dados</summary>{li_list(list(reversed(p['dados'])), _li_dado, 6)}</details>
-  <details><summary>necessidades abertas</summary>{li_list(open_n, _li_nec)}</details>
-  <details><summary>conversas</summary>{li_list(p['sess'], _li_sess, 6)}</details>
+  <details open><summary>visualizations</summary>{li_list(p['viz'], _li_viz, 6)}</details>
+  <details><summary>latest decisions</summary>{li_list(list(reversed(recs['D'])), _li_dec, 6)}</details>
+  <details><summary>latest results</summary>{li_list(list(reversed(recs['R'])), _li_result, 6)}</details>
+  <details><summary>open needs</summary>{li_list(open_n, _li_need)}</details>
+  <details><summary>conversations</summary>{li_list(p['sess'], _li_sess, 6)}</details>
 </div>"""
 
 
 def stats_html() -> str:
     st = compute_stats(14)
-    if not st["projetos"]:
-        return "<p class=mut>sem eventos dos hooks ainda (instale com <code>hub install</code>)</p>"
+    if not st["projects"]:
+        return "<p class=mut>no hook events yet (install them with <code>hub install</code>)</p>"
     rows = "".join(
-        f"<tr><td>{e(p)}</td><td>{r['conversas']}</td><td>{r['com_trabalho']}</td><td>{r['registradas']}</td>"
-        f"<td class=\"{'sev-erro' if r['trabalho_sem_registro'] else ''}\">{r['trabalho_sem_registro']}</td>"
-        f"<td>{r['cobrancas']}</td><td>{r['ignoradas']}</td></tr>"
-        for p, r in sorted(st["projetos"].items()))
-    return ("<div class=card><table><tr><th>projeto</th><th>conversas</th><th>com trabalho</th><th>registradas</th>"
-            "<th>trabalho sem registro</th><th>cobranças do hook</th><th>cobranças ignoradas</th></tr>"
-            f"{rows}</table><small>últimos 14 dias · fonte: eventos dos hooks em .eventos.jsonl</small></div>")
+        f"<tr><td>{e(p)}</td><td>{r['conversations']}</td><td>{r['with_work']}</td><td>{r['logged']}</td>"
+        f"<td class=\"{'sev-error' if r['work_unlogged'] else ''}\">{r['work_unlogged']}</td>"
+        f"<td>{r['reminders']}</td><td>{r['ignored']}</td></tr>"
+        for p, r in sorted(st["projects"].items()))
+    return ("<div class=card><table><tr><th>project</th><th>conversations</th><th>with work</th><th>logged</th>"
+            "<th>work without a log</th><th>hook reminders</th><th>reminders ignored</th></tr>"
+            f"{rows}</table><small>last 14 days · source: hook events in .events.jsonl</small></div>")
 
 
 def cmd_index(quiet=False) -> Path:
     ps = sorted((load(p) for p in projects()), key=lambda p: p["mtime"], reverse=True)
-    perguntas, aguardando, precisa = pendencias(ps)
+    questions, answered, needs = waiting_on_owner(ps)
 
     you = []
-    for p, q in perguntas:
-        sup = "<br><small>suposição do agente: %s</small>" % e(q.get("suposição adotada")) if q.get("suposição adotada") else ""
-        you.append('<div class=item data-s="%s"><span class=id>%s · %s</span><a href="%s/duvidas.md">%s</a>%s</div>'
-                   % (ds(p["name"], q["title"]), e(p["name"]), e(q["id"]), e(p["name"]), e(q["title"]), sup))
-    for p, n in precisa:
-        you.append('<div class=item data-s="%s"><span class=id>%s · %s</span><a href="%s/necessidades.md">%s</a></div>'
-                   % (ds(p["name"], n["title"]), e(p["name"]), e(n["id"]), e(p["name"]), e(n["title"])))
-    you_html = "".join(you) or "<div class=mut>nada pendente com você ✓</div>"
-    wait = "<p class=mut>%d respondidas, esperando um agente aplicar.</p>" % len(aguardando) if aguardando else ""
+    for p, q in questions:
+        assumption = q["fields"].get("assumption")
+        sup = "<br><small>agent's assumption: %s</small>" % e(assumption) if assumption else ""
+        you.append('<div class=item data-s="%s"><span class=id>%s · %s</span><a href="%s">%s</a>%s</div>'
+                   % (ds(p["name"], q["title"]), e(p["name"]), e(q["id"]), rel(at(p["path"], FILES["Q"])), e(q["title"]), sup))
+    for p, n in needs:
+        you.append('<div class=item data-s="%s"><span class=id>%s · %s</span><a href="%s">%s</a></div>'
+                   % (ds(p["name"], n["title"]), e(p["name"]), e(n["id"]), rel(at(p["path"], FILES["N"])), e(n["title"])))
+    you_html = "".join(you) or "<div class=mut>nothing waiting on you ✓</div>"
+    wait = "<p class=mut>%d answered, waiting for an agent to apply them.</p>" % len(answered) if answered else ""
 
     tl = []
     for p in ps:
         for s in p["sess"]:
             tl.append((s["date"], '<div class=item data-s="%s"><span class=d>%s</span><span><span class=id>%s</span>'
                        '<a href="%s">%s</a> <span class=tag>%s %s</span><br><small>%s</small></span></div>'
-                       % (ds(p["name"], s["title"], s["tarefa"], s["pedido"]), e(s["date"]), e(p["name"]),
-                          rel(s["file"]), e(s["title"]), e(s["agente"]), e(s["tarefa"]), e(s["pedido"]))))
-        for d in p["dec"]:
+                       % (ds(p["name"], s["title"], s["task"], s["request"]), e(s["date"]), e(p["name"]),
+                          rel(s["file"]), e(s["title"]), e(s["agent"]), e(s["task"]), e(s["request"]))))
+        for d in p["records"]["D"]:
             tl.append((d["date"], '<div class=item data-s="%s"><span class=d>%s</span><span><span class=id>%s · %s</span>%s</span></div>'
-                       % (ds(p["name"], d["title"], d.get("tarefa")), e(d["date"]), e(p["name"]), e(d["id"]), e(d["title"]))))
+                       % (ds(p["name"], d["title"], d["fields"].get("task")), e(d["date"]), e(p["name"]), e(d["id"]), e(d["title"]))))
         for v in p["viz"]:
             tl.append((v["date"], '<div class=item data-s="%s"><span class=d>%s</span><span><span class=id>%s · viz</span><a href="%s">%s</a></span></div>'
                        % (ds(p["name"], v["title"]), e(v["date"]), e(p["name"]), rel(v["file"]), e(v["title"]))))
@@ -1257,19 +1508,20 @@ def cmd_index(quiet=False) -> Path:
 
     issues = check_issues()
     iss_html = "".join('<div class=item><span class="id sev-%s">%s</span>%s: %s</div>' % (sev, sev, e(pr), e(msg))
-                       for pr, sev, msg in issues) or "<div class=mut>nenhum problema de formato</div>"
+                       for pr, sev, msg in issues) or "<div class=mut>no format problems</div>"
 
     now = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
-    doc = f"""<!DOCTYPE html><html lang=pt-BR><head><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>Hub · projetos</title><style>{CSS}</style></head><body><main>
-<header><h1>Hub</h1><small>gerado {now} · {len(ps)} projetos</small><input id=q placeholder="filtrar (projeto, tarefa, palavra…)  atalho: /"></header>
-<h2>Precisa de você</h2><div class="you{' empty' if not you else ''}">{you_html}</div>{wait}
-<h2>Projetos</h2><div class=grid>{''.join(card(p) for p in ps) or '<p class=mut>nenhum projeto — rode <code>hub link nome</code> dentro do repo</p>'}</div>
-<h2>Linha do tempo</h2><div class="card tl">{''.join(h for _, h in tl[:60]) or '<p class=mut>—</p>'}</div>
-<h2>Adesão (piloto)</h2>{stats_html()}
-<h2>Saúde dos registros</h2><div class=card>{iss_html}</div>
+    doc = f"""<!DOCTYPE html><html lang=en><head><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Hub · projects</title><style>{CSS}</style></head><body><main>
+<header><h1>Hub</h1><small>generated {now} · {len(ps)} projects</small><input id=q placeholder="filter (project, task, word…)  shortcut: /"></header>
+<h2>Needs you</h2><div class="you{' empty' if not you else ''}">{you_html}</div>{wait}
+<h2>Projects</h2><div class=grid>{''.join(card(p) for p in ps) or '<p class=mut>no projects — run <code>hub link name</code> inside the repo</p>'}</div>
+<h2>Timeline</h2><div class="card tl">{''.join(h for _, h in tl[:60]) or '<p class=mut>—</p>'}</div>
+<h2>Adherence (pilot)</h2>{stats_html()}
+<h2>Record health</h2><div class=card>{iss_html}</div>
 </main><script>{JS}</script></body></html>"""
     out = HUB / "index.html"
+    HUB.mkdir(parents=True, exist_ok=True)
     out.write_text(doc, encoding="utf-8")
     if not quiet:
         print(out)
@@ -1277,137 +1529,139 @@ def cmd_index(quiet=False) -> Path:
 
 
 def cmd_open() -> None:
-    out = cmd_index(quiet=True)
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.run([opener, str(out)], check=False)
+    import webbrowser
+    webbrowser.open(cmd_index(quiet=True).resolve().as_uri())
 
-# ================================================================ app: anotações, projeto ativo, snapshot
-
-ANOT = "anotacoes.jsonl"
-ATIVO = HUB / ".ativo"
-BASE_TIPOS = ("comentario", "duvida_depois", "perguntar_agente", "entendi", "nao_entendi")
-TODOS_TIPOS = BASE_TIPOS + ("resposta", "promover", "arquivar")
+# ================================================================ app: annotations, active project, snapshot
 
 
-def is_human(autor) -> bool:
-    """Anotações antigas usam "formiga"; as novas usam "dono". Agentes gravam "agente:<nome>"."""
-    return str(autor) in ("dono", "formiga")
+def author_en(value) -> str:
+    """"dono"/"formiga" → "owner", "agente:x" → "agent:x"."""
+    head, sep, rest = str(value).partition(":")
+    return en("author", head) + sep + rest
 
 
-def active_project():
-    name = read(ATIVO).strip()
-    return name if name and (HUB / name / "AGORA.md").exists() else None
+def target_en(target) -> dict:
+    if not isinstance(target, dict):
+        return target
+    out = {en("target", k): v for k, v in target.items()}
+    if "type" in out:
+        out["type"] = en("target_type", out["type"])
+    return out
 
 
-def new_anot_id() -> str:
+def annotation_en(rec: dict) -> dict:
+    """An annotation line with English keys and values (v0.1 lines keep their order)."""
+    out = {}
+    for k, v in rec.items():
+        key = en("annotation", k)
+        if key == "type":
+            v = en("annotation_type", v)
+        elif key == "author":
+            v = author_en(v)
+        elif key == "target":
+            v = target_en(v)
+        out[key] = v
+    return out
+
+
+def is_human(author) -> bool:
+    return author_en(author) == "owner"
+
+
+def new_annotation_id() -> str:
     import secrets
     return "A-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(2)
 
 
-def read_anots(proj: str) -> list:
+def read_annotations(proj: str) -> list:
     out = []
-    for line in read(HUB / proj / ANOT).splitlines():
-        try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
-            pass
+    for f in both(HUB / proj, ANNOTATIONS):
+        for line in read(f).splitlines():
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict):
+                out.append(annotation_en(rec))
     return out
 
 
-def append_anot(proj: str, rec: dict) -> dict:
-    if not (HUB / proj / "AGORA.md").exists():
-        sys.exit(f"projeto não existe: {proj}")
-    rec = {"id": new_anot_id(), "t": dt.datetime.now().isoformat(timespec="seconds"), **rec}
-    with (HUB / proj / ANOT).open("a", encoding="utf-8") as fh:
+def append_annotation(proj: str, rec: dict) -> dict:
+    if not is_project(HUB / proj):
+        sys.exit(f"project does not exist: {proj}")
+    rec = {"id": new_annotation_id(), "t": dt.datetime.now().isoformat(timespec="seconds"), **rec}
+    with (HUB / proj / ANNOTATIONS).open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
     return rec
 
 
 def threads(proj: str) -> list:
-    """Anotações-base com respostas e estado derivado (append-only → estado calculado)."""
-    lines = read_anots(proj)
-    base = [a for a in lines if a.get("tipo") in BASE_TIPOS and not a.get("pai")]
+    """Base annotations with replies and derived state (append-only lines → computed state)."""
+    lines = read_annotations(proj)
+    base = [a for a in lines if a.get("type") in BASE_TYPES and not a.get("parent")]
     by_parent = {}
     for a in lines:
-        if a.get("pai"):
-            by_parent.setdefault(a["pai"], []).append(a)
+        if a.get("parent"):
+            by_parent.setdefault(a["parent"], []).append(a)
     out = []
     for b in base:
         kids = by_parent.get(b["id"], [])
-        replies = [k for k in kids if k.get("tipo") == "resposta"]
-        promoted = any(k.get("tipo") == "promover" for k in kids)
-        archived = any(k.get("tipo") == "arquivar" for k in kids)
-        queued = b.get("tipo") == "perguntar_agente" or promoted
-        msgs = [b] + replies
-        last = msgs[-1]
+        replies = [k for k in kids if k.get("type") == "reply"]
+        promoted = any(k.get("type") == "promote" for k in kids)
+        archived = any(k.get("type") == "archive" for k in kids)
+        last = ([b] + replies)[-1]
         if archived:
-            estado = "arquivada"
-        elif queued:
-            estado = "na_fila" if not str(last.get("autor", "")).startswith("agente") else "respondida"
-        elif b.get("tipo") == "duvida_depois":
-            estado = "para_depois"
+            st = "archived"
+        elif b.get("type") == "ask_agent" or promoted:
+            st = "answered" if str(last.get("author", "")).startswith("agent") else "queued"
+        elif b.get("type") == "later":
+            st = "later"
         else:
-            estado = "nota"
-        out.append({**b, "respostas": replies, "estado": estado, "promovida": promoted,
-                    "ultima_t": last.get("t"), "ultimo_autor": last.get("autor")})
+            st = "note"
+        out.append({**b, "replies": replies, "state": st, "promoted": promoted,
+                    "last_t": last.get("t"), "last_author": last.get("author")})
     return out
 
 
-def describe_target(proj: str, alvo: dict) -> str:
-    alvo = alvo or {}
-    k = alvo.get("tipo")
+def describe_target(target) -> str:
+    target = target or {}
+    k = target.get("type")
     if k == "item":
-        return f"sobre {alvo.get('id')}"
+        return f"on {target.get('id')}"
     if k == "viz":
-        return f"no trecho \"{(alvo.get('exato') or '')[:90]}\" de {alvo.get('arquivo')}"
-    if k == "sessao":
-        return f"sobre a conversa {alvo.get('arquivo')}"
-    return "geral do projeto"
+        return f"on the passage \"{(target.get('exact') or '')[:90]}\" of {target.get('file')}"
+    if k == "session":
+        return f"on the conversation {target.get('file')}"
+    return "about the whole project"
 
 
 def queue_text(proj: str) -> list:
-    q = [t for t in threads(proj) if t["estado"] == "na_fila"]
+    q = [t for t in threads(proj) if t["state"] == "queued"]
     if not q:
         return []
-    cli = f'python3 "{HUB / "hub.py"}"'
-    lines = [f"[hub] Comentários de {owner()} esperando resposta ({len(q)}). Responda cada um com "
-             f"`{cli} responder {proj} <id> --autor agente:<seu-nome> --texto \"...\"` (a resposta aparece no app dele):"]
+    lines = [f"[hub] Comments from {owner()} waiting for an answer ({len(q)}). Answer each with "
+             f"`{cli_command()} reply {proj} <id> --author agent:<your-name> --text \"...\"` (the answer shows up in their app):"]
     for t in q[:10]:
-        last_f = ([t] + [r for r in t["respostas"] if is_human(r.get("autor"))])[-1]
-        texto = " / ".join(x.strip() for x in str(last_f.get("texto") or "").splitlines() if x.strip())
-        lines.append(f"  {t['id']} ({describe_target(proj, t.get('alvo'))}): {texto[:400]}")
+        last_human = ([t] + [r for r in t["replies"] if is_human(r.get("author"))])[-1]
+        text = " / ".join(x.strip() for x in str(last_human.get("text") or "").splitlines() if x.strip())
+        lines.append(f"  {t['id']} ({describe_target(t.get('target'))}): {text[:400]}")
     return lines
 
 
-def _item(kind, d, arquivo, ordem, proj, commits, today):
-    campos = {k: v for k, v in d.get("_campos", {}).items()}
-    titulo = d.get("title", "")
-    if kind == "necessidade":
-        # "Título — dono: X — bloqueia: Y": no app o título fica limpo e o resto vira campos.
-        partes = [x.strip() for x in titulo.split(" — ")]
-        resto = []
-        for parte in partes[1:]:
-            k, sep, v = parte.partition(":")
-            if sep and k.strip().lower() in ("dono", "bloqueia", "resolvida"):
-                campos.setdefault(k.strip().lower(), v.strip())
-            elif parte.lower().startswith("resolvida "):
-                campos.setdefault("resolvida", parte[len("resolvida "):].strip())
-            else:
-                resto.append(parte)
-        titulo = " — ".join([partes[0]] + resto)
-    sensivel = is_sensitive(d)
-    return {"id": d["id"], "gid": gid(proj, d["id"]), "tipo": kind, "data": d.get("date", ""), "titulo": titulo,
-            "campos": campos, "status": campos.get("status", ""), "arquivo": arquivo,
-            "texto": "\n".join(d.get("_raw", [])), "ordem": ordem,
-            "feito": d.get("done"), "resposta": d.get("answer"), "dono": d.get("dono"),
-            "projeto": campos.get("projeto") or proj, "projeto_explicito": bool(campos.get("projeto")),
-            "estado": estado(kind, d), "sensivel": sensivel, "expirado": is_expired(d, today),
-            "vencido": overdue(d, today), "commits": commits.get(d["id"], []),
-            "explicacao": {short: campos[k] for k, short in EXPLICACAO.items() if campos.get(k)},
-            "explicacao_estado": explanation_state(proj, campos)}
+def record_item(kind, rec, file, order, proj, commits, today) -> dict:
+    fields = dict(rec["fields"])
+    return {"id": rec["id"], "gid": gid(proj, rec["id"]), "kind": kind, "date": rec["date"], "title": rec["title"],
+            "fields": fields, "status": fields.get("status", ""), "state": state(kind, rec), "file": file,
+            "text": "\n".join(rec["raw"]), "order": order, "done": rec["done"], "answer": rec["answer"],
+            "owner": fields.get("owner", ""), "project": fields.get("project") or proj,
+            "project_explicit": bool(fields.get("project")), "sensitive": is_sensitive(fields),
+            "expired": is_expired(rec, today), "overdue": overdue(rec, today), "commits": commits.get(rec["id"], []),
+            "explain": {k: fields[k] for k in EXPLAIN if fields.get(k)},
+            "explanation_state": explanation_state(proj, fields)}
 
 
-def _session_item(f: Path, ordem: int) -> dict:
+def session_item(f: Path, order: int) -> dict:
     t = read(f)
     head, turns, cur = [], [], None
     in_head = True
@@ -1415,347 +1669,383 @@ def _session_item(f: Path, ordem: int) -> dict:
         if line.startswith("## "):
             in_head = False
         if line.startswith("### "):
-            cur = {"hora": line[4:].strip(), "linhas": []}
+            cur = {"time": line[4:].strip(), "lines": []}
             turns.append(cur)
         elif cur is not None:
             if line.strip():
-                cur["linhas"].append(line)
+                cur["lines"].append(line)
         elif in_head:
             head.append(line)
-    s = parse_session(f)
-    campos = {}
+    fields = {}
     for l in head:
         m = RE_KV.match(l)
         if m:
-            campos[m[1].strip().lower()] = m[2].strip()
-    return {"id": "S:" + f.name, "tipo": "sessao", "data": f.name[:10], "titulo": s["title"], "campos": campos,
-            "status": "", "arquivo": f"sessoes/{f.name}", "texto": t, "ordem": ordem,
-            "turnos": [{"hora": x["hora"], "texto": "\n".join(x["linhas"])} for x in turns],
+            fields[en("session", m[1].strip().lower())] = m[2].strip()
+    return {"id": "S:" + f.name, "kind": "session", "date": f.name[:10], "title": parse_session(f)["title"],
+            "fields": fields, "status": "", "state": "", "file": f"{f.parent.name}/{f.name}", "text": t,
+            "order": order, "turns": [{"time": x["time"], "text": "\n".join(x["lines"])} for x in turns],
             "mtime": dt.datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="seconds")}
 
 
-def project_brief(agora: dict, items: list, unlogged=()) -> dict:
-    """Relaciona apenas campos explícitos do mesmo projeto."""
+SIGNAL_RANK = {"review": 0, "blocker": 1, "pending": 2, "context": 3}
+
+
+def project_brief(now: dict, items: list, unlogged=()) -> dict:
+    """Relates only explicit fields of the same project."""
     signals = []
     by_id = {item["id"]: item for item in items}
-    priority = {"revisar": 0, "bloqueio": 1, "pendencia": 2, "contexto": 3}
 
     def add(kind, title, reason, *sources):
-        signals.append({"tipo": kind, "titulo": title, "motivo": reason, "fontes": list(sources)})
+        signals.append({"kind": kind, "title": title, "reason": reason, "sources": list(sources)})
 
-    blocked = agora.get("bloqueado por", "").strip()
+    blocked = now.get("blocked by", "").strip()
     cited = set()
-    if blocked.casefold().rstrip(".") not in ("", "nada", "nenhum", "nenhuma", "nenhum bloqueio", "não", "(preencher)"):
+    if not is_nothing(blocked):
         for ident in dict.fromkeys(re.findall(r"\bN-\d+\b", blocked)):
             cited.add(ident)
             item = by_id.get(ident)
             if not item:
-                add("revisar", f"Bloqueio {ident} sem registro", f"AGORA.md cita {ident}, ausente neste projeto.", "AGORA.md")
-            elif item["feito"]:
-                add("revisar", f"{ident} já está resolvida", f"AGORA.md ainda cita {ident}. A necessidade “{item['titulo']}” está marcada como concluída.", "AGORA.md", ident)
+                add("review", f"Blocker {ident} has no record", f"NOW.md cites {ident}, which is not in this project.", NOW_FILE)
+            elif item["done"]:
+                add("review", f"{ident} is already resolved", f"NOW.md still cites {ident}. The need “{item['title']}” is marked done.", NOW_FILE, ident)
             else:
-                add("bloqueio", item["titulo"], f"AGORA.md registra o bloqueio “{blocked}”.", "AGORA.md", ident)
+                add("blocker", item["title"], f"NOW.md records the blocker “{blocked}”.", NOW_FILE, ident)
         if not cited:
-            add("bloqueio", blocked, "Bloqueio declarado no estado atual do projeto.", "AGORA.md")
+            add("blocker", blocked, "Blocker stated in the project's current state.", NOW_FILE)
 
     superseded = set()
-    decisions = [i for i in items if i["tipo"] == "decisao" and i["status"].strip().casefold() == "aceita"]
+    decisions = [i for i in items if i["kind"] == "decision" and i["state"] == "accepted"]
     for decision in decisions:
-        for ident in dict.fromkeys(re.findall(r"\bD-\d+\b", decision["campos"].get("substitui", ""))):
+        for ident in dict.fromkeys(re.findall(r"\bD-\d+\b", decision["fields"].get("supersedes", ""))):
             previous = by_id.get(ident)
             if previous and ident != decision["id"]:
                 superseded.add(ident)
-                if previous["status"].strip().casefold() == "aceita":
-                    add("revisar", f"Duas decisões constam como aceitas", f"{decision['id']} declara que substitui {ident}. Confira a decisão vigente antes de aplicá-la.", decision["id"], ident)
+                if previous.get("state") == "accepted":
+                    add("review", "Two decisions are both accepted", f"{decision['id']} says it supersedes {ident}. Check which decision holds before applying it.", decision["id"], ident)
 
     for item in reversed(items):
-        ident, fields = item["id"], item["campos"]
-        if item.get("feito") or ident in cited:
+        ident, fields = item["id"], item["fields"]
+        if item.get("done") or ident in cited:
             continue
-        page = item.get("explicacao_estado")
-        if item["tipo"] == "decisao" and page in ("falta", "rascunho") and item.get("estado") != "substituida":
-            add("revisar", f"Explicação visual {'em rascunho' if page == 'rascunho' else 'ausente'}: {item['titulo']}",
-                f"{ident} tem impacto alto. A página que mostra o efeito para quem usa, o fluxo e os testes "
-                f"{'ainda tem seções por preencher' if page == 'rascunho' else 'não existe'}.", ident)
-        plan = fields.get("se não responder")
-        plan_text = f" Se ninguém responder: {plan}" if plan else ""
-        if item.get("estado") in ("proposta", "pendente") and (item.get("expirado") or item.get("vencido")):
-            add("revisar", item["titulo"], f"{ident} passou do prazo ({fields.get('prazo') or fields.get('expira')})." + plan_text, ident)
-        elif item.get("estado") == "proposta" and item["tipo"] == "decisao":
-            add("pendencia", item["titulo"], f"{ident} foi proposta por {fields.get('agente') or 'um agente'} e espera aceite." + plan_text, ident)
-        elif item["tipo"] == "duvida" and not item.get("resposta"):
-            reason = [f"{ident} aguarda resposta."]
-            for key, label in (("suposição adotada", "Suposição adotada"), ("impacto se errado", "Impacto se estiver errada")):
+        page = item.get("explanation_state")
+        if item["kind"] == "decision" and page in ("missing", "draft") and item.get("state") != "superseded":
+            add("review", f"Visual explanation {'in draft' if page == 'draft' else 'missing'}: {item['title']}",
+                f"{ident} has high impact. The page that shows the effect for the people who use it, the flow and the tests "
+                f"{'still has sections to fill in' if page == 'draft' else 'does not exist'}.", ident)
+        plan = fields.get("fallback")
+        plan_text = f" If nobody answers: {plan}" if plan else ""
+        if item.get("state") in ("proposed", "pending") and (item.get("expired") or item.get("overdue")):
+            add("review", item["title"], f"{ident} is past its deadline ({fields.get('deadline') or fields.get('expires')})." + plan_text, ident)
+        elif item.get("state") == "proposed" and item["kind"] == "decision":
+            add("pending", item["title"], f"{ident} was proposed by {fields.get('agent') or 'an agent'} and waits for acceptance." + plan_text, ident)
+        elif item["kind"] == "question" and not item.get("answer"):
+            reason = [f"{ident} waits for an answer."]
+            for key, label in (("assumption", "Assumption taken"), ("if wrong", "Impact if wrong")):
                 if fields.get(key):
                     reason.append(f"{label}: {fields[key]}")
-            add("pendencia", item["titulo"], " ".join(reason), ident)
-        elif item["tipo"] == "necessidade":
-            task = fields.get("bloqueia", "").strip()
-            if task.casefold() not in ("", "nada", "nenhum", "nenhuma", "(preencher)"):
-                add("bloqueio", item["titulo"], f"{ident} está aberta e registra que bloqueia “{task}”.", ident)
-            elif (item.get("dono") or "").strip().casefold() == owner().casefold():
-                add("pendencia", item["titulo"], f"{ident} está aberta e atribui a necessidade a {owner()}.", ident)
+            add("pending", item["title"], " ".join(reason), ident)
+        elif item["kind"] == "need":
+            task = fields.get("blocks", "").strip()
+            if not is_nothing(task):
+                add("blocker", item["title"], f"{ident} is open and says it blocks “{task}”.", ident)
+            elif (item.get("owner") or "").strip().casefold() == owner().casefold():
+                add("pending", item["title"], f"{ident} is open and assigns the need to {owner()}.", ident)
 
-    worked = [u for u in unlogged if u["trabalho"]]
+    worked = [u for u in unlogged if u["worked"]]
     if worked:
-        add("revisar", f"{len(worked)} conversa(s) mudaram arquivos sem registro",
-            "O hook viu a conversa começar e arquivos mudarem, mas o log não existe.", *[u["arquivo"] or u["sessao"] for u in worked[:3]])
-    if agora.get("próximo passo", "").strip() in ("", "(preencher)"):
-        add("contexto", "Próximo passo não registrado", "Falta preencher o próximo passo em AGORA.md.", "AGORA.md")
+        add("review", f"{len(worked)} conversation(s) changed files without a log",
+            "The hook saw the conversation start and files change, but the log does not exist.", *[u["file"] or u["session"] for u in worked[:3]])
+    if is_nothing(now.get("next step", "")):
+        add("context", "Next step not recorded", "The next step in NOW.md is empty.", NOW_FILE)
 
     def latest(records):
-        newest = max(records, key=lambda i: (i["data"], i["ordem"]), default=None)
+        newest = max(records, key=lambda i: (i["date"], i["order"]), default=None)
         return newest["id"] if newest else None
 
-    signals.sort(key=lambda s: priority[s["tipo"]])
-    return {"sinais": signals, "decisao": latest(i for i in decisions if i["id"] not in superseded),
-            "dado": latest(i for i in items if i["tipo"] == "dado")}
+    signals.sort(key=lambda s: SIGNAL_RANK[s["kind"]])
+    return {"signals": signals, "decision": latest(i for i in decisions if i["id"] not in superseded),
+            "result": latest(i for i in items if i["kind"] == "result")}
 
 
 def project_snapshot(path: Path) -> dict:
     p = load(path)
-    name = p["name"]
+    name, recs = p["name"], p["records"]
     items, n = [], 0
     commits, today = decision_commits(name), dt.date.today().isoformat()
-    for kind, key, fn in (("decisao", "dec", "decisoes.md"), ("dado", "dados", "dados.md"),
-                          ("necessidade", "nec", "necessidades.md"), ("duvida", "q", "duvidas.md")):
-        for d in p[key]:
+    for letter in ("D", "R", "N", "Q"):
+        file = at(path, FILES[letter]).name
+        for rec in recs[letter]:
             n += 1
-            items.append(_item(kind, d, fn, n, name, commits, today))
-    for f in sorted((path / "sessoes").glob("*.md")):
+            items.append(record_item(KIND[letter], rec, file, n, name, commits, today))
+    for f in session_files(path):
         n += 1
-        items.append(_session_item(f, n))
+        items.append(session_item(f, n))
     for page in sorted(p["viz"], key=lambda v: v["file"]):
         v = page["file"]
-        relative = str(v.relative_to(path / "viz"))
+        relative = v.relative_to(path / "viz").as_posix()
         n += 1
-        items.append({"id": "V:" + relative, "tipo": "viz", "data": page["date"], "titulo": page["title"],
-                      "campos": {}, "status": "", "arquivo": "viz/" + relative, "caminho": str(v),
-                      "texto": "", "ordem": n,
+        items.append({"id": "V:" + relative, "kind": "viz", "date": page["date"], "title": page["title"],
+                      "fields": {}, "status": "", "state": "", "file": "viz/" + relative, "path": str(v),
+                      "text": "", "order": n,
                       "mtime": dt.datetime.fromtimestamp(v.stat().st_mtime).isoformat(timespec="seconds")})
-    items.sort(key=lambda i: (i["data"], i["ordem"]))
+    items.sort(key=lambda i: (i["date"], i["order"]))
     th = threads(name)
     unlogged = unlogged_sessions(name)
-    return {"nome": name, "caminho": str(path), "agora": p["agora"], "agora_texto": read(path / "AGORA.md"),
-            "atividade": dt.datetime.fromtimestamp(p["mtime"]).isoformat(timespec="seconds") if p["mtime"] else None,
-            "itens": items, "anotacoes": th, "panorama": project_brief(p["agora"], items, unlogged),
-            "sessoes_sem_registro": unlogged,
-            "fila_agente": [t["id"] for t in th if t["estado"] == "na_fila"],
-            "contagens": {"decisoes": len(p["dec"]), "dados": len(p["dados"]),
-                          "duvidas_abertas": sum(1 for q in p["q"] if not q["done"] and not q["answer"]),
-                          "necessidades_abertas": sum(1 for x in p["nec"] if not x["done"]),
-                          "viz": len(p["viz"]), "sessoes": len(p["sess"])}}
+    return {"name": name, "path": str(path), "now": p["now"], "now_text": read(at(path, NOW_FILE)),
+            "activity": dt.datetime.fromtimestamp(p["mtime"]).isoformat(timespec="seconds") if p["mtime"] else None,
+            "items": items, "annotations": th, "overview": project_brief(p["now"], items, unlogged),
+            "unlogged_sessions": unlogged,
+            "agent_queue": [t["id"] for t in th if t["state"] == "queued"],
+            "counts": {"decisions": len(recs["D"]), "results": len(recs["R"]),
+                       "open_questions": sum(1 for q in recs["Q"] if not q["done"] and not q["answer"]),
+                       "open_needs": sum(1 for x in recs["N"] if not x["done"]),
+                       "viz": len(p["viz"]), "sessions": len(p["sess"])}}
 
 
-def cmd_panorama(args: list) -> None:
+def cmd_overview(args: list) -> None:
     import argparse
-    parser = argparse.ArgumentParser(prog="hub panorama", description="Sinais e fontes para orientar a revisão de projetos.")
-    parser.add_argument("projeto", nargs="?", help="mostra todos os sinais deste projeto")
-    parser.add_argument("--json", action="store_true", help="imprime os panoramas completos em JSON")
+    parser = argparse.ArgumentParser(prog="hub overview", description="Signals and sources to guide a project review.")
+    parser.add_argument("project", nargs="?", help="show every signal of this project")
+    parser.add_argument("--json", action="store_true", help="print the full overviews as JSON")
     options = parser.parse_args(args)
     paths = projects()
-    if options.projeto:
-        paths = [path for path in paths if path.name == options.projeto]
+    if options.project:
+        paths = [path for path in paths if path.name == options.project]
         if not paths:
-            sys.exit(f"projeto não encontrado: {options.projeto}")
-
-    priority = {"revisar": 0, "bloqueio": 1, "pendencia": 2, "contexto": 3}
+            sys.exit(f"project not found: {options.project}")
 
     def sort_key(project):
-        signals = project["panorama"]["sinais"]
-        return (min((priority[s["tipo"]] for s in signals), default=len(priority)), project["nome"])
+        signals = project["overview"]["signals"]
+        return (min((SIGNAL_RANK[s["kind"]] for s in signals), default=len(SIGNAL_RANK)), project["name"])
 
     portfolio = sorted((project_snapshot(path) for path in paths), key=sort_key)
     if options.json:
-        print(json.dumps([{"projeto": p["nome"], "panorama": p["panorama"]} for p in portfolio],
-                         ensure_ascii=False))
+        print(json.dumps([{"project": p["name"], "overview": p["overview"]} for p in portfolio], ensure_ascii=False))
         return
     if not portfolio:
-        print("Nenhum projeto. Use hub adotar na pasta de trabalho para começar.")
+        print("No projects. Run hub adopt in your working folder to start.")
         return
 
-    labels = {"revisar": "Revisar", "bloqueio": "Bloqueio", "pendencia": "Pendência", "contexto": "Contexto"}
+    labels = {"review": "Review", "blocker": "Blocker", "pending": "Pending", "context": "Context"}
     for index, project in enumerate(portfolio):
         if index:
             print()
-        brief = project["panorama"]
-        signals = brief["sinais"]
-        print(project["nome"])
-        next_step = project["agora"].get("próximo passo", "").strip()
-        if next_step and next_step != "(preencher)":
-            print(f"  Próximo passo · {next_step}")
+        brief = project["overview"]
+        signals = brief["signals"]
+        print(project["name"])
+        next_step = project["now"].get("next step", "").strip()
+        if not is_nothing(next_step):
+            print(f"  Next step · {next_step}")
         if not signals:
-            print("  Nenhum sinal nas regras do panorama.")
-        for signal in signals if options.projeto else signals[:1]:
-            print(f"  {labels[signal['tipo']]} · {signal['titulo']}")
-            print(f"    {signal['motivo']}")
-            print("    Fontes · " + ", ".join(signal["fontes"]))
-        if options.projeto:
-            titles = {item["id"]: item["titulo"] for item in project["itens"]}
-            for key, label in (("decisao", "Decisão"), ("dado", "Dado")):
+            print("  No signals under the overview rules.")
+        for signal in signals if options.project else signals[:1]:
+            print(f"  {labels[signal['kind']]} · {signal['title']}")
+            print(f"    {signal['reason']}")
+            print("    Sources · " + ", ".join(signal["sources"]))
+        if options.project:
+            titles = {item["id"]: item["title"] for item in project["items"]}
+            for key, label in (("decision", "Decision"), ("result", "Result")):
                 if brief[key]:
                     print(f"  {label} · {brief[key]} · {titles[brief[key]]}")
         elif len(signals) > 1:
-            print(f"  Ver os {len(signals)} sinais · hub panorama {project['nome']}")
+            print(f"  See all {len(signals)} signals · hub overview {project['name']}")
 
 
-def cmd_snapshot() -> None:
+def snapshot() -> dict:
     ps = [project_snapshot(path) for path in projects()]
-    ps.sort(key=lambda x: x["atividade"] or "", reverse=True)
+    ps.sort(key=lambda x: x["activity"] or "", reverse=True)
     me = owner().casefold()
-    waiting = [r for r in pending() if r["estado"] != "respondida"
-               and (r["tipo"] != "necessidade" or me in r["responsavel"].casefold())]
-    supos = {(p["name"], q["id"]): q.get("suposição adotada", "") for p in map(load, projects()) for q in p["q"]}
-    out = {
-        "versao": 2, "gerado": dt.datetime.now().isoformat(timespec="seconds"), "hub": str(HUB),
-        "dono": owner(), "ativo": active_project(), "projetos": ps,
-        "precisa_de_voce": [{**r, "suposicao": supos.get((r["projeto"], r["id"]), "")} for r in waiting],
-        "saude": [{"projeto": a, "gravidade": b, "mensagem": c} for a, b, c in check_issues()],
+    waiting = [r for r in pending() if r["state"] != "answered"
+               and (r["kind"] != "need" or me in r["accountable"].casefold())]
+    return {
+        "version": 3, "generated": dt.datetime.now().isoformat(timespec="seconds"), "hub": str(HUB),
+        "owner": owner(), "active": active_project(), "projects": ps, "needs_you": waiting,
+        "health": [{"project": a, "severity": b, "message": c} for a, b, c in check_issues()],
         "stats": compute_stats(14),
     }
-    sys.stdout.write(json.dumps(out, ensure_ascii=False))
 
 
-def _texto(args) -> str:
-    return sys.stdin.read().strip() if args.texto == "-" else args.texto
+def hidden_alias(parser, en_flag: str, **kw) -> None:
+    """Adds the v0.1 Portuguese spelling of `--en_flag` as a flag that works but is not listed in --help."""
+    import argparse
+    for pt, new in PT["flag"].items():
+        if new == en_flag:
+            parser.add_argument("--" + pt, dest=en_flag.replace("-", "_"), help=argparse.SUPPRESS, **kw)
+
+
+def read_text_arg(args) -> str:
+    return sys.stdin.read().strip() if args.text == "-" else args.text
 
 
 def cmd_app(argv: list) -> None:
     import argparse
     ap = argparse.ArgumentParser(prog="hub")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("anotar")
-    a.add_argument("projeto")
-    a.add_argument("--tipo", default="comentario", choices=BASE_TIPOS)
-    a.add_argument("--texto", required=True, help="'-' lê do stdin")
-    a.add_argument("--autor", default="dono")
+    a = sub.add_parser("annotate")
+    a.add_argument("project")
+    a.add_argument("--type", default="comment", choices=BASE_TYPES, type=lambda v: en("annotation_type", v))
+    hidden_alias(a, "type", type=lambda v: en("annotation_type", v))
+    a.add_argument("--text", help="'-' reads stdin")
+    hidden_alias(a, "text")
+    a.add_argument("--author", default="owner")
+    hidden_alias(a, "author")
     g = a.add_mutually_exclusive_group()
-    g.add_argument("--alvo-item")
-    g.add_argument("--alvo-viz")
-    g.add_argument("--alvo-sessao")
-    a.add_argument("--exato", default="")
-    a.add_argument("--prefixo", default="")
-    a.add_argument("--sufixo", default="")
-    r = sub.add_parser("responder")
-    r.add_argument("projeto"); r.add_argument("id")
-    r.add_argument("--texto", required=True); r.add_argument("--autor", default="agente")
-    for name in ("promover", "arquivar"):
-        x = sub.add_parser(name); x.add_argument("projeto"); x.add_argument("id")
-    at = sub.add_parser("ativar"); at.add_argument("projeto", nargs="?"); at.add_argument("--nenhum", action="store_true")
-    ar = sub.add_parser("anotacoes"); ar.add_argument("projeto")
+    for flag in ("target-item", "target-viz", "target-session"):
+        g.add_argument("--" + flag)
+        hidden_alias(g, flag)
+    for flag in ("exact", "prefix", "suffix"):
+        a.add_argument("--" + flag, default="")
+        hidden_alias(a, flag)
+    r = sub.add_parser("reply")
+    r.add_argument("project")
+    r.add_argument("id")
+    r.add_argument("--text")
+    hidden_alias(r, "text")
+    r.add_argument("--author", default="agent")
+    hidden_alias(r, "author")
+    for name in ("promote", "archive"):
+        x = sub.add_parser(name)
+        x.add_argument("project")
+        x.add_argument("id")
+    at_ = sub.add_parser("activate")
+    at_.add_argument("project", nargs="?")
+    at_.add_argument("--none", action="store_true")
+    hidden_alias(at_, "none", action="store_true")
+    sub.add_parser("annotations").add_argument("project")
     args = ap.parse_args(argv)
+    if args.cmd in ("annotate", "reply") and args.text is None:
+        ap.error("--text is required")
 
-    if args.cmd == "anotar":
-        if args.alvo_item:
-            alvo = {"tipo": "item", "id": args.alvo_item}
-        elif args.alvo_viz:
-            alvo = {"tipo": "viz", "arquivo": args.alvo_viz, "exato": args.exato, "prefixo": args.prefixo, "sufixo": args.sufixo}
-        elif args.alvo_sessao:
-            alvo = {"tipo": "sessao", "arquivo": args.alvo_sessao}
+    if args.cmd == "annotate":
+        if args.type not in BASE_TYPES:
+            ap.error(f"--type: one of {', '.join(BASE_TYPES)}")
+        if args.target_item:
+            target = {"type": "item", "id": args.target_item}
+        elif args.target_viz:
+            target = {"type": "viz", "file": args.target_viz, "exact": args.exact, "prefix": args.prefix, "suffix": args.suffix}
+        elif args.target_session:
+            target = {"type": "session", "file": args.target_session}
         else:
-            alvo = {"tipo": "projeto"}
-        rec = append_anot(args.projeto, {"autor": args.autor, "tipo": args.tipo, "alvo": alvo, "texto": _texto(args)})
-    elif args.cmd == "responder":
-        if args.id not in {t["id"] for t in threads(args.projeto)}:
-            sys.exit(f"anotação não encontrada: {args.id}")
-        autor = args.autor if is_human(args.autor) or args.autor.startswith("agente") else "agente:" + args.autor
-        rec = append_anot(args.projeto, {"autor": autor, "tipo": "resposta", "pai": args.id, "texto": _texto(args)})
-    elif args.cmd in ("promover", "arquivar"):
-        if args.id not in {t["id"] for t in threads(args.projeto)}:
-            sys.exit(f"anotação não encontrada: {args.id}")
-        rec = append_anot(args.projeto, {"autor": "dono", "tipo": args.cmd, "pai": args.id})
-    elif args.cmd == "ativar":
-        if args.nenhum or not args.projeto:
-            ATIVO.unlink(missing_ok=True) if hasattr(Path, "unlink") else None
-            rec = {"ativo": None}
+            target = {"type": "project"}
+        rec = append_annotation(args.project, {"author": author_en(args.author), "type": args.type, "target": target,
+                                               "text": read_text_arg(args)})
+    elif args.cmd == "reply":
+        if args.id not in {t["id"] for t in threads(args.project)}:
+            sys.exit(f"annotation not found: {args.id}")
+        author = author_en(args.author)
+        if author != "owner" and not author.startswith("agent"):
+            author = "agent:" + author
+        rec = append_annotation(args.project, {"author": author, "type": "reply", "parent": args.id,
+                                               "text": read_text_arg(args)})
+    elif args.cmd in ("promote", "archive"):
+        if args.id not in {t["id"] for t in threads(args.project)}:
+            sys.exit(f"annotation not found: {args.id}")
+        rec = append_annotation(args.project, {"author": "owner", "type": args.cmd, "parent": args.id})
+    elif args.cmd == "activate":
+        if args.none or not args.project:
+            for f in both(HUB, ".active"):
+                f.unlink()
+            rec = {"active": None}
         else:
-            if not (HUB / args.projeto / "AGORA.md").exists():
-                sys.exit(f"projeto não existe: {args.projeto}")
-            ATIVO.write_text(args.projeto + "\n", encoding="utf-8")
-            rec = {"ativo": args.projeto}
+            if not is_project(HUB / args.project):
+                sys.exit(f"project does not exist: {args.project}")
+            HUB.mkdir(parents=True, exist_ok=True)
+            ACTIVE.write_text(args.project + "\n", encoding="utf-8")
+            for f in both(HUB, ".active"):
+                if f != ACTIVE:
+                    f.unlink()
+            rec = {"active": args.project}
     else:
-        rec = threads(args.projeto)
+        rec = threads(args.project)
     print(json.dumps(rec, ensure_ascii=False))
 
+# ================================================================ record / status / show / config / inbox
 
-# ================================================================ registrar / status / ver / config / entrada
+# `hub record` flags: every writable field plus the needs head line, spelled with "-" (`--if-wrong`).
+RECORD_FLAGS = [f.replace(" ", "-") for f in FIELD_ORDER if f not in ("project", "origin")] + ["owner", "blocks"]
 
 
-def cmd_registrar(argv: list) -> None:
+def cmd_record(argv: list) -> None:
     import argparse
-    ap = argparse.ArgumentParser(prog="hub registrar", description="Grava um registro com projeto explícito e ID livre.")
-    ap.add_argument("projeto")
-    ap.add_argument("tipo", choices=list("DNRQdnrq"))
-    ap.add_argument("--titulo", required=True)
-    for flag in ("em-resumo", "impacto", "explicacao", "decisao", "contexto", "porque", "alternativas", "suposicoes", "fonte", "prazo", "se-nao-responder",
-                 "responsavel", "agente", "tarefa", "expira", "valor", "dono", "bloqueia", "suposicao-adotada",
-                 "impacto-se-errado", "revisitar-se", "sessao", "status", "substitui"):
-        ap.add_argument("--" + flag)
-    ap.add_argument("--sensivel", action="store_true", help="marca o item como sensível (o app oculta o corpo)")
+    ap = argparse.ArgumentParser(prog="hub record", description="Writes a record with an explicit project and a free ID.")
+    ap.add_argument("project")
+    ap.add_argument("kind", choices=list("DNRQdnrq"))
+    ap.add_argument("--title", required=False)
+    ap.add_argument("--titulo", dest="title", help=argparse.SUPPRESS)
+    for flag in RECORD_FLAGS:
+        kw = {"action": "store_true"} if flag == "sensitive" else {}
+        ap.add_argument("--" + flag, **kw, **({"help": "mark the record as sensitive (the app hides its body)"} if kw else {}))
+        for pt, new in PT["field"].items():
+            if new == flag.replace("-", " ") and pt != new:
+                spelled = fold(pt).replace(" ", "-")
+                if spelled != flag:
+                    ap.add_argument("--" + spelled, dest=flag.replace("-", "_"), help=argparse.SUPPRESS, **kw)
     args = vars(ap.parse_args(argv))
-    proj, kind, title = args.pop("projeto"), args.pop("tipo"), args.pop("titulo")
-    fields = {FIELD_ALIASES.get(k, k): v for k, v in args.items()}
+    if not args.get("title"):
+        ap.error("--title is required")
+    proj, kind, title = args.pop("project"), args.pop("kind"), args.pop("title")
+    fields = {input_key(k): v for k, v in args.items()}
     print(json.dumps(add_record(proj, kind, title, fields, status_ok=True), ensure_ascii=False))
 
 
 def cmd_config(argv: list) -> None:
     if len(argv) >= 2:
         data = config()
-        data[argv[0]] = " ".join(argv[1:])
+        data[en("config", argv[0])] = " ".join(argv[1:])
         HUB.mkdir(parents=True, exist_ok=True)
         CONFIG.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({**config(), "dono_efetivo": owner(), "entrada_efetiva": str(inbox_dir())}, ensure_ascii=False))
+    print(json.dumps({**config(), "effective_owner": owner(), "effective_inbox": str(inbox_dir())}, ensure_ascii=False))
 
-# ================================================================ servidor MCP (stdio, JSON-RPC por linha)
+# ================================================================ MCP server (stdio, one JSON-RPC message per line)
 
 MCP_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26")
-MCP_INFO = {"name": "hub", "title": "Agent Hub", "version": "0.1.0"}
+MCP_INFO = {"name": "hub", "title": "Agent Hub", "version": "0.2.0"}
 MCP_STR = {"type": "string"}
 MCP_TOOLS = [
-    {"name": "registrar_decisao", "title": "Registrar decisão",
-     "description": ("Grava uma decisão no projeto do hub. Ela entra como 'proposta' até o dono aceitar. "
-                     "Diga sempre o porquê; se não souber, deixe vazio e o hub grava 'porquê não registrado'. "
-                     "Fonte é um link (commit, tarefa, email), nunca o conteúdo. Marque sensivel quando tocar "
-                     "dado pessoal, cliente ou dinheiro."),
-     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["projeto", "titulo", "decisao"],
-                     "properties": {"projeto": {**MCP_STR, "description": "slug do projeto no hub"},
-                                    "titulo": MCP_STR, "decisao": {**MCP_STR, "description": "o que foi decidido"},
-                                    "em_resumo": {**MCP_STR, "description": "uma frase sem jargão: o que muda para quem usa"},
-                                    "impacto": {"type": "string", "enum": ["alto", "médio", "baixo"],
-                                                "description": "alto = arquitetura, fluxo do usuário, dados ou API; gera uma página HTML a preencher"},
-                                    "porque": MCP_STR, "alternativas": MCP_STR, "suposicoes": MCP_STR,
-                                    "fonte": {**MCP_STR, "description": "link para commit, tarefa ou email"},
-                                    "prazo": {**MCP_STR, "description": "AAAA-MM-DD até quando o dono deve responder"},
-                                    "se_nao_responder": {**MCP_STR, "description": "o que o agente fará se não houver resposta"},
-                                    "responsavel": {**MCP_STR, "description": "quem responde pela decisão"},
-                                    "agente": {**MCP_STR, "description": "qual agente decidiu"},
-                                    "tarefa": MCP_STR, "contexto": MCP_STR, "expira": MCP_STR,
-                                    "sensivel": {"type": "boolean"}}},
-     "outputSchema": {"type": "object", "required": ["gid", "estado"],
-                      "properties": {"gid": MCP_STR, "id": MCP_STR, "projeto": MCP_STR, "arquivo": MCP_STR, "estado": MCP_STR,
-                                     "explicacao": MCP_STR, "proximo": MCP_STR}},
+    {"name": "record_decision", "title": "Record decision",
+     "description": ("Writes a decision to the hub project. It starts as 'proposed' until the owner accepts it. "
+                     "Always give the why; if you do not know it, leave it empty and the hub writes "
+                     f"'{WHY_NONE}'. Source is a link (commit, task, email), never the content. Set sensitive "
+                     "when it touches personal data, a client or money."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["project", "title", "decision"],
+                     "properties": {"project": {**MCP_STR, "description": "project slug in the hub"},
+                                    "title": MCP_STR, "decision": {**MCP_STR, "description": "what was decided"},
+                                    "summary": {**MCP_STR, "description": "one jargon-free sentence: what changes for the people who use it"},
+                                    "impact": {"type": "string", "enum": list(IMPACTS),
+                                               "description": "high = architecture, user flow, data or API; creates an HTML page to fill in"},
+                                    "why": MCP_STR, "alternatives": MCP_STR, "assumptions": MCP_STR,
+                                    "source": {**MCP_STR, "description": "link to a commit, task or email"},
+                                    "deadline": {**MCP_STR, "description": "YYYY-MM-DD by which the owner should answer"},
+                                    "fallback": {**MCP_STR, "description": "what the agent will do if nobody answers"},
+                                    "accountable": {**MCP_STR, "description": "who answers for the decision"},
+                                    "agent": {**MCP_STR, "description": "which agent decided"},
+                                    "task": MCP_STR, "context": MCP_STR, "expires": MCP_STR,
+                                    "sensitive": {"type": "boolean"}}},
+     "outputSchema": {"type": "object", "required": ["gid", "state"],
+                      "properties": {"gid": MCP_STR, "id": MCP_STR, "project": MCP_STR, "file": MCP_STR, "state": MCP_STR,
+                                     "explanation": MCP_STR, "next": MCP_STR}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
-    {"name": "listar_pendencias", "title": "Listar pendências",
-     "description": ("Lista o que espera resposta: decisões propostas ou pendentes, dúvidas e necessidades abertas, "
-                     "com prazo e o plano 'se não responder'. Use no início da sessão."),
+    {"name": "list_pending", "title": "List pending items",
+     "description": ("Lists what waits for an answer: proposed or pending decisions, open questions and needs, "
+                     "with deadline and the fallback plan. Use it at the start of a session."),
      "inputSchema": {"type": "object", "additionalProperties": False,
-                     "properties": {"projeto": {**MCP_STR, "description": "omita para todos os projetos"}}},
-     "outputSchema": {"type": "object", "required": ["pendencias"],
-                      "properties": {"pendencias": {"type": "array", "items": {"type": "object"}}}},
+                     "properties": {"project": {**MCP_STR, "description": "omit for every project"}}},
+     "outputSchema": {"type": "object", "required": ["pending"],
+                      "properties": {"pending": {"type": "array", "items": {"type": "object"}}}},
      "annotations": {"readOnlyHint": True}},
 ]
 
 
 def mcp_call(name: str, args: dict) -> dict:
     if not isinstance(args, dict) or not all(isinstance(v, (str, bool)) for v in args.values()):
-        raise SystemExit("argumentos devem ser texto (sensivel pode ser booleano)")
-    if name == "registrar_decisao":
-        args = dict(args)
-        proj, title = args.pop("projeto", ""), args.pop("titulo", "")
-        return add_record(proj, "D", title, {FIELD_ALIASES.get(k, k): v for k, v in args.items()})
-    if args.get("projeto") and not (HUB / args["projeto"] / "AGORA.md").exists():
-        raise SystemExit(f"projeto não existe: {args['projeto']}")
-    return {"pendencias": pending(args.get("projeto") or None)}
+        raise SystemExit("arguments must be strings (sensitive may be a boolean)")
+    args = {input_key(k): v for k, v in args.items()}
+    if name == "record_decision":
+        proj, title = args.pop("project", ""), args.pop("title", "")
+        return add_record(proj, "D", title, args)
+    if args.get("project") and not is_project(HUB / args["project"]):
+        raise SystemExit(f"project does not exist: {args['project']}")
+    return {"pending": pending(args.get("project") or None)}
 
 
 def mcp_handle(msg: dict):
@@ -1763,8 +2053,8 @@ def mcp_handle(msg: dict):
     caps = {"tools": {"listChanged": False}}
     if method == "server/discover":
         result = {"supportedVersions": list(MCP_VERSIONS), "capabilities": caps, "serverInfo": MCP_INFO,
-                  "instructions": "Registre decisões do projeto com registrar_decisao; leia listar_pendencias ao começar."}
-    elif method == "initialize":  # clientes anteriores a 2026-07-28
+                  "instructions": "Record project decisions with record_decision; read list_pending when you start."}
+    elif method == "initialize":  # clients older than 2026-07-28
         asked = params.get("protocolVersion")
         result = {"protocolVersion": asked if asked in MCP_VERSIONS else MCP_VERSIONS[0],
                   "capabilities": caps, "serverInfo": MCP_INFO}
@@ -1773,9 +2063,9 @@ def mcp_handle(msg: dict):
     elif method == "tools/list":
         result = {"tools": MCP_TOOLS, "ttlMs": 3_600_000, "cacheScope": "public"}
     elif method == "tools/call":
-        name = params.get("name")
+        name = en("mcp_tool", params.get("name") or "")  # clients that cached the v0.1 names keep working
         if name not in {t["name"] for t in MCP_TOOLS}:
-            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"ferramenta desconhecida: {name}"}}
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool: {params.get('name')}"}}
         try:
             data = mcp_call(name, params.get("arguments") or {})
             result = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
@@ -1783,116 +2073,112 @@ def mcp_handle(msg: dict):
         except SystemExit as exc:
             result = {"content": [{"type": "text", "text": str(exc)}], "isError": True}
         except Exception as exc:
-            result = {"content": [{"type": "text", "text": f"erro interno: {type(exc).__name__}: {exc}"[:300]}], "isError": True}
+            result = {"content": [{"type": "text", "text": f"internal error: {type(exc).__name__}: {exc}"[:300]}], "isError": True}
     elif mid is None:
-        return None  # notificação (ex.: notifications/initialized)
+        return None  # notification (e.g. notifications/initialized)
     else:
-        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"método desconhecido: {method}"}}
+        return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method: {method}"}}
     if mid is None:
         return None
     return {"jsonrpc": "2.0", "id": mid, "result": {"resultType": "complete", **result}}
 
 
 def cmd_mcp() -> None:
-    """Servidor MCP por stdio: cada linha é uma mensagem JSON-RPC. Sem estado entre chamadas."""
+    """MCP server over stdio: each line is one JSON-RPC message. No state between calls."""
     for line in sys.stdin:
         if not line.strip():
             continue
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
-            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON inválido"}}
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "invalid JSON"}}
         else:
             reply = mcp_handle(msg) if isinstance(msg, dict) else None
         if reply is not None:
             sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
             sys.stdout.flush()
 
-
-# ================================================================ onboarding de agente: hub info / hub adotar
-
-REPO_MARK = "<!-- hub:projeto"
+# ================================================================ agent onboarding: hub info / hub adopt
 
 
 def repo_block(proj: str) -> str:
-    """Bloco único de instruções: vive no AGENTS.md; o CLAUDE.md só importa o AGENTS.md."""
-    return f"""{REPO_MARK} (gerenciado por `hub adotar`; não edite à mão) -->
-## Hub de rastreabilidade
-Este repositório pertence ao projeto `{proj}` do hub ({HUB / proj}). Registre ali, no momento em que acontece, o que
-foi decidido, o que falta, o que foi obtido e o que só o dono pode responder.
+    """The one instruction block: it lives in AGENTS.md; CLAUDE.md only imports AGENTS.md."""
+    return f"""{REPO_MARK} (managed by `hub adopt`; do not edit by hand) -->
+## Traceability hub
+This repository belongs to hub project `{proj}` ({HUB / proj}). Record there, when it happens, what was
+decided, what is missing, what was obtained and what only the owner can answer.
 
-- Grave com `hub registrar {proj} D|N|R|Q --titulo "…"` ou, sem hook, pela ferramenta MCP `registrar_decisao`.
-  O comando escolhe o ID e escreve `projeto: {proj}` no registro. Fora deste projeto, cite IDs como `{proj}/D-004`.
-- Escreva para quem não leu o código: comece pelo efeito para quem usa, explique cada termo técnico e diga de onde
-  veio o problema. Numa decisão, `--em-resumo` é uma frase assim; depois vêm `--decisao` e `--porque`, e quando houver
-  `--alternativas`, `--suposicoes`, `--fonte` (link para commit, tarefa ou email), `--prazo`, `--se-nao-responder`
-  e `--responsavel`.
-- Decisão grande (arquitetura, fluxo do usuário, dados, API, migração) leva `--impacto alto`. O hub cria uma página em
-  `viz/` com antes/depois para quem usa, o fluxo em diagrama, o efeito no sistema, os testes e como desfazer.
-  Preencha todas as seções e apague a linha de rascunho antes de encerrar.
-- Se ninguém disse o motivo, escreva literalmente "porquê não registrado". Nunca invente motivo nem fonte.
-- Decisão de agente entra como `proposta`. Só o dono a muda para `aceita`. Os outros estados são `pendente`,
-  `não verificada` e `substituída por D-0xx`.
-- Privacidade: guarde só o link para o conteúdo (email, documento, conversa), nunca o conteúdo copiado.
-  Use `--sensivel` quando o registro tocar dado pessoal, cliente ou dinheiro.
-- Commit que aplica uma decisão leva no fim da mensagem a linha `Decision: {proj}/D-004`.
-- No início da conversa, leia as pendências nas linhas `[hub]`. Se um prazo venceu, aplique o plano
-  "se não responder" e registre o que fez.
-- Log da conversa: o caminho vem nas linhas `[hub]`. {LOG_GUIDANCE}
-- Comentários do dono chegam como linhas `[hub]`. Responda com `hub responder {proj} <A-id> --texto "…"`.
-- Formatos completos: {HUB / 'PROTOCOLO.md'}. Para relembrar tudo: `hub info`.
+- Write with `hub record {proj} D|N|R|Q --title "…"` or, without hooks, with the MCP tool `record_decision`.
+  The command picks the ID and writes `project: {proj}` in the record. Outside this project, cite IDs as `{proj}/D-004`.
+- Write for someone who has not read the code: start with the effect on the people who use it, explain each
+  technical term and say where the problem came from. In a decision, `--summary` is one such sentence; then come
+  `--decision` and `--why`, and when there are any, `--alternatives`, `--assumptions`, `--source` (link to a commit,
+  task or email), `--deadline`, `--fallback` and `--accountable`.
+- A big decision (architecture, user flow, data, API, migration) takes `--impact high`. The hub creates a page in
+  `viz/` with before/after for the people who use it, the flow as a diagram, the effect on the system, the tests and
+  how to undo it. Fill in every section and delete the draft line before you finish.
+- If nobody stated the reason, write literally "{WHY_NONE}". Never invent a reason or a source.
+- An agent's decision starts as `proposed`. Only the owner changes it to `accepted`. The other statuses are
+  `pending`, `unverified` and `superseded by D-0xx`.
+- Privacy: keep only the link to the content (email, document, conversation), never a copy of it.
+  Use `--sensitive` when the record touches personal data, a client or money.
+- A commit that applies a decision ends its message with the line `Decision: {proj}/D-004`.
+- At the start of the conversation, read what is pending in the `[hub]` lines. If a deadline passed, apply the
+  fallback and record what you did.
+- Conversation log: the path comes in the `[hub]` lines. {LOG_GUIDANCE}
+- The owner's comments arrive as `[hub]` lines. Answer with `hub reply {proj} <A-id> --text "…"`.
+- Full formats: {HUB / 'PROTOCOL.md'}. To recall all of this: `hub info`.
 {MARK_END}"""
 
 
 def hooks_installed() -> dict:
-    out = {}
-    for agent, path in (("claude", "~/.claude/settings.json"), ("codex", "~/.codex/hooks.json")):
-        out[agent] = bool(HOOK_RE.search(read(Path(path).expanduser())))
-    return out
+    home = Path.home()
+    return {agent: bool(HOOK_RE.search(read(home / path)))
+            for agent, path in (("claude", ".claude/settings.json"), ("codex", ".codex/hooks.json"))}
 
 
 def cmd_info() -> None:
     cwd = Path.cwd()
     proj, root = find_project(cwd)
     hk = hooks_installed()
-    cli = f'python3 "{HUB / "hub.py"}"'
-    sug = slugify(cwd.name) or "meu-projeto"
+    cli = cli_command()
+    suggestion = slugify(cwd.name) or "my-project"
     linked = proj and root is not None
-    dono = owner()
-    print(f"""HUB — instruções para o agente (leia tudo e execute os passos)
+    who = owner()
+    print(f"""HUB — instructions for the agent (read everything and run the steps)
 
-O que é: ~/hub guarda, por projeto, o que os agentes decidem, precisam, obtêm e perguntam, para que a próxima
-conversa (sua ou de outro agente) continue de onde parou e para que {dono} entenda o que foi feito. O dono lê
-tudo num app (Agent Hub) e num dashboard, e pode comentar qualquer item; os comentários voltam para você.
+What it is: ~/hub keeps, per project, what agents decide, need, obtain and ask, so the next conversation (yours
+or another agent's) picks up where this one stopped and {who} understands what was done. The owner reads it all
+in an app (Agent Hub) and a dashboard, and can comment on any item; the comments come back to you.
 
-Estado detectado agora:
-  pasta atual ........ {cwd}
-  projeto do hub ..... {proj or '(nenhum)'}{'  (via .hub em ' + str(root) + ')' if linked else ('  (projeto ativo do app, pasta sem .hub)' if proj else '')}
-  hooks .............. Claude Code: {'ok' if hk['claude'] else 'NÃO instalados'} · Codex: {'ok' if hk['codex'] else 'NÃO instalados'}
-  CLI ................ {cli}   (ou `hub`, se estiver no PATH)
+State detected now:
+  current folder ..... {cwd}
+  hub project ........ {proj or '(none)'}{'  (via .hub in ' + str(root) + ')' if linked else ('  (active project from the app, folder without .hub)' if proj else '')}
+  hooks .............. Claude Code: {'ok' if hk['claude'] else 'NOT installed'} · Codex: {'ok' if hk['codex'] else 'NOT installed'}
+  CLI ................ {cli}   (or `hub`, if it is on PATH)
 
-PASSOS
-1. Ligar esta pasta a um projeto (se ainda não estiver):
-     {cli} adotar {proj or sug}
-   Isso cria .hub aqui, cria {HUB}/<projeto>/ se faltar e adiciona um bloco curto ao AGENTS.md/CLAUDE.md
-   deste repositório (é assim que "o seu .md" passa a usar o hub). Se o nome sugerido não fizer sentido,
-   escolha outro curto em kebab-case. Não edite esses blocos à mão.
-2. Leia {HUB / 'PROTOCOLO.md'} (formatos de cada arquivo). É curto.
-3. Semeie o hub com o que você JÁ sabe desta conversa (só o que foi de fato dito ou feito; nada inventado):
-     - reescreva {HUB}/<projeto>/AGORA.md (objetivo, onde parei, próximo passo, bloqueios)
-     - decisões já tomadas aqui: {cli} registrar <projeto> D --titulo … --decisao … --porque … --alternativas …
-     - resultados obtidos:       {cli} registrar <projeto> R --titulo … --valor … --fonte …
-     - o que só {dono} responde:  {cli} registrar <projeto> Q --titulo … --suposicao-adotada … --prazo …
-     - motivo desconhecido → deixe sem --porque; o hub grava "porquê não registrado"
-     - crie o log desta conversa em sessoes/AAAA-MM-DD_<agente>-adocao.md com o que foi feito até aqui
-   O comando escolhe o ID e grava `projeto:`; agentes sem hook usam o servidor MCP (`{cli} mcp`).
-4. A partir daqui, registre na hora em que acontecer. {LOG_GUIDANCE}
-   Visualizações HTML vão só em {HUB}/<projeto>/viz/.
-5. Se o hook de parada pedir registro, use exatamente o caminho de log que ele indicar.
-6. Responda a {dono} em uma linha: projeto ligado, quantos registros criou (IDs) e o que ficou em aberto.
+STEPS
+1. Link this folder to a project (if it is not linked yet):
+     {cli} adopt {proj or suggestion}
+   This creates .hub here, creates {HUB}/<project>/ if missing and adds a short block to this repository's
+   AGENTS.md/CLAUDE.md (that is how "your .md" starts using the hub). If the suggested name makes no sense,
+   pick another short kebab-case one. Do not edit those blocks by hand.
+2. Read {HUB / 'PROTOCOL.md'} (the format of each file). It is short.
+3. Seed the hub with what you ALREADY know from this conversation (only what was actually said or done):
+     - rewrite {HUB}/<project>/NOW.md (goal, left off, next step, blocked by)
+     - decisions already made here: {cli} record <project> D --title … --decision … --why … --alternatives …
+     - results obtained:            {cli} record <project> R --title … --value … --source …
+     - what only {who} can answer:  {cli} record <project> Q --title … --assumption … --deadline …
+     - unknown reason → leave out --why; the hub writes "{WHY_NONE}"
+     - create this conversation's log in sessions/YYYY-MM-DD_<agent>-adoption.md with what was done so far
+   The command picks the ID and writes `project:`; agents without hooks use the MCP server (`{cli} mcp`).
+4. From now on, record things when they happen. {LOG_GUIDANCE}
+   HTML visualizations go only in {HUB}/<project>/viz/.
+5. If the stop hook asks for a log entry, use exactly the log path it gives.
+6. Answer {who} in one line: project linked, how many records you created (IDs) and what is still open.
 """ + ("" if all(hk.values()) else
-       "\nOBS.: hooks ausentes → peça ao dono para rodar `hub install`. Sem hooks o hub funciona, mas o contexto\n"
-       "não é carregado sozinho em conversas novas (rode `hub context` no início, nesse caso).\n"))
+       "\nNOTE: hooks missing → ask the owner to run `hub install`. The hub works without hooks, but context is\n"
+       "not loaded by itself in new conversations (run `hub context` at the start in that case).\n"))
 
 
 def upsert_repo_block(text: str, new: str) -> str:
@@ -1901,7 +2187,7 @@ def upsert_repo_block(text: str, new: str) -> str:
     return (text.rstrip() + "\n\n" if text.strip() else "") + new + "\n"
 
 
-def cmd_adotar(name: str) -> None:
+def cmd_adopt(name: str) -> None:
     slug = cmd_new(name, quiet=True)
     cwd = Path.cwd()
     (cwd / ".hub").write_text(slug + "\n", encoding="utf-8")
@@ -1913,7 +2199,7 @@ def cmd_adotar(name: str) -> None:
     if text2 != text:
         agents.write_text(text2, encoding="utf-8")
         done.append(agents.name)
-    # O Claude Code lê CLAUDE.md; a importação evita duas cópias das instruções.
+    # Claude Code reads CLAUDE.md; the import avoids two copies of the instructions.
     text = read(claude)
     text2 = re.sub(re.escape(REPO_MARK) + r".*?" + re.escape(MARK_END) + r"\n?", "", text, flags=re.S)
     if not re.search(r"(?m)^@AGENTS\.md\s*$", text2):
@@ -1921,19 +2207,18 @@ def cmd_adotar(name: str) -> None:
     if text2 != text:
         claude.write_text(text2, encoding="utf-8")
         done.append(claude.name)
-    print(json.dumps({"projeto": slug, "pasta_projeto": str(HUB / slug), ".hub": str(cwd / ".hub"),
-                      "arquivos_atualizados": done,
-                      "proximo": f"leia {HUB / 'PROTOCOLO.md'} e semeie AGORA.md/decisoes.md com o que já sabe"},
+    print(json.dumps({"project": slug, "project_dir": str(HUB / slug), ".hub": str(cwd / ".hub"),
+                      "updated_files": done,
+                      "next": f"read {HUB / 'PROTOCOL.md'} and seed NOW.md/decisions.md with what you already know"},
                      ensure_ascii=False, indent=2))
-
 
 # ================================================================ install
 
 
 def block() -> str:
-    return f"""{MARK} (gerenciado por `hub install`; edite {HUB}/PROTOCOLO.md, não este bloco) -->
-## Hub de rastreabilidade
-Quando o contexto da conversa trouxer linhas `[hub]`, esta conversa pertence a um projeto do hub: registre nele o que for decidido, necessário, obtido ou perguntado, no momento em que acontecer, seguindo {HUB}/PROTOCOLO.md. Visualizações HTML vão só em `{HUB}/<projeto>/viz/`. Sem linhas `[hub]`, ignore o hub.
+    return f"""{MARK} (managed by `hub install`; edit {HUB / 'PROTOCOL.md'}, not this block) -->
+## Traceability hub
+When the conversation context has `[hub]` lines, this conversation belongs to a hub project: record in it what is decided, needed, obtained or asked, when it happens, following {HUB / 'PROTOCOL.md'}. HTML visualizations go only in `{HUB / '<project>' / 'viz'}/`. Without `[hub]` lines, ignore the hub.
 {MARK_END}"""
 
 
@@ -1947,23 +2232,23 @@ def upsert_block(path: Path, dry: bool) -> str:
     new = block()
     if MARK in text:
         text2 = re.sub(re.escape(MARK) + r".*?" + re.escape(MARK_END), lambda _: new, text, flags=re.S)
-        action = "atualizado"
+        action = "updated"
     else:
         text2 = (text.rstrip() + "\n\n" if text.strip() else "") + new + "\n"
-        action = "adicionado"
+        action = "added"
     if not dry and text2 != text:
         path.parent.mkdir(parents=True, exist_ok=True)
         backup(path)
         path.write_text(text2, encoding="utf-8")
-    return f"{action} bloco do protocolo em {path}"
+    return f"{action} protocol block in {path}"
 
 
 def hook_cmd(kind: str, agent: str) -> str:
-    return f'python3 "{HUB / "hub.py"}" hook {kind} {agent}'
+    return f"{cli_command()} hook {kind} {agent}"
 
 
 def merge_hooks(hooks: dict, agent: str) -> None:
-    """Remove hooks antigos do hub e adiciona os atuais; hooks de outras ferramentas ficam intactos."""
+    """Removes the hub's old hooks and adds the current ones; other tools' hooks stay untouched."""
     for event, kind in (("SessionStart", "start"), ("Stop", "stop")):
         groups = hooks.setdefault(event, [])
         groups[:] = [g for g in groups if not any(HOOK_RE.search(h.get("command", "")) for h in g.get("hooks", []))]
@@ -1974,7 +2259,7 @@ def json_settings(path: Path, agent: str, dry: bool, add_dir: bool) -> str:
     try:
         data = json.loads(read(path) or "{}")
     except json.JSONDecodeError:
-        return f"PULEI {path} (JSON inválido) — configure os hooks à mão (veja LEIA-ME.md)"
+        return f"SKIPPED {path} (invalid JSON) — configure the hooks by hand (see README.md)"
     before = json.dumps(data, sort_keys=True)
     if add_dir:
         dirs = data.setdefault("permissions", {}).setdefault("additionalDirectories", [])
@@ -1982,22 +2267,27 @@ def json_settings(path: Path, agent: str, dry: bool, add_dir: bool) -> str:
             dirs.append(str(HUB))
     merge_hooks(data.setdefault("hooks", {}), agent)
     if json.dumps(data, sort_keys=True) == before:
-        return f"{path}: já configurado"
+        return f"{path}: already configured"
     if not dry:
         path.parent.mkdir(parents=True, exist_ok=True)
         backup(path)
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return f"{path}: hooks SessionStart/Stop" + (" + additionalDirectories" if add_dir else "")
+    return f"{path}: SessionStart/Stop hooks" + (" + additionalDirectories" if add_dir else "")
+
+
+def toml_str(value) -> str:
+    """TOML basic string (JSON escaping is valid TOML), so Windows backslashes survive."""
+    return json.dumps(str(value), ensure_ascii=False)
 
 
 def codex_config(dry: bool) -> str:
-    path = Path("~/.codex/config.toml").expanduser()
+    path = Path.home() / ".codex" / "config.toml"
     text = read(path)
-    if str(HUB) in text:
-        return f"{path}: {HUB} já presente em writable_roots"
+    if str(HUB) in text or toml_str(HUB) in text:
+        return f"{path}: {HUB} already in writable_roots"
     if "writable_roots" in text:
-        return (f"PULEI {path}: já existe writable_roots — acrescente \"{HUB}\" na lista à mão")
-    line = f'writable_roots = ["{HUB}"]'
+        return f"SKIPPED {path}: writable_roots already exists — add {toml_str(HUB)} to the list by hand"
+    line = f"writable_roots = [{toml_str(HUB)}]"
     if "[sandbox_workspace_write]" in text:
         text2 = text.replace("[sandbox_workspace_write]", "[sandbox_workspace_write]\n" + line, 1)
     else:
@@ -2010,35 +2300,71 @@ def codex_config(dry: bool) -> str:
 
 
 def mcp_install(dry: bool) -> list:
-    """Registra `hub mcp` no Claude Code (escopo do usuário) e no Codex."""
+    """Registers `hub mcp` in Claude Code (user scope) and in Codex."""
     out = []
-    cmd = ["python3", str(HUB / "hub.py"), "mcp"]
+    cmd = [sys.executable, str(HUB / "hub.py"), "mcp"]
     claude = shutil.which("claude")
     if claude:
         listed = subprocess.run([claude, "mcp", "get", "hub"], capture_output=True, text=True, timeout=20)
         if listed.returncode == 0:
-            out.append("Claude Code: servidor MCP `hub` já registrado")
+            out.append("Claude Code: MCP server `hub` already registered")
         elif not dry:
             res = subprocess.run([claude, "mcp", "add", "--scope", "user", "hub", "--", *cmd],
                                  capture_output=True, text=True, timeout=20)
-            out.append("Claude Code: servidor MCP `hub` registrado" if res.returncode == 0
-                       else f"Claude Code: falhou ao registrar MCP ({res.stderr.strip()[:120]})")
+            out.append("Claude Code: MCP server `hub` registered" if res.returncode == 0
+                       else f"Claude Code: could not register MCP ({res.stderr.strip()[:120]})")
         else:
-            out.append("Claude Code: registraria o servidor MCP `hub`")
+            out.append("Claude Code: would register the MCP server `hub`")
     else:
-        out.append(f"Claude Code não encontrado. Para registrar à mão: claude mcp add --scope user hub -- {' '.join(cmd)}")
-    path = Path("~/.codex/config.toml").expanduser()
+        out.append("Claude Code not found. To register by hand: claude mcp add --scope user hub -- "
+                   + " ".join(quote(c) if " " in c else c for c in cmd))
+    path = Path.home() / ".codex" / "config.toml"
     text = read(path)
     if "[mcp_servers.hub]" in text:
-        out.append(f"{path}: servidor MCP `hub` já presente")
+        out.append(f"{path}: MCP server `hub` already present")
     else:
         if not dry:
             path.parent.mkdir(parents=True, exist_ok=True)
             backup(path)
             path.write_text((text.rstrip() + "\n\n" if text.strip() else "")
-                            + f'[mcp_servers.hub]\ncommand = "python3"\nargs = ["{HUB / "hub.py"}", "mcp"]\n', encoding="utf-8")
-        out.append(f"{path}: servidor MCP `hub`")
+                            + f"[mcp_servers.hub]\ncommand = {toml_str(cmd[0])}\nargs = [{toml_str(cmd[1])}, \"mcp\"]\n",
+                            encoding="utf-8")
+        out.append(f"{path}: MCP server `hub`")
     return out
+
+
+def install_command(dry: bool) -> list:
+    """`hub` on PATH: a symlink on macOS/Linux, a `hub.cmd` shim on Windows, both in ~/.local/bin."""
+    folder = Path.home() / ".local" / "bin"
+    target = HUB / "hub.py"
+    if os.name == "nt":
+        shim = folder / "hub.cmd"
+        if not dry:
+            folder.mkdir(parents=True, exist_ok=True)
+            shim.write_bytes(f'@echo off\r\n"{sys.executable}" "{target}" %*\r\n'.encode("utf-8"))
+        log = [f"command: {shim} -> {target}"]
+    else:
+        link = folder / "hub"
+        if not dry:
+            target.chmod(0o755)
+            folder.mkdir(parents=True, exist_ok=True)
+            if link.is_symlink() or link.exists():
+                link.unlink()
+            link.symlink_to(target)
+        log = [f"command: {link} -> {target}"]
+    on_path = {os.path.normcase(os.path.abspath(os.path.expanduser(p))) for p in os.environ.get("PATH", "").split(os.pathsep) if p}
+    if os.path.normcase(str(folder)) not in on_path:
+        if os.name == "nt":
+            log.append(f"! {folder} is not on PATH. In PowerShell:\n"
+                       f"  [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';{folder}', 'User')\n"
+                       "  then open a new terminal")
+        else:
+            rc = "~/.zshrc" if "zsh" in os.environ.get("SHELL", "") else "~/.bashrc" if "bash" in os.environ.get("SHELL", "") else "~/.profile"
+            log.append(f"! {folder} is not on PATH:\n  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> {rc} && source {rc}")
+    return log
+
+
+OWN_FILES = ("hub.py", "PROTOCOL.md", "README.md", "architecture.html", "explanation-template.html")
 
 
 def cmd_install(dry: bool) -> None:
@@ -2047,103 +2373,378 @@ def cmd_install(dry: bool) -> None:
     if not same_dir:
         if not dry:
             HUB.mkdir(parents=True, exist_ok=True)
-            for name in ("PROTOCOLO.md", "hub.py", "LEIA-ME.md", "arquitetura.html", "explicacao-modelo.html"):
+            for name in OWN_FILES:
                 if (SRC / name).exists():
                     shutil.copy2(SRC / name, HUB / name)
             if (HUB / "_template").exists():
                 shutil.rmtree(HUB / "_template")
             shutil.copytree(SRC / "_template", HUB / "_template")
             for p in SRC.iterdir():
-                if p.is_dir() and not p.name.startswith((".", "_")) and (p / "AGORA.md").exists() and not (HUB / p.name).exists():
+                if p.is_dir() and not p.name.startswith((".", "_")) and is_project(p) and not (HUB / p.name).exists():
                     shutil.copytree(p, HUB / p.name)
-        log.append(f"arquivos copiados para {HUB} (projetos existentes não são tocados)")
-    bin_ = Path("~/.local/bin/hub").expanduser()
-    if not dry:
-        (HUB / "hub.py").chmod(0o755)
-        bin_.parent.mkdir(parents=True, exist_ok=True)
-        if bin_.is_symlink() or bin_.exists():
-            bin_.unlink()
-        bin_.symlink_to(HUB / "hub.py")
-    log.append(f"comando: {bin_} -> {HUB / 'hub.py'}")
-    log.append(upsert_block(Path("~/.claude/CLAUDE.md").expanduser(), dry))
-    log.append(upsert_block(Path("~/.codex/AGENTS.md").expanduser(), dry))
-    log.append(json_settings(Path("~/.claude/settings.json").expanduser(), "claude", dry, add_dir=True))
-    log.append(json_settings(Path("~/.codex/hooks.json").expanduser(), "codex", dry, add_dir=False))
+        log.append(f"files copied to {HUB} (existing projects are not touched)")
+    for name in OWN_FILES:  # v0.1 names of the hub's own files
+        old = HUB / LEGACY.get(name, name)
+        if old.name != name and old.exists() and (dry or (HUB / name).exists()):
+            if not dry:
+                old.unlink()
+            log.append(f"removed {old.name} (replaced by {name})")
+    log += install_command(dry)
+    home = Path.home()
+    log.append(upsert_block(home / ".claude" / "CLAUDE.md", dry))
+    log.append(upsert_block(home / ".codex" / "AGENTS.md", dry))
+    log.append(json_settings(home / ".claude" / "settings.json", "claude", dry, add_dir=True))
+    log.append(json_settings(home / ".codex" / "hooks.json", "codex", dry, add_dir=False))
     log.append(codex_config(dry))
     log += mcp_install(dry)
     if not dry:
         cmd_index(quiet=True)
         log.append(f"dashboard: {HUB / 'index.html'}")
-    print(("[dry-run] nada foi escrito\n" if dry else "") + "\n".join(f"• {l}" for l in log))
-    print("\nCodex: abra o codex e rode /hooks para revisar e confiar nos 2 hooks novos (hooks não confiáveis são ignorados).")
-    if "dono" not in config():
-        print("\nDefina quem responde pelo hub: hub config dono <seu nome>  (aparece em 'Precisa de você')")
-    if str(bin_.parent) not in os.environ.get("PATH", "").split(":"):
-        print(f"! {bin_.parent} não está no PATH:\n  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.zshrc && source ~/.zshrc")
+    print(("[dry-run] nothing was written\n" if dry else "") + "\n".join(f"• {l}" for l in log))
+    print("\nCodex: open codex and run /hooks to review and trust the 2 new hooks (untrusted hooks are ignored).")
+    if "owner" not in config():
+        print("\nSet who answers for the hub: hub config owner <your name>  (shows up in 'Needs you')")
+    steps, _ = migration_plan()
+    if steps:
+        print(f"\nThis hub still uses v0.1 (Portuguese) names in {len(steps)} place(s). They keep working.\n"
+              "To convert them: hub migrate --dry-run (preview), then hub migrate (makes a full backup first).")
+
+# ================================================================ migrate v0.1 (Portuguese) → v0.2 (English)
+
+
+def read_exact(path: Path):
+    """Text with its original line endings, or None when the file is not UTF-8."""
+    try:
+        return path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def map_lines(text: str, fix) -> str:
+    out = []
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        out.append(fix(body) + line[len(body):])
+    return "".join(out)
+
+
+RE_KV_PARTS = re.compile(r"^(\s*- )([^:]+)(:\s*)(.*)$")
+
+
+def heading_en(line: str):
+    for old, new in PT["heading"].items():
+        if line.startswith(old):
+            return new + line[len(old):]
+    return PT["line"].get(line.strip(), line) if line.strip() in PT["line"] else None
+
+
+def value_en(key: str, value: str) -> str:
+    if key == "status":
+        word, rest = lead(value, STATUS_WORDS)
+        return word + rest if word else value
+    if key == "impact" and is_pt("impact", value):
+        return en("impact", value)
+    if key == "sensitive" and is_pt("bool", value):
+        return en("bool", value)
+    if key == "origin":
+        first, sep, rest = value.partition("/")
+        return en("origin", first) + sep + rest if sep else value
+    if key == "session":
+        return path_en(value)
+    return en("sentinel", value) if is_pt("sentinel", value) else value
+
+
+def records_en(text: str) -> str:
+    """decisions/needs/results/questions: field keys, head-line keys, statuses, sentinels, template lines."""
+    inside = False
+
+    def fix(line):
+        nonlocal inside
+        if RE_HEAD.match(line):
+            inside = True
+            return line
+        m = RE_LINE.match(line)
+        if m:
+            inside = True
+            parts = m[4].split(" — ")
+            for i, part in enumerate(parts[1:], 1):
+                k, sep, v = part.partition(":")
+                word, rest = lead(part, RESOLVED_WORDS)
+                if sep and is_pt("field", k):
+                    parts[i] = en("field", k) + sep + v
+                elif word:
+                    parts[i] = word + rest
+            return line[:m.start(4)] + " — ".join(parts) + line[m.end(4):]
+        heading = heading_en(line)
+        if heading is not None:
+            return heading
+        if line.startswith("#"):
+            inside = False
+            return line
+        kv = RE_KV_PARTS.match(line)
+        if inside and kv:
+            key = en("field", kv[2].strip()) if is_pt("field", kv[2].strip()) else kv[2]
+            return kv[1] + key + kv[3] + value_en(key.strip().lower(), kv[4])
+        return line
+
+    return map_lines(text, fix)
+
+
+def now_en(text: str) -> str:
+    def fix(line):
+        heading = heading_en(line)
+        if heading is not None:
+            return heading
+        m = re.match(r"^([^:#][^:]*)(:\s*)(.*)$", line)
+        if not m:
+            return line
+        key = en("now", m[1].strip()) if is_pt("now", m[1].strip()) else m[1]
+        value = next((en(ns, m[3]) for ns in ("none", "now_value") if is_pt(ns, m[3])), m[3])
+        return key + m[2] + value
+    return map_lines(text, fix)
+
+
+def session_en(text: str) -> str:
+    def fix(line):
+        m = RE_KV_PARTS.match(line)
+        if m and is_pt("session", m[2].strip()):
+            return m[1] + en("session", m[2].strip()) + m[3] + m[4]
+        return line
+    return map_lines(text, fix)
+
+
+def json_lines_en(convert):
+    """Rewrites each JSON line with `convert`; other lines stay byte for byte."""
+    def fix(line):
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            return line
+        if not isinstance(rec, dict):
+            return line
+        new = convert(rec)
+        return line if new == rec else json.dumps(new, ensure_ascii=False)
+    return lambda text: map_lines(text, fix)
+
+
+def annotation_file_en(rec: dict) -> dict:
+    rec = annotation_en(rec)
+    if isinstance(rec.get("target"), dict) and rec["target"].get("file"):
+        rec["target"] = {**rec["target"], "file": path_en(rec["target"]["file"])}
+    return rec
+
+
+def event_en(rec: dict) -> dict:
+    rec = {en("event", k): v for k, v in rec.items()}
+    if "ev" in rec:
+        rec["ev"] = en("event", rec["ev"])
+    return rec
+
+
+def state_en(text: str) -> str:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if isinstance(data, dict) and isinstance(data.get("file"), str) and path_en(data["file"]) != data["file"]:
+        return json.dumps({**data, "file": path_en(data["file"])}, ensure_ascii=False)
+    return text
+
+
+def config_en(text: str) -> str:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return text
+    if not isinstance(data, dict) or not any(is_pt("config", k) for k in data):
+        return text
+    return json.dumps(config(), ensure_ascii=False, indent=2) + "\n"
+
+
+def draft_marker_en(text: str) -> str:
+    for old, new in PT["line"].items():
+        if new == DRAFT_LINE:
+            text = text.replace(old, new)
+    for old, new in PT["marker"].items():
+        text = text.replace(old, new)
+    return text
+
+
+def migration_plan():
+    """([(description, action)], [notes]). Running every action converges the hub to v0.2; re-planning is then empty."""
+    steps, notes = [], []
+
+    def show(p: Path) -> str:
+        return p.relative_to(HUB).as_posix()
+
+    def write(path: Path, text: str):
+        return lambda: path.write_bytes(text.encode("utf-8"))
+
+    def move(src: Path, dst: Path):
+        def run():
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(src, dst)
+        return run
+
+    def file(src: Path, dst: Path, convert=None) -> bool:
+        """Move `src` to `dst` and rewrite it. False when it has to stay (name taken by a different file)."""
+        if src != dst and dst.exists():
+            if src.read_bytes() == dst.read_bytes():
+                steps.append((f"remove {show(src)} (same as {show(dst)})", src.unlink))
+                return True
+            notes.append(f"{show(src)} and {show(dst)} both exist; left {show(src)} for you to merge by hand")
+            return False
+        if src != dst:
+            steps.append((f"rename {show(src)} → {show(dst)}", move(src, dst)))
+        text = read_exact(src) if convert else None
+        if text is not None and convert(text) != text:
+            steps.append((f"rewrite {show(dst)}", write(dst, convert(text))))
+        return True
+
+    def folder(base: Path, name: str, convert=None):
+        """Merge the v0.1 folder into the English one, file by file; then convert every file in it."""
+        new, old = base / name, base / LEGACY.get(name, name)
+        kept = False
+        if old != new and old.is_dir():
+            for src in sorted(p for p in old.rglob("*") if p.is_file()):
+                parts = [PT["path"].get(part, part) for part in src.relative_to(old).parts]
+                kept |= not file(src, new.joinpath(*parts), convert and (lambda t, s=src: convert(s, t)))
+            if not kept:
+                steps.append((f"remove empty folder {show(old)}", lambda o=old: shutil.rmtree(o)))
+        if new.is_dir():
+            for src in sorted(p for p in new.rglob("*") if p.is_file()):
+                parts = [PT["path"].get(part, part) for part in src.relative_to(new).parts]
+                dst = new.joinpath(*parts)
+                file(src, dst, convert and (lambda t, s=src: convert(s, t)))
+
+    def lines(base: Path, name: str, convert):
+        """Append-only logs: v0.1 lines first, then the current ones; lines already copied are not repeated."""
+        new, old = base / name, base / LEGACY[name]
+        if not old.exists():
+            if new.exists():
+                file(new, new, convert)
+            return
+        if not new.exists():
+            file(old, new, convert)
+            return
+        old_text, new_text = read_exact(old), read_exact(new)
+        if old_text is None or new_text is None:
+            notes.append(f"{show(old)} is not UTF-8; left in place")
+            return
+        current = convert(new_text)
+        present = set(current.splitlines())
+        moved = [l for l in convert(old_text).splitlines() if l not in present]
+        merged = "".join(l + "\n" for l in moved) + current
+        steps.append((f"merge {show(old)} into {show(new)}", lambda: (new.write_bytes(merged.encode("utf-8")), old.unlink())))
+
+    def one(base: Path, name: str, convert):
+        new, old = base / name, base / LEGACY.get(name, name)
+        if old != new and old.exists():
+            file(old, new, convert)
+        if new.exists():
+            file(new, new, convert)
+
+    hub_items = sorted(HUB.iterdir()) if HUB.is_dir() else []
+    for p in hub_items:
+        if not p.is_dir() or p.name.startswith((".", "_")) or not is_project(p):
+            continue
+        one(p, NOW_FILE, now_en)
+        for name in FILES.values():
+            one(p, name, records_en)
+        folder(p, "sessions", lambda src, text: session_en(text) if src.suffix == ".md" else text)
+        lines(p, ANNOTATIONS, json_lines_en(annotation_file_en))
+        lines(p, ".roots", lambda text: text)
+        for page in viz_files(p / "viz"):
+            text = read_exact(page)
+            if text is not None and draft_marker_en(text) != text:
+                steps.append((f"rewrite draft marker in {show(page)}", write(page, draft_marker_en(text))))
+    lines(HUB, ".events.jsonl", json_lines_en(event_en))
+    folder(HUB, ".state", lambda src, text: state_en(text))
+    if "inbox" not in config():
+        folder(HUB, "_inbox")
+    if (HUB / ".ativo").exists():
+        if ACTIVE.exists():
+            steps.append(("remove .ativo (.active already set)", (HUB / ".ativo").unlink))
+        else:
+            steps.append(("rename .ativo → .active", move(HUB / ".ativo", ACTIVE)))
+    text = read_exact(CONFIG)
+    if text is not None and config_en(text) != text:
+        steps.append(("rewrite .config.json keys", write(CONFIG, config_en(text))))
+    return steps, notes
+
+
+def cmd_migrate(dry: bool) -> None:
+    if not HUB.is_dir():
+        sys.exit(f"no hub at {HUB}")
+    steps, notes = migration_plan()
+    for note in notes:
+        print(f"! {note}")
+    if not steps:
+        print("Nothing to migrate: the hub already uses v0.2 names.")
+        return
+    if dry:
+        print(f"[dry-run] {len(steps)} change(s); nothing was written:")
+        for text, _ in steps:
+            print(f"  {text}")
+        return
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    target = HUB.parent / f"{HUB.name}.backup-{stamp}"
+    n = 1
+    while target.exists():
+        target = HUB.parent / f"{HUB.name}.backup-{stamp}-{n}"
+        n += 1
+    shutil.copytree(HUB, target, symlinks=True)
+    print(f"Backup: {target}")
+    for text, action in steps:
+        action()
+        print(f"  {text}")
+    cmd_index(quiet=True)
+    print(f"Migrated {len(steps)} change(s) to v0.2. Run `hub migrate` again to confirm: it should find nothing.")
 
 # ================================================================ main
 
+COMMANDS = {
+    "new": lambda a: cmd_new(a[0]),
+    "link": lambda a: cmd_link(a[0]),
+    "ls": lambda a: cmd_ls(),
+    "id": lambda a: cmd_id(a[0], a[1]),
+    "context": lambda a: cmd_context(a[0] if a else "."),
+    "index": lambda a: cmd_index(),
+    "open": lambda a: cmd_open(),
+    "me": lambda a: cmd_me(),
+    "check": lambda a: cmd_check(),
+    "stats": lambda a: cmd_stats(a[0] if a else "14"),
+    "hook": lambda a: cmd_hook(a[0], a[1] if len(a) > 1 else "agent"),
+    "info": lambda a: cmd_info(),
+    "adopt": lambda a: cmd_adopt(a[0]),
+    "html": cmd_html,
+    "import-html": lambda a: cmd_import_html(a[0], a[1]),
+    "snapshot": lambda a: sys.stdout.write(json.dumps(snapshot(), ensure_ascii=False)),
+    "overview": cmd_overview,
+    "record": cmd_record,
+    "status": lambda a: print(json.dumps(set_status(a[0], " ".join(a[1:])), ensure_ascii=False)),
+    "show": lambda a: print(find_record(a[0])["text"]),
+    "pending": lambda a: print(json.dumps(pending(a[0] if a else None), ensure_ascii=False, indent=2)),
+    "config": cmd_config,
+    "inbox": lambda a: print(json.dumps(ingest_inbox(), ensure_ascii=False, indent=2)),
+    "mcp": lambda a: cmd_mcp(),
+    "install": lambda a: cmd_install(dry="--dry-run" in a),
+    "migrate": lambda a: cmd_migrate(dry="--dry-run" in a),
+    **{name: (lambda name: lambda a: cmd_app([name, *a]))(name)
+       for name in ("annotate", "reply", "promote", "archive", "activate", "annotations")},
+}
+
 
 def main(argv: list) -> None:
-    if not argv or argv[0] in ("help", "-h", "--help"):
+    if not argv or argv[0] == "help" or {"-h", "--help"} & set(argv):
         print(__doc__)
         return
     cmd, *rest = argv
+    cmd = en("command", cmd)  # v0.1 Portuguese command names still work
+    if cmd not in COMMANDS:
+        sys.exit(f"unknown command: {cmd}\n{__doc__}")
     try:
-        if cmd == "new":
-            cmd_new(rest[0])
-        elif cmd == "link":
-            cmd_link(rest[0])
-        elif cmd == "ls":
-            cmd_ls()
-        elif cmd == "id":
-            cmd_id(rest[0], rest[1])
-        elif cmd == "context":
-            cmd_context(rest[0] if rest else ".")
-        elif cmd == "index":
-            cmd_index()
-        elif cmd == "open":
-            cmd_open()
-        elif cmd in ("eu", "me"):
-            cmd_eu()
-        elif cmd == "check":
-            cmd_check()
-        elif cmd == "stats":
-            cmd_stats(rest[0] if rest else "14")
-        elif cmd == "hook":
-            cmd_hook(rest[0], rest[1] if len(rest) > 1 else "agente")
-        elif cmd == "info":
-            cmd_info()
-        elif cmd == "adotar":
-            cmd_adotar(rest[0])
-        elif cmd == "html":
-            cmd_html(argv[1:])
-        elif cmd == "importar-html":
-            cmd_import_html(argv[1], argv[2])
-        elif cmd == "snapshot":
-            cmd_snapshot()
-        elif cmd == "panorama":
-            cmd_panorama(rest)
-        elif cmd in ("anotar", "responder", "promover", "arquivar", "ativar", "anotacoes"):
-            cmd_app(argv)
-        elif cmd == "registrar":
-            cmd_registrar(rest)
-        elif cmd == "status":
-            print(json.dumps(set_status(rest[0], " ".join(rest[1:])), ensure_ascii=False))
-        elif cmd == "ver":
-            print(find_record(rest[0])["texto"])
-        elif cmd == "pendencias":
-            print(json.dumps(pending(rest[0] if rest else None), ensure_ascii=False, indent=2))
-        elif cmd == "config":
-            cmd_config(rest)
-        elif cmd == "entrada":
-            print(json.dumps(ingest_inbox(), ensure_ascii=False, indent=2))
-        elif cmd == "mcp":
-            cmd_mcp()
-        elif cmd == "install":
-            cmd_install(dry="--dry-run" in rest)
-        else:
-            sys.exit(f"comando desconhecido: {cmd}\n{__doc__}")
+        COMMANDS[cmd](rest)
     except IndexError:
         sys.exit(__doc__)
 

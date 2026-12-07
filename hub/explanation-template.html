@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{gid}} · {{titulo}}</title>
-<!-- hub:explicacao rascunho — apague esta linha quando todas as seções estiverem preenchidas -->
+<title>{{gid}} · {{title}}</title>
+<!-- hub:explanation draft — delete this line once every section is filled in -->
 <style>
 :root{--bg:#fbfaf6;--card:#fff;--fg:#1b1c1e;--body:#45474b;--mut:#7a7c80;--line:#e6e3dc;--acc:#db4d3d;--ok:#1f8f4e;--warn:#b97a07;--new:#6a55cc}
 @media(prefers-color-scheme:dark){:root{--bg:#141618;--card:#1c1f23;--fg:#eceae6;--body:#c9c7c2;--mut:#8f8d89;--line:#2c2f34;--ok:#5fd38f;--warn:#f3c25a;--new:#a796ff}}
@@ -17,11 +17,11 @@ h2{font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut)
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:700px){.two{grid-template-columns:1fr}}
 .two h3{margin:0 0 8px;font-size:15px}.before h3{color:var(--mut)}.after h3{color:var(--ok)}
-/* Diagrama de fluxo: cada <li> vira uma caixa, as setas são automáticas. Use class="novo" no que muda. */
+/* Flow diagram: each <li> becomes a box and the arrows are automatic. Put class="new" on what changes. */
 .flow{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:26px}
 .flow li{position:relative;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 16px;font-size:15.5px}
 .flow li:not(:last-child)::after{content:"↓";position:absolute;left:50%;bottom:-25px;transform:translateX(-50%);color:var(--mut);font-size:18px}
-.flow li.novo{border-color:var(--new);box-shadow:0 0 0 3px color-mix(in srgb,var(--new) 15%,transparent)}
+.flow li.new{border-color:var(--new);box-shadow:0 0 0 3px color-mix(in srgb,var(--new) 15%,transparent)}
 .flow li small{display:block;color:var(--mut);font-size:13px}
 ul.plain{margin:0;padding-left:20px}ul.plain li{margin:6px 0}
 table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}th{color:var(--mut);font-weight:600;font-size:13px}
@@ -31,56 +31,56 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;p
 </head>
 <body>
 <main>
-  <div class="id">{{gid}} · {{data}} · decisão de impacto alto · estado no hub: proposta</div>
-  <h1>{{titulo}}</h1>
-  <p class="tldr"><span class="fill">Em duas frases, sem jargão: o que muda e para quem.</span> {{decisao}}</p>
+  <div class="id">{{gid}} · {{date}} · high-impact decision · hub state: proposed</div>
+  <h1>{{title}}</h1>
+  <p class="tldr"><span class="fill">In two sentences, without jargon: what changes and for whom.</span> {{decision}}</p>
 
-  <h2>O que muda para quem usa</h2>
+  <h2>What changes for users</h2>
   <div class="two">
-    <div class="card before"><h3>Antes</h3><p class="fill">O que a pessoa vê, faz ou espera hoje.</p></div>
-    <div class="card after"><h3>Depois</h3><p class="fill">O que passa a ver, fazer ou esperar. Diga o ganho e o que pode estranhar.</p></div>
+    <div class="card before"><h3>Before</h3><p class="fill">What the person sees, does, or expects today.</p></div>
+    <div class="card after"><h3>After</h3><p class="fill">What they will see, do, or expect. Say what they gain and what may surprise them.</p></div>
   </div>
 
-  <h2>Como o fluxo fica</h2>
+  <h2>How the flow works</h2>
   <div class="card">
     <ol class="flow">
-      <li>Primeiro passo do fluxo<small>quem faz · onde</small></li>
-      <li class="novo">Passo novo ou alterado<small>o que muda aqui</small></li>
-      <li>Resultado<small>o que sai no fim</small></li>
+      <li>First step of the flow<small>who does it · where</small></li>
+      <li class="new">New or changed step<small>what changes here</small></li>
+      <li>Result<small>what comes out at the end</small></li>
     </ol>
   </div>
 
-  <h2>Efeito no sistema</h2>
+  <h2>Effect on the system</h2>
   <div class="card">
     <ul class="plain">
-      <li class="fill">Partes tocadas (arquivos, serviços, dados) e por quê.</li>
-      <li class="fill">O que depende disso e pode quebrar.</li>
-      <li class="fill">Custo, desempenho ou dados migrados, com número quando houver.</li>
+      <li class="fill">Parts touched (files, services, data) and why.</li>
+      <li class="fill">What depends on this change and could break.</li>
+      <li class="fill">Cost, performance, or migrated data, with a number when there is one.</li>
     </ul>
   </div>
 
-  <h2>Por que assim</h2>
+  <h2>Why this way</h2>
   <div class="card">
-    <p><b>Motivo:</b> {{porque}}</p>
-    <p><b>Alternativas descartadas:</b> {{alternativas}}</p>
-    <p><b>Suposições:</b> {{suposicoes}}</p>
+    <p><b>Reason:</b> {{why}}</p>
+    <p><b>Alternatives rejected:</b> {{alternatives}}</p>
+    <p><b>Assumptions:</b> {{assumptions}}</p>
   </div>
 
-  <h2>Como foi verificado</h2>
+  <h2>How it was verified</h2>
   <div class="card">
     <table>
-      <tr><th>Verificação</th><th>Como rodar</th><th>Resultado</th></tr>
-      <tr><td class="fill">O que o teste prova</td><td><code>comando</code></td><td class="pend">pendente</td></tr>
+      <tr><th>Check</th><th>How to run it</th><th>Result</th></tr>
+      <tr><td class="fill">What the test proves</td><td><code>command</code></td><td class="pend">pending</td></tr>
     </table>
   </div>
 
-  <h2>Se der errado</h2>
-  <div class="card"><p class="fill">Como desfazer, quanto custa desfazer e qual sinal mostra que deu errado.</p></div>
+  <h2>If it goes wrong</h2>
+  <div class="card"><p class="fill">How to undo it, what undoing it costs, and which signal shows that it went wrong.</p></div>
 
-  <h2>O que precisa de você</h2>
+  <h2>What this needs from you</h2>
   <div class="card">
-    <p><b>Prazo:</b> {{prazo}} · <b>Se você não responder:</b> {{se_nao_responder}}</p>
-    <p>Aceite ou deixe pendente no app Agent Hub, ou rode <code>hub status {{gid}} aceita</code>.</p>
+    <p><b>Deadline:</b> {{deadline}} · <b>If you do not answer:</b> {{fallback}}</p>
+    <p>Accept it or leave it pending in the Agent Hub app, or run <code>hub status {{gid}} accepted</code>.</p>
   </div>
 </main>
 </body>

@@ -1,606 +1,921 @@
 {
-    "versao": 1,
-    "gerado": "2026-11-19T11:16:47",
-    "hub": "/Users/voce/hub",
-    "ativo": "sistema-hub",
-    "projetos": [
+  "version": 3,
+  "generated": "2026-12-07T13:12:24",
+  "hub": "/Users/you/hub",
+  "owner": "Ana",
+  "active": "atlas",
+  "projects": [
+    {
+      "name": "atlas",
+      "path": "/Users/you/hub/atlas",
+      "now": {
+        "updated": "2026-12-06 · claude",
+        "goal": "offline maps for field teams",
+        "left off": "SQLite cache works; explanation page still a draft",
+        "next step": "fill in the D-001 explanation and ask Ana to accept it",
+        "blocked by": "N-001"
+      },
+      "now_text": "# NOW — atlas\nupdated: 2026-12-06 · claude\ngoal: offline maps for field teams\nleft off: SQLite cache works; explanation page still a draft\nnext step: fill in the D-001 explanation and ask Ana to accept it\nblocked by: N-001\n",
+      "activity": "2026-12-07T13:12:24",
+      "items": [
         {
-            "nome": "sistema-hub",
-            "caminho": "/Users/voce/hub/sistema-hub",
-            "agora": {
-                "atualizado": "2026-11-19 \u00b7 cowork",
-                "objetivo": "um lugar s\u00f3 onde fica tudo que os agentes decidiram, precisaram, obtiveram e perguntaram",
-                "onde parei": "v2 com hooks testada em simula\u00e7\u00e3o; falta teste com agente real",
-                "pr\u00f3ximo passo": "instalar, `hub link` no repo do piloto e rodar 2 semanas seguindo o plano de piloto",
-                "bloqueado por": "N-001"
-            },
-            "agora_texto": "# AGORA \u2014 sistema-hub\natualizado: 2026-11-19 \u00b7 cowork\nobjetivo: um lugar s\u00f3 onde fica tudo que os agentes decidiram, precisaram, obtiveram e perguntaram\nonde parei: v2 com hooks testada em simula\u00e7\u00e3o; falta teste com agente real\npr\u00f3ximo passo: instalar, `hub link` no repo do piloto e rodar 2 semanas seguindo o plano de piloto\nbloqueado por: N-001\n",
-            "atividade": "2026-11-19T11:16:10",
-            "itens": [
-                {
-                    "id": "D-001",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Pasta central ~/hub em vez de pasta por repo",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "setup",
-                        "contexto": "projetos com e sem c\u00f3digo (trabalho, clientes, estudos); v\u00e1rios agentes precisam escrever no mesmo lugar",
-                        "decis\u00e3o": "um hub central `~/hub/<projeto>/`; repos s\u00f3 apontam com a linha `hub: <projeto>` no AGENTS.md/CLAUDE.md",
-                        "alternativas": "`.agent/` dentro de cada repo \u2014 perde projetos sem repo e espalha o hist\u00f3rico",
-                        "revisitar se": "precisar versionar o hist\u00f3rico junto do c\u00f3digo de um cliente",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-001 \u00b7 2026-11-19 \u00b7 Pasta central ~/hub em vez de pasta por repo\n- status: aceita\n- tarefa: setup\n- contexto: projetos com e sem c\u00f3digo (trabalho, clientes, estudos); v\u00e1rios agentes precisam escrever no mesmo lugar\n- decis\u00e3o: um hub central `~/hub/<projeto>/`; repos s\u00f3 apontam com a linha `hub: <projeto>` no AGENTS.md/CLAUDE.md\n- alternativas: `.agent/` dentro de cada repo \u2014 perde projetos sem repo e espalha o hist\u00f3rico\n- revisitar se: precisar versionar o hist\u00f3rico junto do c\u00f3digo de um cliente\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 1,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-002",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Organizar por data, n\u00e3o por macrotask/chat",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "setup",
-                        "contexto": "escolher pasta na hora de salvar exige decis\u00e3o; com TDAH isso vira atrito e arquivo no lugar errado",
-                        "decis\u00e3o": "arquivos com prefixo `AAAA-MM-DD_slug`; macrotask vira campo `tarefa:` e \u00e9 filtr\u00e1vel no dashboard",
-                        "alternativas": "subpastas por macrotask \u2014 exige decidir a taxonomia antes; por chat \u2014 ID de chat n\u00e3o significa nada depois",
-                        "revisitar se": "um projeto passar de ~100 sess\u00f5es e o filtro n\u00e3o der conta",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-002 \u00b7 2026-11-19 \u00b7 Organizar por data, n\u00e3o por macrotask/chat\n- status: aceita\n- tarefa: setup\n- contexto: escolher pasta na hora de salvar exige decis\u00e3o; com TDAH isso vira atrito e arquivo no lugar errado\n- decis\u00e3o: arquivos com prefixo `AAAA-MM-DD_slug`; macrotask vira campo `tarefa:` e \u00e9 filtr\u00e1vel no dashboard\n- alternativas: subpastas por macrotask \u2014 exige decidir a taxonomia antes; por chat \u2014 ID de chat n\u00e3o significa nada depois\n- revisitar se: um projeto passar de ~100 sess\u00f5es e o filtro n\u00e3o der conta\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 2,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-003",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Agente escreve as d\u00favidas, Formiga s\u00f3 responde",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "setup",
-                        "contexto": "manter d\u00favidas no Notion durante a execu\u00e7\u00e3o (como o amigo faz) depende de disciplina manual",
-                        "decis\u00e3o": "o agente registra cada d\u00favida em `duvidas.md` com a suposi\u00e7\u00e3o adotada e continua; Formiga responde depois do `\u2192`; a pr\u00f3xima sess\u00e3o aplica",
-                        "alternativas": "Notion manual \u2014 n\u00e3o funciona pro fluxo dele; bloquear e perguntar no chat \u2014 trava o agente e a resposta se perde no chat",
-                        "revisitar se": "as suposi\u00e7\u00f5es erradas come\u00e7arem a custar retrabalho grande",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-003 \u00b7 2026-11-19 \u00b7 Agente escreve as d\u00favidas, Formiga s\u00f3 responde\n- status: aceita\n- tarefa: setup\n- contexto: manter d\u00favidas no Notion durante a execu\u00e7\u00e3o (como o amigo faz) depende de disciplina manual\n- decis\u00e3o: o agente registra cada d\u00favida em `duvidas.md` com a suposi\u00e7\u00e3o adotada e continua; Formiga responde depois do `\u2192`; a pr\u00f3xima sess\u00e3o aplica\n- alternativas: Notion manual \u2014 n\u00e3o funciona pro fluxo dele; bloquear e perguntar no chat \u2014 trava o agente e a resposta se perde no chat\n- revisitar se: as suposi\u00e7\u00f5es erradas come\u00e7arem a custar retrabalho grande\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 3,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-004",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Markdown + script stdlib, sem ferramenta externa",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "setup",
-                        "contexto": "Backlog.md, Cline Memory Bank, claude-mem, vaults Obsidian j\u00e1 existem",
-                        "decis\u00e3o": "5 arquivos markdown por projeto + `hub.py` (s\u00f3 stdlib) que gera um dashboard HTML; d\u00e1 pra abrir no Obsidian se quiser",
-                        "alternativas": "Backlog.md \u2014 focado em tarefas/kanban, n\u00e3o em decis\u00f5es e dados; claude-mem \u2014 s\u00f3 Claude Code e caixa-preta; Memory Bank \u2014 reescreve arquivos em vez de append, perde hist\u00f3rico",
-                        "revisitar se": "quiser busca sem\u00e2ntica ou v\u00e1rios humanos editando",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-004 \u00b7 2026-11-19 \u00b7 Markdown + script stdlib, sem ferramenta externa\n- status: aceita\n- tarefa: setup\n- contexto: Backlog.md, Cline Memory Bank, claude-mem, vaults Obsidian j\u00e1 existem\n- decis\u00e3o: 5 arquivos markdown por projeto + `hub.py` (s\u00f3 stdlib) que gera um dashboard HTML; d\u00e1 pra abrir no Obsidian se quiser\n- alternativas: Backlog.md \u2014 focado em tarefas/kanban, n\u00e3o em decis\u00f5es e dados; claude-mem \u2014 s\u00f3 Claude Code e caixa-preta; Memory Bank \u2014 reescreve arquivos em vez de append, perde hist\u00f3rico\n- revisitar se: quiser busca sem\u00e2ntica ou v\u00e1rios humanos editando\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 4,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-005",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Carregar contexto por hook, n\u00e3o por instru\u00e7\u00e3o",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "v2",
-                        "contexto": "na v1 o agente tinha que lembrar de ler AGORA.md; se esquecesse, a continuidade quebrava sem aviso",
-                        "decis\u00e3o": "hook SessionStart (Claude Code e Codex) roda `hub hook start` e injeta AGORA, respostas pendentes e decis\u00f5es vigentes",
-                        "alternativas": "s\u00f3 instru\u00e7\u00e3o no CLAUDE.md/AGENTS.md \u2014 depende do modelo obedecer; MCP de mem\u00f3ria \u2014 mais uma pe\u00e7a para manter",
-                        "revisitar se": "o Cowork ganhar hooks, ou o contexto injetado passar de ~60 linhas",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-005 \u00b7 2026-11-19 \u00b7 Carregar contexto por hook, n\u00e3o por instru\u00e7\u00e3o\n- status: aceita\n- tarefa: v2\n- contexto: na v1 o agente tinha que lembrar de ler AGORA.md; se esquecesse, a continuidade quebrava sem aviso\n- decis\u00e3o: hook SessionStart (Claude Code e Codex) roda `hub hook start` e injeta AGORA, respostas pendentes e decis\u00f5es vigentes\n- alternativas: s\u00f3 instru\u00e7\u00e3o no CLAUDE.md/AGENTS.md \u2014 depende do modelo obedecer; MCP de mem\u00f3ria \u2014 mais uma pe\u00e7a para manter\n- revisitar se: o Cowork ganhar hooks, ou o contexto injetado passar de ~60 linhas\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 5,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-006",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Log por conversa, escrito a cada turno",
-                    "campos": {
-                        "status": "aceita",
-                        "substitui": "passo \"fim da sess\u00e3o\" da v1",
-                        "tarefa": "v2",
-                        "contexto": "o agente n\u00e3o sabe quando a conversa acaba; o passo final da v1 raramente rodaria",
-                        "decis\u00e3o": "um arquivo por conversa (`AAAA-MM-DD_<agente>-<id>.md`, nome dado pelo hook) com um bloco `###` por turno com trabalho",
-                        "alternativas": "hook SessionEnd gerando resumo \u2014 s\u00f3 roda shell, n\u00e3o tem o modelo para resumir",
-                        "revisitar se": "os logs ficarem longos demais para ler",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-006 \u00b7 2026-11-19 \u00b7 Log por conversa, escrito a cada turno\n- status: aceita\n- substitui: passo \"fim da sess\u00e3o\" da v1\n- tarefa: v2\n- contexto: o agente n\u00e3o sabe quando a conversa acaba; o passo final da v1 raramente rodaria\n- decis\u00e3o: um arquivo por conversa (`AAAA-MM-DD_<agente>-<id>.md`, nome dado pelo hook) com um bloco `###` por turno com trabalho\n- alternativas: hook SessionEnd gerando resumo \u2014 s\u00f3 roda shell, n\u00e3o tem o modelo para resumir\n- revisitar se: os logs ficarem longos demais para ler\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 6,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-007",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Stop hook cobra registro quando o c\u00f3digo mudou",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "v2",
-                        "contexto": "registrar \"na hora\" ainda depende do agente; precisava de um detector objetivo",
-                        "decis\u00e3o": "no Stop, se arquivos do repo (git status) mudaram depois do \u00faltimo log desta conversa, bloqueia uma vez com instru\u00e7\u00e3o de registrar; `stop_hook_active` evita loop",
-                        "alternativas": "bloquear sempre \u2014 irritante e caro; nunca cobrar \u2014 volta ao problema da v1",
-                        "revisitar se": "as cobran\u00e7as virarem ru\u00eddo (muitas por conversa) ou n\u00e3o pegarem decis\u00f5es sem mudan\u00e7a de c\u00f3digo",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-007 \u00b7 2026-11-19 \u00b7 Stop hook cobra registro quando o c\u00f3digo mudou\n- status: aceita\n- tarefa: v2\n- contexto: registrar \"na hora\" ainda depende do agente; precisava de um detector objetivo\n- decis\u00e3o: no Stop, se arquivos do repo (git status) mudaram depois do \u00faltimo log desta conversa, bloqueia uma vez com instru\u00e7\u00e3o de registrar; `stop_hook_active` evita loop\n- alternativas: bloquear sempre \u2014 irritante e caro; nunca cobrar \u2014 volta ao problema da v1\n- revisitar se: as cobran\u00e7as virarem ru\u00eddo (muitas por conversa) ou n\u00e3o pegarem decis\u00f5es sem mudan\u00e7a de c\u00f3digo\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 7,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "D-008",
-                    "tipo": "decisao",
-                    "data": "2026-11-19",
-                    "titulo": "Instru\u00e7\u00e3o global curta; detalhes s\u00f3 no PROTOCOLO.md",
-                    "campos": {
-                        "status": "aceita",
-                        "tarefa": "v2",
-                        "contexto": "estudo da ETH (ICLR 2026) mostra que instru\u00e7\u00f5es extras em arquivos de contexto s\u00e3o seguidas, mas custam mais de 20% em infer\u00eancia",
-                        "decis\u00e3o": "bloco global de 3 linhas que s\u00f3 vale quando h\u00e1 linhas `[hub]`; formatos lidos s\u00f3 quando for escrever",
-                        "alternativas": "protocolo inteiro no CLAUDE.md \u2014 custo fixo em toda conversa, inclusive as que n\u00e3o s\u00e3o de projeto",
-                        "revisitar se": "o piloto mostrar formato errado com frequ\u00eancia (`hub check`)",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "aceita",
-                    "arquivo": "decisoes.md",
-                    "texto": "## D-008 \u00b7 2026-11-19 \u00b7 Instru\u00e7\u00e3o global curta; detalhes s\u00f3 no PROTOCOLO.md\n- status: aceita\n- tarefa: v2\n- contexto: estudo da ETH (ICLR 2026) mostra que instru\u00e7\u00f5es extras em arquivos de contexto s\u00e3o seguidas, mas custam mais de 20% em infer\u00eancia\n- decis\u00e3o: bloco global de 3 linhas que s\u00f3 vale quando h\u00e1 linhas `[hub]`; formatos lidos s\u00f3 quando for escrever\n- alternativas: protocolo inteiro no CLAUDE.md \u2014 custo fixo em toda conversa, inclusive as que n\u00e3o s\u00e3o de projeto\n- revisitar se: o piloto mostrar formato errado com frequ\u00eancia (`hub check`)\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 8,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "R-001",
-                    "tipo": "dado",
-                    "data": "2026-11-19",
-                    "titulo": "Padr\u00f5es existentes pesquisados",
-                    "campos": {
-                        "valor": "Cline Memory Bank, ADRs (Nygard 2011) + AGENTS.md, Backlog.md, claude-mem, vaults Obsidian para agentes",
-                        "fonte": "pesquisa web na sess\u00e3o de cria\u00e7\u00e3o; links na sess\u00e3o",
-                        "tarefa": "setup",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "",
-                    "arquivo": "dados.md",
-                    "texto": "## R-001 \u00b7 2026-11-19 \u00b7 Padr\u00f5es existentes pesquisados\n- valor: Cline Memory Bank, ADRs (Nygard 2011) + AGENTS.md, Backlog.md, claude-mem, vaults Obsidian para agentes\n- fonte: pesquisa web na sess\u00e3o de cria\u00e7\u00e3o; links na sess\u00e3o\n- tarefa: setup\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 9,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "R-002",
-                    "tipo": "dado",
-                    "data": "2026-11-19",
-                    "titulo": "Efeito de arquivos de contexto (AGENTS.md) em agentes",
-                    "campos": {
-                        "valor": "gerados por LLM \u22122 a \u22123% de sucesso; escritos por humanos +4%; ambos +20% de custo; instru\u00e7\u00f5es s\u00e3o bem seguidas",
-                        "fonte": "Gloaguen et al., \"Evaluating AGENTS.md\", ICLR 2026, arXiv 2602.11988",
-                        "tarefa": "v2",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "",
-                    "arquivo": "dados.md",
-                    "texto": "## R-002 \u00b7 2026-11-19 \u00b7 Efeito de arquivos de contexto (AGENTS.md) em agentes\n- valor: gerados por LLM \u22122 a \u22123% de sucesso; escritos por humanos +4%; ambos +20% de custo; instru\u00e7\u00f5es s\u00e3o bem seguidas\n- fonte: Gloaguen et al., \"Evaluating AGENTS.md\", ICLR 2026, arXiv 2602.11988\n- tarefa: v2\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 10,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "R-003",
-                    "tipo": "dado",
-                    "data": "2026-11-19",
-                    "titulo": "Teste simulado dos hooks",
-                    "campos": {
-                        "valor": "inje\u00e7\u00e3o de contexto ok; cobran\u00e7a dispara com 2 arquivos alterados; sem loop com stop_hook_active; pasta sem .hub n\u00e3o recebe nada; roda em Python 3.9",
-                        "fonte": "simula\u00e7\u00e3o local com JSON de hook em stdin (sem modelo real no loop)",
-                        "tarefa": "v2",
-                        "sess\u00e3o": "sessoes/2026-11-19_criacao-do-hub.md"
-                    },
-                    "status": "",
-                    "arquivo": "dados.md",
-                    "texto": "## R-003 \u00b7 2026-11-19 \u00b7 Teste simulado dos hooks\n- valor: inje\u00e7\u00e3o de contexto ok; cobran\u00e7a dispara com 2 arquivos alterados; sem loop com stop_hook_active; pasta sem .hub n\u00e3o recebe nada; roda em Python 3.9\n- fonte: simula\u00e7\u00e3o local com JSON de hook em stdin (sem modelo real no loop)\n- tarefa: v2\n- sess\u00e3o: sessoes/2026-11-19_criacao-do-hub.md",
-                    "ordem": 11,
-                    "feito": null,
-                    "resposta": null,
-                    "dono": null
-                },
-                {
-                    "id": "N-001",
-                    "tipo": "necessidade",
-                    "data": "2026-11-19",
-                    "titulo": "Rodar `python3 hub/hub.py install` no Mac e confiar nos hooks do Codex via /hooks \u2014 dono: Formiga \u2014 bloqueia: tudo",
-                    "campos": {},
-                    "status": "",
-                    "arquivo": "necessidades.md",
-                    "texto": "- [ ] N-001 \u00b7 2026-11-19 \u00b7 Rodar `python3 hub/hub.py install` no Mac e confiar nos hooks do Codex via /hooks \u2014 dono: Formiga \u2014 bloqueia: tudo",
-                    "ordem": 12,
-                    "feito": false,
-                    "resposta": "",
-                    "dono": "Formiga"
-                },
-                {
-                    "id": "N-002",
-                    "tipo": "necessidade",
-                    "data": "2026-11-19",
-                    "titulo": "Colar o bloco do hub nas instru\u00e7\u00f5es do Cowork e dar acesso \u00e0 pasta ~/hub \u2014 dono: Formiga \u2014 bloqueia: Cowork registrar no hub",
-                    "campos": {},
-                    "status": "",
-                    "arquivo": "necessidades.md",
-                    "texto": "- [ ] N-002 \u00b7 2026-11-19 \u00b7 Colar o bloco do hub nas instru\u00e7\u00f5es do Cowork e dar acesso \u00e0 pasta ~/hub \u2014 dono: Formiga \u2014 bloqueia: Cowork registrar no hub",
-                    "ordem": 13,
-                    "feito": false,
-                    "resposta": "",
-                    "dono": "Formiga"
-                },
-                {
-                    "id": "N-003",
-                    "tipo": "necessidade",
-                    "data": "2026-11-19",
-                    "titulo": "Rodar `hub link <projeto>` no repo do piloto \u2014 dono: Formiga \u2014 bloqueia: nada",
-                    "campos": {},
-                    "status": "",
-                    "arquivo": "necessidades.md",
-                    "texto": "- [ ] N-003 \u00b7 2026-11-19 \u00b7 Rodar `hub link <projeto>` no repo do piloto \u2014 dono: Formiga \u2014 bloqueia: nada",
-                    "ordem": 14,
-                    "feito": false,
-                    "resposta": "",
-                    "dono": "Formiga"
-                },
-                {
-                    "id": "Q-001",
-                    "tipo": "duvida",
-                    "data": "2026-11-19",
-                    "titulo": "O hub fica em ~/hub ou dentro de ~/shared (sincronizado pelo Syncthing e aberto no Obsidian)?",
-                    "campos": {
-                        "suposi\u00e7\u00e3o adotada": "~/hub (padr\u00e3o); d\u00e1 pra mudar com HUB_DIR=~/shared/hub antes do install",
-                        "impacto se errado": "s\u00f3 mover a pasta e rodar o install de novo (~2 min)"
-                    },
-                    "status": "",
-                    "arquivo": "duvidas.md",
-                    "texto": "- [ ] Q-001 \u00b7 2026-11-19 \u00b7 O hub fica em ~/hub ou dentro de ~/shared (sincronizado pelo Syncthing e aberto no Obsidian)?\n  - suposi\u00e7\u00e3o adotada: ~/hub (padr\u00e3o); d\u00e1 pra mudar com HUB_DIR=~/shared/hub antes do install\n  - impacto se errado: s\u00f3 mover a pasta e rodar o install de novo (~2 min)\n  \u2192 ",
-                    "ordem": 15,
-                    "feito": false,
-                    "resposta": "",
-                    "dono": ""
-                },
-                {
-                    "id": "Q-002",
-                    "tipo": "duvida",
-                    "data": "2026-11-19",
-                    "titulo": "Qual projeto vai ser o piloto (e com Claude Code ou Codex)?",
-                    "campos": {
-                        "suposi\u00e7\u00e3o adotada": "um projeto com c\u00f3digo em git, usando Claude Code",
-                        "impacto se errado": "nenhum, o plano de piloto vale para os dois"
-                    },
-                    "status": "",
-                    "arquivo": "duvidas.md",
-                    "texto": "- [ ] Q-002 \u00b7 2026-11-19 \u00b7 Qual projeto vai ser o piloto (e com Claude Code ou Codex)?\n  - suposi\u00e7\u00e3o adotada: um projeto com c\u00f3digo em git, usando Claude Code\n  - impacto se errado: nenhum, o plano de piloto vale para os dois\n  \u2192 ",
-                    "ordem": 16,
-                    "feito": false,
-                    "resposta": "",
-                    "dono": ""
-                },
-                {
-                    "id": "S:2026-11-19_criacao-do-hub.md",
-                    "tipo": "sessao",
-                    "data": "2026-11-19",
-                    "titulo": "2026-11-19 \u00b7 criacao-do-hub",
-                    "campos": {
-                        "agente": "cowork",
-                        "tarefa": "setup",
-                        "pedido": "pesquisar como dar rastreabilidade ao trabalho com agentes e montar um sistema simples"
-                    },
-                    "status": "",
-                    "arquivo": "sessoes/2026-11-19_criacao-do-hub.md",
-                    "texto": "# 2026-11-19 \u00b7 criacao-do-hub\n- agente: cowork\n- tarefa: setup\n- pedido: pesquisar como dar rastreabilidade ao trabalho com agentes e montar um sistema simples\n## Feito\n- pesquisei padr\u00f5es existentes (R-001)\n- defini a estrutura, o protocolo e o CLI `hub` (D-001..D-004)\n- dashboard HTML gerado por `hub index`\n## Arquivos alterados\n- ~/hub/PROTOCOLO.md, hub.py, _template/ \u2014 criados\n## Registros\n- D-001, D-002, D-003, D-004, N-001, N-002, N-003, R-001, Q-001\n## Pr\u00f3ximo passo\n- instalar (N-001) e usar em um projeto real por uma semana\n## Fontes\n- https://docs.cline.bot/features/memory-bank\n- https://flaviocopes.com/project-decisions/\n- https://github.com/MrLesk/Backlog.md\n- https://tianpan.co/blog/2026-07-02-the-adr-your-agent-never-read\n\n### 11:00 \u00b7 v2\n- feito: valida\u00e7\u00e3o (pesquisa + simula\u00e7\u00e3o dos hooks); hooks SessionStart/Stop; log por conversa; `hub check`, `hub stats`, `hub link`, `hub context`; arquitetura.html\n- registros: D-005, D-006, D-007, D-008, R-002, R-003, Q-002\n",
-                    "ordem": 17,
-                    "turnos": [
-                        {
-                            "hora": "11:00 \u00b7 v2",
-                            "texto": "- feito: valida\u00e7\u00e3o (pesquisa + simula\u00e7\u00e3o dos hooks); hooks SessionStart/Stop; log por conversa; `hub check`, `hub stats`, `hub link`, `hub context`; arquitetura.html\n- registros: D-005, D-006, D-007, D-008, R-002, R-003, Q-002"
-                        }
-                    ],
-                    "mtime": "2026-11-19T10:41:18"
-                },
-                {
-                    "id": "V:2026-11-19_fluxo-do-hub.html",
-                    "tipo": "viz",
-                    "data": "2026-11-19",
-                    "titulo": "Fluxo de uma sess\u00e3o no hub",
-                    "campos": {},
-                    "status": "",
-                    "arquivo": "viz/2026-11-19_fluxo-do-hub.html",
-                    "caminho": "/Users/voce/hub/sistema-hub/viz/2026-11-19_fluxo-do-hub.html",
-                    "texto": "",
-                    "ordem": 18,
-                    "mtime": "2026-11-19T10:30:55"
-                }
-            ],
-            "anotacoes": [
-                {
-                    "id": "A-20261119-111610-478e",
-                    "t": "2026-11-19T11:16:10",
-                    "autor": "formiga",
-                    "tipo": "comentario",
-                    "alvo": {
-                        "tipo": "item",
-                        "id": "D-005"
-                    },
-                    "texto": "Gostei, mas e o Cowork?",
-                    "respostas": [],
-                    "estado": "nota",
-                    "promovida": false,
-                    "ultima_t": "2026-11-19T11:16:10",
-                    "ultimo_autor": "formiga"
-                },
-                {
-                    "id": "A-20261119-111610-ba46",
-                    "t": "2026-11-19T11:16:10",
-                    "autor": "formiga",
-                    "tipo": "perguntar_agente",
-                    "alvo": {
-                        "tipo": "viz",
-                        "arquivo": "viz/2026-11-19_fluxo-do-hub.html",
-                        "exato": "d\u00favida n\u00e3o bloqueia",
-                        "prefixo": "HTML<br>",
-                        "sufixo": ": registra"
-                    },
-                    "texto": "e se a suposi\u00e7\u00e3o for perigosa?",
-                    "respostas": [
-                        {
-                            "id": "A-20261119-111610-47a3",
-                            "t": "2026-11-19T11:16:10",
-                            "autor": "agente:claude",
-                            "tipo": "resposta",
-                            "pai": "A-20261119-111610-ba46",
-                            "texto": "A\u00ed ele deve escolher a op\u00e7\u00e3o revers\u00edvel e marcar impacto alto."
-                        }
-                    ],
-                    "estado": "respondida",
-                    "promovida": false,
-                    "ultima_t": "2026-11-19T11:16:10",
-                    "ultimo_autor": "agente:claude"
-                }
-            ],
-            "fila_agente": [],
-            "contagens": {
-                "decisoes": 8,
-                "dados": 3,
-                "duvidas_abertas": 2,
-                "necessidades_abertas": 3,
-                "viz": 1,
-                "sessoes": 1
-            },
-            "panorama": {
-                "sinais": [
-                    {
-                        "tipo": "bloqueio",
-                        "titulo": "Rodar `python3 hub/hub.py install` no Mac e confiar nos hooks do Codex via /hooks \u2014 dono: Formiga \u2014 bloqueia: tudo",
-                        "motivo": "AGORA.md registra o bloqueio \u201cN-001\u201d.",
-                        "fontes": [
-                            "AGORA.md",
-                            "N-001"
-                        ]
-                    },
-                    {
-                        "tipo": "pendencia",
-                        "titulo": "Qual projeto vai ser o piloto (e com Claude Code ou Codex)?",
-                        "motivo": "Q-002 aguarda resposta. Suposi\u00e7\u00e3o adotada: um projeto com c\u00f3digo em git, usando Claude Code Impacto se estiver errada: nenhum, o plano de piloto vale para os dois",
-                        "fontes": [
-                            "Q-002"
-                        ]
-                    },
-                    {
-                        "tipo": "pendencia",
-                        "titulo": "O hub fica em ~/hub ou dentro de ~/shared (sincronizado pelo Syncthing e aberto no Obsidian)?",
-                        "motivo": "Q-001 aguarda resposta. Suposi\u00e7\u00e3o adotada: ~/hub (padr\u00e3o); d\u00e1 pra mudar com HUB_DIR=~/shared/hub antes do install Impacto se estiver errada: s\u00f3 mover a pasta e rodar o install de novo (~2 min)",
-                        "fontes": [
-                            "Q-001"
-                        ]
-                    },
-                    {
-                        "tipo": "pendencia",
-                        "titulo": "Rodar `hub link <projeto>` no repo do piloto \u2014 dono: Formiga \u2014 bloqueia: nada",
-                        "motivo": "N-003 est\u00e1 aberta e atribui a necessidade a Formiga.",
-                        "fontes": [
-                            "N-003"
-                        ]
-                    },
-                    {
-                        "tipo": "pendencia",
-                        "titulo": "Colar o bloco do hub nas instru\u00e7\u00f5es do Cowork e dar acesso \u00e0 pasta ~/hub \u2014 dono: Formiga \u2014 bloqueia: Cowork registrar no hub",
-                        "motivo": "N-002 est\u00e1 aberta e atribui a necessidade a Formiga.",
-                        "fontes": [
-                            "N-002"
-                        ]
-                    }
-                ],
-                "decisao": "D-008",
-                "dado": "R-003"
+          "id": "V:2026-12-05_route-coverage.html",
+          "kind": "viz",
+          "date": "2026-12-05",
+          "title": "Route coverage by district",
+          "fields": {},
+          "status": "",
+          "state": "",
+          "file": "viz/2026-12-05_route-coverage.html",
+          "path": "/Users/you/hub/atlas/viz/2026-12-05_route-coverage.html",
+          "text": "",
+          "order": 12,
+          "mtime": "2026-12-07T13:12:21"
+        },
+        {
+          "id": "D-001",
+          "gid": "atlas/D-001",
+          "kind": "decision",
+          "date": "2026-12-07",
+          "title": "Store routes in SQLite",
+          "fields": {
+            "project": "atlas",
+            "status": "proposed",
+            "impact": "high",
+            "agent": "claude",
+            "accountable": "Ana",
+            "summary": "The map opens offline and twice as fast",
+            "context": "Routes were fetched on every launch",
+            "decision": "Cache routes in a local SQLite file",
+            "why": "Field teams work without signal",
+            "explanation": "viz/2026-12-07_D-001-store-routes-in-sqlite.html",
+            "alternatives": "IndexedDB — no shared schema with the CLI",
+            "deadline": "2026-12-20",
+            "fallback": "Ship behind a flag"
+          },
+          "status": "proposed",
+          "state": "proposed",
+          "file": "decisions.md",
+          "text": "## D-001 · 2026-12-07 · Store routes in SQLite\n- project: atlas\n- status: proposed\n- impact: high\n- agent: claude\n- accountable: Ana\n- summary: The map opens offline and twice as fast\n- context: Routes were fetched on every launch\n- decision: Cache routes in a local SQLite file\n- why: Field teams work without signal\n- explanation: viz/2026-12-07_D-001-store-routes-in-sqlite.html\n- alternatives: IndexedDB — no shared schema with the CLI\n- deadline: 2026-12-20\n- fallback: Ship behind a flag",
+          "order": 1,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [
+            {
+              "hash": "3554ed4",
+              "title": "Cache routes in SQLite",
+              "date": "2026-12-07",
+              "repo": "/Users/you/code/atlas"
             }
+          ],
+          "explain": {
+            "summary": "The map opens offline and twice as fast",
+            "impact": "high",
+            "explanation": "viz/2026-12-07_D-001-store-routes-in-sqlite.html",
+            "why": "Field teams work without signal",
+            "alternatives": "IndexedDB — no shared schema with the CLI",
+            "deadline": "2026-12-20",
+            "fallback": "Ship behind a flag",
+            "accountable": "Ana",
+            "agent": "claude"
+          },
+          "explanation_state": "draft"
         },
         {
-            "nome": "asr-pt",
-            "caminho": "/Users/voce/hub/asr-pt",
-            "agora": {
-                "atualizado": "2026-11-19 \u00b7 hub new",
-                "objetivo": "(preencher)",
-                "onde parei": "projeto criado",
-                "pr\u00f3ximo passo": "(preencher)",
-                "bloqueado por": "nada"
+          "id": "D-002",
+          "gid": "atlas/D-002",
+          "kind": "decision",
+          "date": "2026-12-07",
+          "title": "Use metric units by default",
+          "fields": {
+            "project": "atlas",
+            "status": "superseded by D-003",
+            "agent": "codex",
+            "summary": "summary not recorded",
+            "decision": "km and m everywhere",
+            "why": "Ana asked in review"
+          },
+          "status": "superseded by D-003",
+          "state": "superseded",
+          "file": "decisions.md",
+          "text": "## D-002 · 2026-12-07 · Use metric units by default\n- project: atlas\n- status: superseded by D-003\n- agent: codex\n- summary: summary not recorded\n- decision: km and m everywhere\n- why: Ana asked in review",
+          "order": 2,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "summary": "summary not recorded",
+            "why": "Ana asked in review",
+            "agent": "codex"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "D-003",
+          "gid": "atlas/D-003",
+          "kind": "decision",
+          "date": "2026-12-07",
+          "title": "Keep imperial as an option",
+          "fields": {
+            "project": "atlas",
+            "status": "accepted",
+            "agent": "claude",
+            "summary": "summary not recorded",
+            "decision": "Setting in profile",
+            "why": "why not recorded",
+            "supersedes": "D-002"
+          },
+          "status": "accepted",
+          "state": "accepted",
+          "file": "decisions.md",
+          "text": "## D-003 · 2026-12-07 · Keep imperial as an option\n- project: atlas\n- status: accepted\n- agent: claude\n- summary: summary not recorded\n- decision: Setting in profile\n- why: why not recorded\n- supersedes: D-002",
+          "order": 3,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "summary": "summary not recorded",
+            "why": "why not recorded",
+            "agent": "claude"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "D-004",
+          "gid": "atlas/D-004",
+          "kind": "decision",
+          "date": "2026-12-07",
+          "title": "Client pricing tier",
+          "fields": {
+            "project": "atlas",
+            "status": "proposed",
+            "agent": "claude",
+            "summary": "summary not recorded",
+            "decision": "Tier B",
+            "why": "why not recorded",
+            "sensitive": "yes"
+          },
+          "status": "proposed",
+          "state": "proposed",
+          "file": "decisions.md",
+          "text": "## D-004 · 2026-12-07 · Client pricing tier\n- project: atlas\n- status: proposed\n- agent: claude\n- summary: summary not recorded\n- decision: Tier B\n- why: why not recorded\n- sensitive: yes",
+          "order": 4,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": true,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "summary": "summary not recorded",
+            "why": "why not recorded",
+            "agent": "claude"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "R-001",
+          "gid": "atlas/R-001",
+          "kind": "result",
+          "date": "2026-12-07",
+          "title": "Cold start time",
+          "fields": {
+            "project": "atlas",
+            "agent": "claude",
+            "value": "1.2 s (n=30, Pixel 7)",
+            "source": "scripts/bench.sh → bench/cold.json"
+          },
+          "status": "",
+          "state": "accepted",
+          "file": "results.md",
+          "text": "## R-001 · 2026-12-07 · Cold start time\n- project: atlas\n- agent: claude\n- value: 1.2 s (n=30, Pixel 7)\n- source: scripts/bench.sh → bench/cold.json",
+          "order": 5,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "source": "scripts/bench.sh → bench/cold.json",
+            "agent": "claude"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "R-002",
+          "gid": "atlas/R-002",
+          "kind": "result",
+          "date": "2026-12-07",
+          "title": "Route count",
+          "fields": {
+            "project": "atlas",
+            "agent": "codex",
+            "value": "4,812"
+          },
+          "status": "",
+          "state": "unverified",
+          "file": "results.md",
+          "text": "## R-002 · 2026-12-07 · Route count\n- project: atlas\n- agent: codex\n- value: 4,812",
+          "order": 6,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "agent": "codex"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "N-001",
+          "gid": "atlas/N-001",
+          "kind": "need",
+          "date": "2026-12-07",
+          "title": "Read access to the tiles bucket",
+          "fields": {
+            "owner": "Ana",
+            "blocks": "offline maps",
+            "project": "atlas",
+            "expires": "2026-12-31"
+          },
+          "status": "",
+          "state": "pending",
+          "file": "needs.md",
+          "text": "- [ ] N-001 · 2026-12-07 · Read access to the tiles bucket — owner: Ana — blocks: offline maps\n  - project: atlas\n  - expires: 2026-12-31",
+          "order": 7,
+          "done": false,
+          "answer": "",
+          "owner": "Ana",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "expires": "2026-12-31"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "N-002",
+          "gid": "atlas/N-002",
+          "kind": "need",
+          "date": "2026-12-07",
+          "title": "Test device with Android 12",
+          "fields": {
+            "owner": "Bruno",
+            "project": "atlas"
+          },
+          "status": "",
+          "state": "pending",
+          "file": "needs.md",
+          "text": "- [ ] N-002 · 2026-12-07 · Test device with Android 12 — owner: Bruno\n  - project: atlas",
+          "order": 8,
+          "done": false,
+          "answer": "",
+          "owner": "Bruno",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {},
+          "explanation_state": ""
+        },
+        {
+          "id": "Q-001",
+          "gid": "atlas/Q-001",
+          "kind": "question",
+          "date": "2026-12-07",
+          "title": "Should offline maps include satellite tiles?",
+          "fields": {
+            "project": "atlas",
+            "assumption": "No, streets only",
+            "if wrong": "Re-download ~2 GB per device",
+            "deadline": "2026-12-15",
+            "fallback": "Streets only"
+          },
+          "status": "",
+          "state": "pending",
+          "file": "questions.md",
+          "text": "- [ ] Q-001 · 2026-12-07 · Should offline maps include satellite tiles?\n  - project: atlas\n  - assumption: No, streets only\n  - if wrong: Re-download ~2 GB per device\n  - deadline: 2026-12-15\n  - fallback: Streets only\n  → ",
+          "order": 9,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {
+            "deadline": "2026-12-15",
+            "fallback": "Streets only"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "Q-002",
+          "gid": "atlas/Q-002",
+          "kind": "question",
+          "date": "2026-12-07",
+          "title": "Which region ships first?",
+          "fields": {
+            "project": "atlas",
+            "assumption": "Lisbon"
+          },
+          "status": "",
+          "state": "answered",
+          "file": "questions.md",
+          "text": "- [ ] Q-002 · 2026-12-07 · Which region ships first?\n  - project: atlas\n  - assumption: Lisbon\n  → Porto first, Lisbon in January",
+          "order": 10,
+          "done": false,
+          "answer": "Porto first, Lisbon in January",
+          "owner": "",
+          "project": "atlas",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {},
+          "explanation_state": ""
+        },
+        {
+          "id": "S:2026-12-07_claude-7f3a9c21.md",
+          "kind": "session",
+          "date": "2026-12-07",
+          "title": "2026-12-06 · atlas",
+          "fields": {
+            "agent": "claude",
+            "conversation": "7f3a9c21-aaaa",
+            "task": "offline-cache",
+            "project": "atlas",
+            "request": "make the map work without signal"
+          },
+          "status": "",
+          "state": "",
+          "file": "sessions/2026-12-07_claude-7f3a9c21.md",
+          "text": "# 2026-12-06 · atlas\n- agent: claude\n- conversation: 7f3a9c21-aaaa\n- task: offline-cache\n- project: atlas\n- request: make the map work without signal\n\n### 10:12\n- done: routes are cached in SQLite; the map opens offline\n- files: src/cache.ts — new cache layer\n- records: D-001, R-001\n\n### 11:40\n- done: measured cold start on a Pixel 7\n- records: R-001\n- tests: npm test -- cache (12 passed)\n- to verify: behaviour on Android 12 (needs N-002)\n",
+          "order": 11,
+          "turns": [
+            {
+              "time": "10:12",
+              "text": "- done: routes are cached in SQLite; the map opens offline\n- files: src/cache.ts — new cache layer\n- records: D-001, R-001"
             },
-            "agora_texto": "# AGORA \u2014 asr-pt\natualizado: 2026-11-19 \u00b7 hub new\nobjetivo: (preencher)\nonde parei: projeto criado\npr\u00f3ximo passo: (preencher)\nbloqueado por: nada\n",
-            "atividade": "2026-11-19T11:15:49",
-            "itens": [],
-            "anotacoes": [
-                {
-                    "id": "A-20261119-111549-24d2",
-                    "t": "2026-11-19T11:15:49",
-                    "autor": "formiga",
-                    "tipo": "perguntar_agente",
-                    "alvo": {
-                        "tipo": "item",
-                        "id": "D-001"
-                    },
-                    "texto": "Por que extenso e n\u00e3o d\u00edgitos?",
-                    "respostas": [
-                        {
-                            "id": "A-20261119-111549-80f2",
-                            "t": "2026-11-19T11:15:49",
-                            "autor": "agente:claude",
-                            "tipo": "resposta",
-                            "pai": "A-20261119-111549-24d2",
-                            "texto": "Porque o Parakeet erra d\u00edgitos (D-001)."
-                        }
-                    ],
-                    "estado": "respondida",
-                    "promovida": false,
-                    "ultima_t": "2026-11-19T11:15:49",
-                    "ultimo_autor": "agente:claude"
-                },
-                {
-                    "id": "A-20261119-111549-f541",
-                    "t": "2026-11-19T11:15:49",
-                    "autor": "formiga",
-                    "tipo": "duvida_depois",
-                    "alvo": {
-                        "tipo": "viz",
-                        "arquivo": "viz/arq.html",
-                        "exato": "Stop hook",
-                        "prefixo": "a ",
-                        "sufixo": " cobra"
-                    },
-                    "texto": "isso pega job no slurm?",
-                    "respostas": [],
-                    "estado": "na_fila",
-                    "promovida": true,
-                    "ultima_t": "2026-11-19T11:15:49",
-                    "ultimo_autor": "formiga"
-                }
-            ],
-            "fila_agente": [
-                "A-20261119-111549-f541"
-            ],
-            "contagens": {
-                "decisoes": 0,
-                "dados": 0,
-                "duvidas_abertas": 0,
-                "necessidades_abertas": 0,
-                "viz": 0,
-                "sessoes": 0
-            },
-            "panorama": {
-                "sinais": [
-                    {
-                        "tipo": "contexto",
-                        "titulo": "Pr\u00f3ximo passo n\u00e3o registrado",
-                        "motivo": "Falta preencher o pr\u00f3ximo passo em AGORA.md.",
-                        "fontes": [
-                            "AGORA.md"
-                        ]
-                    }
-                ],
-                "decisao": null,
-                "dado": null
+            {
+              "time": "11:40",
+              "text": "- done: measured cold start on a Pixel 7\n- records: R-001\n- tests: npm test -- cache (12 passed)\n- to verify: behaviour on Android 12 (needs N-002)"
             }
+          ],
+          "mtime": "2026-12-07T13:12:21"
+        },
+        {
+          "id": "V:2026-12-07_D-001-store-routes-in-sqlite.html",
+          "kind": "viz",
+          "date": "2026-12-07",
+          "title": "atlas/D-001 · Store routes in SQLite",
+          "fields": {},
+          "status": "",
+          "state": "",
+          "file": "viz/2026-12-07_D-001-store-routes-in-sqlite.html",
+          "path": "/Users/you/hub/atlas/viz/2026-12-07_D-001-store-routes-in-sqlite.html",
+          "text": "",
+          "order": 13,
+          "mtime": "2026-12-07T13:12:20"
         }
-    ],
-    "precisa_de_voce": [
+      ],
+      "annotations": [
         {
-            "projeto": "sistema-hub",
-            "id": "Q-001",
-            "tipo": "duvida",
-            "titulo": "O hub fica em ~/hub ou dentro de ~/shared (sincronizado pelo Syncthing e aberto no Obsidian)?",
-            "suposicao": "~/hub (padr\u00e3o); d\u00e1 pra mudar com HUB_DIR=~/shared/hub antes do install"
-        },
-        {
-            "projeto": "sistema-hub",
-            "id": "Q-002",
-            "tipo": "duvida",
-            "titulo": "Qual projeto vai ser o piloto (e com Claude Code ou Codex)?",
-            "suposicao": "um projeto com c\u00f3digo em git, usando Claude Code"
-        },
-        {
-            "projeto": "sistema-hub",
-            "id": "N-001",
-            "tipo": "necessidade",
-            "titulo": "Rodar `python3 hub/hub.py install` no Mac e confiar nos hooks do Codex via /hooks \u2014 dono: Formiga \u2014 bloqueia: tudo",
-            "suposicao": ""
-        },
-        {
-            "projeto": "sistema-hub",
-            "id": "N-002",
-            "tipo": "necessidade",
-            "titulo": "Colar o bloco do hub nas instru\u00e7\u00f5es do Cowork e dar acesso \u00e0 pasta ~/hub \u2014 dono: Formiga \u2014 bloqueia: Cowork registrar no hub",
-            "suposicao": ""
-        },
-        {
-            "projeto": "sistema-hub",
-            "id": "N-003",
-            "tipo": "necessidade",
-            "titulo": "Rodar `hub link <projeto>` no repo do piloto \u2014 dono: Formiga \u2014 bloqueia: nada",
-            "suposicao": ""
-        }
-    ],
-    "saude": [],
-    "stats": {
-        "dias": 14,
-        "projetos": {
-            "asr-pt": {
-                "conversas": 2,
-                "com_trabalho": 0,
-                "registradas": 0,
-                "trabalho_sem_registro": 0,
-                "cobrancas": 0,
-                "ignoradas": 0
+          "id": "A-20261207-131221-bf76",
+          "t": "2026-12-07T13:12:21",
+          "author": "owner",
+          "type": "ask_agent",
+          "target": {
+            "type": "item",
+            "id": "D-001"
+          },
+          "text": "Why SQLite and not the browser cache?",
+          "replies": [
+            {
+              "id": "A-20261207-131222-ccc1",
+              "t": "2026-12-07T13:12:22",
+              "author": "agent:claude",
+              "type": "reply",
+              "parent": "A-20261207-131221-bf76",
+              "text": "The CLI reads the same file, so one schema serves both."
             }
+          ],
+          "state": "answered",
+          "promoted": false,
+          "last_t": "2026-12-07T13:12:22",
+          "last_author": "agent:claude"
+        },
+        {
+          "id": "A-20261207-131223-a00e",
+          "t": "2026-12-07T13:12:23",
+          "author": "owner",
+          "type": "later",
+          "target": {
+            "type": "viz",
+            "file": "viz/2026-12-05_route-coverage.html",
+            "exact": "highest in the old town",
+            "prefix": "Coverage is ",
+            "suffix": "."
+          },
+          "text": "Revisit the colour scale",
+          "replies": [],
+          "state": "later",
+          "promoted": false,
+          "last_t": "2026-12-07T13:12:23",
+          "last_author": "owner"
+        },
+        {
+          "id": "A-20261207-131224-7387",
+          "t": "2026-12-07T13:12:24",
+          "author": "owner",
+          "type": "comment",
+          "target": {
+            "type": "session",
+            "file": "sessions/2026-12-07_claude-7f3a9c21.md"
+          },
+          "text": "Nice summary",
+          "replies": [],
+          "state": "note",
+          "promoted": false,
+          "last_t": "2026-12-07T13:12:24",
+          "last_author": "owner"
+        },
+        {
+          "id": "A-20261207-131224-22f5",
+          "t": "2026-12-07T13:12:24",
+          "author": "owner",
+          "type": "later",
+          "target": {
+            "type": "item",
+            "id": "N-001"
+          },
+          "text": "Check the bucket policy",
+          "replies": [],
+          "state": "queued",
+          "promoted": true,
+          "last_t": "2026-12-07T13:12:24",
+          "last_author": "owner"
+        },
+        {
+          "id": "A-20261207-131224-565b",
+          "t": "2026-12-07T13:12:24",
+          "author": "owner",
+          "type": "understood",
+          "target": {
+            "type": "project"
+          },
+          "text": "Clear",
+          "replies": [],
+          "state": "archived",
+          "promoted": false,
+          "last_t": "2026-12-07T13:12:24",
+          "last_author": "owner"
         }
+      ],
+      "overview": {
+        "signals": [
+          {
+            "kind": "review",
+            "title": "Visual explanation in draft: Store routes in SQLite",
+            "reason": "D-001 has high impact. The page that shows the effect for the people who use it, the flow and the tests still has sections to fill in.",
+            "sources": [
+              "D-001"
+            ]
+          },
+          {
+            "kind": "review",
+            "title": "1 conversation(s) changed files without a log",
+            "reason": "The hook saw the conversation start and files change, but the log does not exist.",
+            "sources": [
+              "sessions/2026-12-07_codex-b81d22e0.md"
+            ]
+          },
+          {
+            "kind": "blocker",
+            "title": "Read access to the tiles bucket",
+            "reason": "NOW.md records the blocker “N-001”.",
+            "sources": [
+              "NOW.md",
+              "N-001"
+            ]
+          },
+          {
+            "kind": "pending",
+            "title": "Should offline maps include satellite tiles?",
+            "reason": "Q-001 waits for an answer. Assumption taken: No, streets only Impact if wrong: Re-download ~2 GB per device",
+            "sources": [
+              "Q-001"
+            ]
+          },
+          {
+            "kind": "pending",
+            "title": "Client pricing tier",
+            "reason": "D-004 was proposed by claude and waits for acceptance.",
+            "sources": [
+              "D-004"
+            ]
+          },
+          {
+            "kind": "pending",
+            "title": "Store routes in SQLite",
+            "reason": "D-001 was proposed by claude and waits for acceptance. If nobody answers: Ship behind a flag",
+            "sources": [
+              "D-001"
+            ]
+          }
+        ],
+        "decision": "D-003",
+        "result": "R-002"
+      },
+      "unlogged_sessions": [
+        {
+          "session": "b81d22e0-bbbb",
+          "agent": "codex",
+          "started": "2026-12-07T13:12:21",
+          "cwd": "/Users/you/code/atlas",
+          "worked": true,
+          "file": "sessions/2026-12-07_codex-b81d22e0.md"
+        }
+      ],
+      "agent_queue": [
+        "A-20261207-131224-22f5"
+      ],
+      "counts": {
+        "decisions": 4,
+        "results": 2,
+        "open_questions": 1,
+        "open_needs": 2,
+        "viz": 2,
+        "sessions": 1
+      }
+    },
+    {
+      "name": "harbor",
+      "path": "/Users/you/hub/harbor",
+      "now": {
+        "updated": "2026-12-07 · hub new",
+        "goal": "(fill in)",
+        "left off": "project created",
+        "next step": "(fill in)",
+        "blocked by": "nothing"
+      },
+      "now_text": "# NOW — harbor\nupdated: 2026-12-07 · hub new\ngoal: (fill in)\nleft off: project created\nnext step: (fill in)\nblocked by: nothing\n",
+      "activity": "2026-12-07T13:12:24",
+      "items": [
+        {
+          "id": "D-001",
+          "gid": "harbor/D-001",
+          "kind": "decision",
+          "date": "2026-12-07",
+          "title": "Nightly backups to object storage",
+          "fields": {
+            "project": "harbor",
+            "status": "proposed",
+            "agent": "codex",
+            "summary": "summary not recorded",
+            "decision": "Restic to S3-compatible storage",
+            "why": "Last restore took two days",
+            "deadline": "2026-11-30",
+            "fallback": "Keep the weekly tarball"
+          },
+          "status": "proposed",
+          "state": "proposed",
+          "file": "decisions.md",
+          "text": "## D-001 · 2026-12-07 · Nightly backups to object storage\n- project: harbor\n- status: proposed\n- agent: codex\n- summary: summary not recorded\n- decision: Restic to S3-compatible storage\n- why: Last restore took two days\n- deadline: 2026-11-30\n- fallback: Keep the weekly tarball",
+          "order": 1,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "harbor",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": true,
+          "commits": [],
+          "explain": {
+            "summary": "summary not recorded",
+            "why": "Last restore took two days",
+            "deadline": "2026-11-30",
+            "fallback": "Keep the weekly tarball",
+            "agent": "codex"
+          },
+          "explanation_state": ""
+        },
+        {
+          "id": "N-001",
+          "gid": "harbor/N-001",
+          "kind": "need",
+          "date": "2026-12-07",
+          "title": "Storage credentials",
+          "fields": {
+            "owner": "Ana",
+            "blocks": "backup job",
+            "project": "harbor"
+          },
+          "status": "",
+          "state": "pending",
+          "file": "needs.md",
+          "text": "- [ ] N-001 · 2026-12-07 · Storage credentials — owner: Ana — blocks: backup job\n  - project: harbor",
+          "order": 2,
+          "done": false,
+          "answer": "",
+          "owner": "Ana",
+          "project": "harbor",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {},
+          "explanation_state": ""
+        },
+        {
+          "id": "Q-001",
+          "gid": "harbor/Q-001",
+          "kind": "question",
+          "date": "2026-12-07",
+          "title": "Keep backups for 30 or 90 days?",
+          "fields": {
+            "project": "harbor",
+            "assumption": "30 days"
+          },
+          "status": "",
+          "state": "pending",
+          "file": "questions.md",
+          "text": "- [ ] Q-001 · 2026-12-07 · Keep backups for 30 or 90 days?\n  - project: harbor\n  - assumption: 30 days\n  → ",
+          "order": 3,
+          "done": false,
+          "answer": "",
+          "owner": "",
+          "project": "harbor",
+          "project_explicit": true,
+          "sensitive": false,
+          "expired": false,
+          "overdue": false,
+          "commits": [],
+          "explain": {},
+          "explanation_state": ""
+        }
+      ],
+      "annotations": [],
+      "overview": {
+        "signals": [
+          {
+            "kind": "review",
+            "title": "Nightly backups to object storage",
+            "reason": "D-001 is past its deadline (2026-11-30). If nobody answers: Keep the weekly tarball",
+            "sources": [
+              "D-001"
+            ]
+          },
+          {
+            "kind": "blocker",
+            "title": "Storage credentials",
+            "reason": "N-001 is open and says it blocks “backup job”.",
+            "sources": [
+              "N-001"
+            ]
+          },
+          {
+            "kind": "pending",
+            "title": "Keep backups for 30 or 90 days?",
+            "reason": "Q-001 waits for an answer. Assumption taken: 30 days",
+            "sources": [
+              "Q-001"
+            ]
+          },
+          {
+            "kind": "context",
+            "title": "Next step not recorded",
+            "reason": "The next step in NOW.md is empty.",
+            "sources": [
+              "NOW.md"
+            ]
+          }
+        ],
+        "decision": null,
+        "result": null
+      },
+      "unlogged_sessions": [],
+      "agent_queue": [],
+      "counts": {
+        "decisions": 1,
+        "results": 0,
+        "open_questions": 1,
+        "open_needs": 1,
+        "viz": 0,
+        "sessions": 0
+      }
     }
+  ],
+  "needs_you": [
+    {
+      "gid": "atlas/D-001",
+      "project": "atlas",
+      "id": "D-001",
+      "kind": "decision",
+      "state": "proposed",
+      "title": "Store routes in SQLite",
+      "deadline": "2026-12-20",
+      "expires": "",
+      "fallback": "Ship behind a flag",
+      "accountable": "Ana",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": ""
+    },
+    {
+      "gid": "atlas/D-004",
+      "project": "atlas",
+      "id": "D-004",
+      "kind": "decision",
+      "state": "proposed",
+      "title": "(sensitive)",
+      "deadline": "",
+      "expires": "",
+      "fallback": "",
+      "accountable": "",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": true,
+      "assumption": ""
+    },
+    {
+      "gid": "atlas/Q-001",
+      "project": "atlas",
+      "id": "Q-001",
+      "kind": "question",
+      "state": "pending",
+      "title": "Should offline maps include satellite tiles?",
+      "deadline": "2026-12-15",
+      "expires": "",
+      "fallback": "Streets only",
+      "accountable": "",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": "No, streets only"
+    },
+    {
+      "gid": "atlas/N-001",
+      "project": "atlas",
+      "id": "N-001",
+      "kind": "need",
+      "state": "pending",
+      "title": "Read access to the tiles bucket",
+      "deadline": "",
+      "expires": "2026-12-31",
+      "fallback": "",
+      "accountable": "Ana",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": ""
+    },
+    {
+      "gid": "harbor/D-001",
+      "project": "harbor",
+      "id": "D-001",
+      "kind": "decision",
+      "state": "proposed",
+      "title": "Nightly backups to object storage",
+      "deadline": "2026-11-30",
+      "expires": "",
+      "fallback": "Keep the weekly tarball",
+      "accountable": "",
+      "overdue": true,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": ""
+    },
+    {
+      "gid": "harbor/Q-001",
+      "project": "harbor",
+      "id": "Q-001",
+      "kind": "question",
+      "state": "pending",
+      "title": "Keep backups for 30 or 90 days?",
+      "deadline": "",
+      "expires": "",
+      "fallback": "",
+      "accountable": "",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": "30 days"
+    },
+    {
+      "gid": "harbor/N-001",
+      "project": "harbor",
+      "id": "N-001",
+      "kind": "need",
+      "state": "pending",
+      "title": "Storage credentials",
+      "deadline": "",
+      "expires": "",
+      "fallback": "",
+      "accountable": "Ana",
+      "overdue": false,
+      "expired": false,
+      "answer": "",
+      "sensitive": false,
+      "assumption": ""
+    }
+  ],
+  "health": [
+    {
+      "project": "atlas",
+      "severity": "warning",
+      "message": "R-002 has no source"
+    },
+    {
+      "project": "atlas",
+      "severity": "warning",
+      "message": "D-001 has high impact and its visual explanation is draft"
+    },
+    {
+      "project": "atlas",
+      "severity": "info",
+      "message": "D-002 has no plain-language summary"
+    },
+    {
+      "project": "atlas",
+      "severity": "info",
+      "message": "D-003 has no plain-language summary"
+    },
+    {
+      "project": "atlas",
+      "severity": "info",
+      "message": "D-004 has no plain-language summary"
+    },
+    {
+      "project": "atlas",
+      "severity": "warning",
+      "message": "NOW.md (2026-12-06) is older than the last session (2026-12-07)"
+    },
+    {
+      "project": "harbor",
+      "severity": "info",
+      "message": "D-001 has no plain-language summary"
+    }
+  ],
+  "stats": {
+    "days": 14,
+    "projects": {
+      "atlas": {
+        "conversations": 2,
+        "with_work": 1,
+        "logged": 1,
+        "work_unlogged": 1,
+        "reminders": 1,
+        "ignored": 0
+      }
+    }
+  }
 }

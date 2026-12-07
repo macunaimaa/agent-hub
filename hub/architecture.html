@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent hub: architecture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* layout: fixed index on the left + reading column; color carries meaning: teal = guaranteed by code, amber = depends on the model, red = not saved */
+:root{
+  --paper:#f4f5f2; --surface:#ffffff; --ink:#18212b; --muted:#5b6672; --rule:#dde1dc;
+  --det:#0e6e6a; --det-soft:#e1efed; --prob:#9a6412; --prob-soft:#f6ecd9; --lost:#a63d2a; --lost-soft:#f6e3de;
+  --code-bg:#eceee9;
+  --f-display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --paper:#11161b; --surface:#171e25; --ink:#e3e8ec; --muted:#97a3ae; --rule:#2a333c;
+  --det:#4fbdb4; --det-soft:#15302f; --prob:#e0a54a; --prob-soft:#33281a; --lost:#e57d66; --lost-soft:#3a201b;
+  --code-bg:#1e262e; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --paper:#11161b; --surface:#171e25; --ink:#e3e8ec; --muted:#97a3ae; --rule:#2a333c;
+  --det:#4fbdb4; --det-soft:#15302f; --prob:#e0a54a; --prob-soft:#33281a; --lost:#e57d66; --lost-soft:#3a201b;
+  --code-bg:#1e262e; color-scheme:dark;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 var(--f-body)}
+a{color:var(--det);text-underline-offset:3px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--det);outline-offset:2px;border-radius:3px}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px;max-width:1180px;margin:0 auto;padding:40px 24px 120px}
+nav{position:sticky;top:24px;align-self:start;font-size:14px}
+nav p{font:600 12px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+nav ol{list-style:none;margin:0;padding:0;display:grid;gap:6px;counter-reset:n}
+nav li{counter-increment:n}
+nav a{color:var(--ink);text-decoration:none;display:flex;gap:8px}
+nav a::before{content:counter(n,decimal-leading-zero);font:12px/1.9 var(--f-mono);color:var(--muted)}
+nav a:hover{color:var(--det)}
+main{min-width:0;max-width:820px}
+header.top{border-bottom:2px solid var(--ink);padding-bottom:20px;margin-bottom:8px}
+h1{font:600 44px/1.05 var(--f-display);margin:0 0 12px;letter-spacing:-.01em;text-wrap:balance}
+.lede{font-size:19px;color:var(--muted);max-width:62ch;margin:0}
+.meta{font:13px var(--f-mono);color:var(--muted);margin-top:14px}
+section{padding-top:36px;scroll-margin-top:16px}
+h2{font:600 28px/1.15 var(--f-display);margin:0 0 12px;text-wrap:balance}
+h3{font:600 19px/1.3 var(--f-display);margin:28px 0 8px}
+p,li{max-width:68ch}
+code,kbd{font:14px var(--f-mono);background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{font:13.5px/1.55 var(--f-mono);background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow-x:auto;margin:12px 0}
+pre code{background:none;padding:0;font-size:inherit}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 4px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12.5px/1 var(--f-body);padding:5px 9px;border-radius:999px;white-space:nowrap}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.det{color:var(--det);background:var(--det-soft)}
+.prob{color:var(--prob);background:var(--prob-soft)}
+.lost{color:var(--lost);background:var(--lost-soft)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:14px 16px}
+.card h4{font:600 15px/1.3 var(--f-display);margin:0 0 6px}
+.card p{font-size:14.5px;margin:0;color:var(--muted)}
+.card.det-b{border-top:3px solid var(--det)}.card.prob-b{border-top:3px solid var(--prob)}.card.lost-b{border-top:3px solid var(--lost)}
+.fig{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:14px;margin:18px 0;overflow-x:auto}
+.fig svg{display:block;width:100%;min-width:760px;height:auto}
+.fig figcaption{font-size:13.5px;color:var(--muted);margin-top:8px}
+.tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--rule);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-top:1px solid var(--rule)}
+thead th{border-top:0;font:600 12px/1.3 var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--code-bg)}
+td:first-child{font-weight:500}
+td code{font-size:13px}
+.steps{list-style:none;margin:16px 0;padding:0;display:grid;gap:0;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:44px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--rule);max-width:none}
+.steps li::before{content:counter(s);font:600 20px/1 var(--f-display);color:var(--muted);padding-top:4px}
+.steps .who{display:flex;gap:8px;align-items:center;margin-bottom:4px;flex-wrap:wrap}
+.steps b{font-family:var(--f-display);font-size:16px}
+.steps p{margin:2px 0 0;font-size:15px}
+.phase{font:600 12px/1 var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:22px 0 4px}
+.note{border-left:3px solid var(--prob);background:var(--prob-soft);padding:10px 14px;border-radius:0 8px 8px 0;margin:16px 0;font-size:15px}
+.note.det-n{border-color:var(--det);background:var(--det-soft)}
+.note.lost-n{border-color:var(--lost);background:var(--lost-soft)}
+.note p{margin:0}
+details{background:var(--surface);border:1px solid var(--rule);border-radius:10px;padding:10px 14px;margin:10px 0}
+summary{cursor:pointer;font-weight:600;font-family:var(--f-display)}
+.tree{font:13.5px/1.6 var(--f-mono);background:var(--code-bg);padding:14px 16px;border-radius:8px;overflow-x:auto;white-space:pre;margin:12px 0}
+.tree .c{color:var(--muted)}
+footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--rule);font-size:13.5px;color:var(--muted)}
+@media (max-width:900px){.wrap{grid-template-columns:1fr;gap:16px}nav{position:static}nav ol{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:1fr}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Sections">
+  <p>Architecture</p>
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    <li><a href="#overview">Overview</a></li>
+    <li><a href="#components">Components</a></li>
+    <li><a href="#cycle">Life of a conversation</a></li>
+    <li><a href="#guarantees">Guaranteed or not</a></li>
+    <li><a href="#saved">What is saved and what is lost</a></li>
+    <li><a href="#files">Anatomy of the files</a></li>
+    <li><a href="#context">What the agent sees</a></li>
+    <li><a href="#stop">The Stop reminder</a></li>
+    <li><a href="#expect">What to expect</a></li>
+    <li><a href="#failures">Failure modes</a></li>
+    <li><a href="#security">Data and security</a></li>
+    <li><a href="#commands">Commands</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="top">
+  <h1>Agent hub: how it works inside</h1>
+  <p class="lede">A local record, per project, of what agents decided, needed, obtained, and asked. The hooks load the context and ask for the record. The model writes the content.</p>
+  <p class="meta">v0.2 · ~/hub · Claude Code and Codex with hooks; other clients through instructions or the MCP server</p>
+  <div class="legend" aria-label="Color legend">
+    <span class="chip det">guaranteed by code (hook)</span>
+    <span class="chip prob">depends on the model following instructions</span>
+    <span class="chip lost">not saved by the hub</span>
+  </div>
+</header>
+
+<section id="summary">
+  <h2>Summary</h2>
+  <p>The hub solves two problems. The agent starts each conversation from zero, and you cannot find later what was decided. The solution has three parts. The color of each part says how much you can trust it.</p>
+  <div class="cards">
+    <div class="card det-b"><h4>Load context</h4><p>At the start of every conversation in a folder linked to a project, the hook injects the current state of the project. It does not depend on the model remembering.</p></div>
+    <div class="card prob-b"><h4>Write records</h4><p>The model decides what is a decision, a result, a question, or a need, and writes it with <code>hub record</code>. This part needs judgment, so it is the least guaranteed.</p></div>
+    <div class="card det-b"><h4>Remind and measure</h4><p>If files changed and the log did not, the stop hook reminds the agent once. Each start and stop becomes an event, and <code>hub stats</code> shows the real adherence.</p></div>
+  </div>
+  <p>The hub is a curated record. It does not copy conversation transcripts, it does not sync machines, and it does not check that what the agent wrote is true.</p>
+</section>
+
+<section id="overview">
+  <h2>Overview</h2>
+  <p>All the components live on your computer. The CLI makes no network calls.</p>
+  <figure class="fig">
+    <svg viewBox="0 0 960 520" role="img" aria-label="Hooks connect the agents to the project files in the hub">
+      <defs>
+        <marker id="a-det" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--det)"/></marker>
+        <marker id="a-prob" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--prob)"/></marker>
+        <marker id="a-mut" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+      </defs>
+      <g font-family="IBM Plex Sans, system-ui, sans-serif" font-size="13" fill="var(--ink)">
+        <!-- You -->
+        <rect x="20" y="24" width="210" height="64" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/>
+        <text x="125" y="51" text-anchor="middle" font-weight="600" font-size="15">You</text>
+        <text x="125" y="70" text-anchor="middle" fill="var(--muted)" font-size="12">read the app, answer questions</text>
+        <!-- repo -->
+        <rect x="20" y="128" width="210" height="64" rx="8" fill="var(--surface)" stroke="var(--muted)"/>
+        <text x="125" y="154" text-anchor="middle" font-weight="600">Working folder or repo</text>
+        <text x="125" y="174" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12" fill="var(--muted)">.hub → project name</text>
+        <!-- agents -->
+        <rect x="20" y="248" width="210" height="248" rx="10" fill="none" stroke="var(--muted)" stroke-dasharray="4 4"/>
+        <text x="36" y="272" font-weight="600" font-size="14">Agents</text>
+        <rect x="36" y="286" width="178" height="52" rx="7" fill="var(--det-soft)" stroke="var(--det)"/>
+        <text x="125" y="308" text-anchor="middle" font-weight="600">Claude Code</text>
+        <text x="125" y="326" text-anchor="middle" font-size="12" fill="var(--muted)">hooks active</text>
+        <rect x="36" y="348" width="178" height="52" rx="7" fill="var(--det-soft)" stroke="var(--det)"/>
+        <text x="125" y="370" text-anchor="middle" font-weight="600">Codex CLI</text>
+        <text x="125" y="388" text-anchor="middle" font-size="12" fill="var(--muted)">hooks once trusted in /hooks</text>
+        <rect x="36" y="410" width="178" height="52" rx="7" fill="var(--prob-soft)" stroke="var(--prob)"/>
+        <text x="125" y="432" text-anchor="middle" font-weight="600">Cowork, bots</text>
+        <text x="125" y="450" text-anchor="middle" font-size="12" fill="var(--muted)">no hooks: instructions, MCP</text>
+        <!-- hooks -->
+        <rect x="340" y="250" width="240" height="150" rx="10" fill="var(--surface)" stroke="var(--det)" stroke-width="2"/>
+        <text x="460" y="276" text-anchor="middle" font-weight="600" font-size="15">hub.py (hooks)</text>
+        <text x="360" y="304" font-family="IBM Plex Mono, monospace" font-size="12.5">hook start</text>
+        <text x="360" y="322" font-size="12" fill="var(--muted)">finds the project, logs an event,</text>
+        <text x="360" y="338" font-size="12" fill="var(--muted)">prints the [hub] context</text>
+        <text x="360" y="362" font-family="IBM Plex Mono, monospace" font-size="12.5">hook stop</text>
+        <text x="360" y="380" font-size="12" fill="var(--muted)">asks for the log, rebuilds index</text>
+        <!-- protocol -->
+        <rect x="340" y="432" width="240" height="64" rx="8" fill="var(--surface)" stroke="var(--prob)"/>
+        <text x="460" y="458" text-anchor="middle" font-weight="600">PROTOCOL.md</text>
+        <text x="460" y="477" text-anchor="middle" font-size="12" fill="var(--muted)">+ block in CLAUDE.md and AGENTS.md</text>
+        <!-- index -->
+        <rect x="690" y="24" width="250" height="64" rx="8" fill="var(--surface)" stroke="var(--ink)"/>
+        <text x="815" y="51" text-anchor="middle" font-weight="600">Agent Hub app, index.html</text>
+        <text x="815" y="70" text-anchor="middle" font-size="12" fill="var(--muted)">read hub snapshot (hub open)</text>
+        <!-- project -->
+        <rect x="690" y="128" width="250" height="236" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/>
+        <text x="706" y="152" font-weight="600" font-family="IBM Plex Mono, monospace" font-size="13">~/hub/&lt;project&gt;/</text>
+        <g font-family="IBM Plex Mono, monospace" font-size="12.5">
+          <text x="714" y="180">NOW.md</text><text x="836" y="180" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">where it stopped</text>
+          <text x="714" y="204">decisions.md</text><text x="836" y="204" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">D-</text>
+          <text x="714" y="228">needs.md</text><text x="836" y="228" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">N-</text>
+          <text x="714" y="252">results.md</text><text x="836" y="252" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">R-</text>
+          <text x="714" y="276">questions.md</text><text x="836" y="276" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">Q-</text>
+          <text x="714" y="300">sessions/</text><text x="836" y="300" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">log per conversation</text>
+          <text x="714" y="324">viz/</text><text x="836" y="324" fill="var(--muted)" font-family="IBM Plex Sans, sans-serif" font-size="12">HTML</text>
+        </g>
+        <!-- state -->
+        <rect x="690" y="396" width="250" height="64" rx="8" fill="var(--surface)" stroke="var(--det)"/>
+        <text x="815" y="422" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12.5">.state/  .events.jsonl</text>
+        <text x="815" y="442" text-anchor="middle" font-size="12" fill="var(--muted)">who started, when, whether it logged</text>
+      </g>
+      <!-- connections -->
+      <g fill="none" stroke-width="1.6">
+        <path d="M230 56H682" stroke="var(--muted)" marker-end="url(#a-mut)"/>
+        <path d="M230 100H760V120" stroke="var(--muted)" stroke-dasharray="5 4" marker-end="url(#a-mut)"/>
+        <path d="M230 302H332" stroke="var(--det)" marker-end="url(#a-det)"/>
+        <path d="M340 372H238" stroke="var(--det)" marker-end="url(#a-det)"/>
+        <path d="M230 168H318V270H332" stroke="var(--muted)" marker-end="url(#a-mut)"/>
+        <path d="M580 300H682" stroke="var(--det)" marker-end="url(#a-det)"/>
+        <path d="M580 384H640V428H682" stroke="var(--det)" marker-end="url(#a-det)"/>
+        <path d="M200 248V220H660V236H682" stroke="var(--prob)" stroke-dasharray="6 4" marker-end="url(#a-prob)"/>
+        <path d="M340 466H238" stroke="var(--prob)" stroke-dasharray="6 4" marker-end="url(#a-prob)"/>
+      </g>
+      <g font-family="IBM Plex Sans, system-ui, sans-serif" font-size="11.5">
+        <text x="456" y="48" text-anchor="middle" fill="var(--muted)">opens and reads</text>
+        <text x="456" y="93" text-anchor="middle" fill="var(--muted)">answers in the app or after the → in questions.md</text>
+        <text x="236" y="294" fill="var(--det)">event + JSON</text>
+        <text x="244" y="390" fill="var(--det)">[hub] / reminder</text>
+        <text x="312" y="200" text-anchor="end" fill="var(--muted)">cwd</text>
+        <text x="590" y="292" fill="var(--det)">reads state</text>
+        <text x="590" y="410" fill="var(--det)">writes</text>
+        <text x="480" y="212" text-anchor="middle" fill="var(--prob)">hub record: D/N/R/Q, conversation log, viz</text>
+        <text x="244" y="484" fill="var(--prob)">instructions</text>
+      </g>
+    </svg>
+    <figcaption>Code runs the teal lines every time. The dashed amber lines depend on the model following the instructions. Clients without hooks get only the instructions, or the MCP server.</figcaption>
+  </figure>
+</section>
+
+<section id="components">
+  <h2>Components</h2>
+  <p>Fourteen parts. All except the app are text files that you can open and edit.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Part</th><th>Where it lives</th><th>Who writes it</th><th>Who reads it</th><th>Role</th></tr></thead>
+    <tbody>
+      <tr><td><code>hub.py</code></td><td><code>~/hub/hub.py</code> (+ <code>~/.local/bin/hub</code>, or <code>hub.cmd</code> on Windows)</td><td>install</td><td>hooks, you</td><td>The CLI, the two hooks, and the MCP server. It uses only the standard library of Python 3.9+.</td></tr>
+      <tr><td>Start hook</td><td><code>~/.claude/settings.json</code>, <code>~/.codex/hooks.json</code></td><td>install</td><td>Claude Code, Codex</td><td>Runs <code>hub hook start</code> on SessionStart: start, resume, <code>/clear</code>, and compaction.</td></tr>
+      <tr><td>Stop hook</td><td>the same files</td><td>install</td><td>Claude Code, Codex</td><td>Runs <code>hub hook stop</code> at the end of each agent turn.</td></tr>
+      <tr><td>Global block</td><td><code>~/.claude/CLAUDE.md</code>, <code>~/.codex/AGENTS.md</code></td><td>install</td><td>the model</td><td>One paragraph: if the context has <code>[hub]</code> lines, record following the protocol.</td></tr>
+      <tr><td><code>PROTOCOL.md</code></td><td><code>~/hub/</code></td><td>you</td><td>the model, when it writes</td><td>What to record, where, and in which format. It is the one place to change the behavior.</td></tr>
+      <tr><td>MCP server</td><td><code>hub mcp</code>, registered in Claude Code and Codex</td><td>install</td><td>agents without hooks</td><td>Tools <code>record_decision</code> and <code>list_pending</code> over stdio.</td></tr>
+      <tr><td><code>.hub</code></td><td>root of the working folder</td><td><code>hub adopt</code>, <code>hub link</code></td><td>hooks</td><td>One line with the project name. Without it, the hooks use the active project, if one is set. Otherwise they ignore the conversation.</td></tr>
+      <tr><td>Project files</td><td><code>~/hub/&lt;project&gt;/</code></td><td>the model, through <code>hub record</code> (you can also edit them)</td><td>hooks, app, dashboard, you</td><td>The record itself: 5 Markdown files, <code>sessions/</code>, and <code>viz/</code>.</td></tr>
+      <tr><td><code>annotations.jsonl</code></td><td><code>~/hub/&lt;project&gt;/</code></td><td>the app and agents, through <code>hub annotate</code> and <code>hub reply</code></td><td>start hook, app</td><td>Your comments and the agents' replies. Append-only.</td></tr>
+      <tr><td><code>.state/&lt;id&gt;</code></td><td><code>~/hub/.state/</code></td><td>start hook</td><td>stop hook, stats</td><td>Per conversation: start time, agent, project, repo root, and log name.</td></tr>
+      <tr><td><code>.events.jsonl</code></td><td><code>~/hub/</code></td><td>both hooks</td><td><code>hub stats</code></td><td>One line per event: <code>start</code>, <code>stop_ok</code>, <code>stop_block</code>, <code>hook_error</code>.</td></tr>
+      <tr><td><code>index.html</code></td><td><code>~/hub/</code></td><td>stop hook, <code>hub open</code></td><td>you</td><td>HTML dashboard: needs you, projects, timeline, adherence, health.</td></tr>
+      <tr><td>Agent Hub app</td><td><code>app/desktop</code> in the repository</td><td>you install it</td><td>you</td><td>Reads <code>hub snapshot</code> and writes only through CLI commands. See <code>SPEC.md</code>.</td></tr>
+      <tr><td>Permissions</td><td><code>additionalDirectories</code> (Claude), <code>writable_roots</code> (Codex)</td><td>install</td><td>the agents</td><td>Let the agent write in <code>~/hub</code> without a permission prompt each time and without hitting the sandbox.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="cycle">
+  <h2>Life of a conversation</h2>
+  <p>Example: you open Claude Code in the pilot repo, ask for a change, the agent edits code, and you close it. The next day, you open Codex in the same repo.</p>
+
+  <p class="phase">Conversation A</p>
+  <ol class="steps">
+    <li><div><div class="who"><b>Start</b><span class="chip det">hook</span></div><p>Claude Code fires SessionStart with <code>session_id</code> and <code>cwd</code>. <code>hub.py</code> walks up from <code>cwd</code> looking for <code>.hub</code>, finds the project, and creates <code>.state/&lt;id&gt;</code> with the start time and the log name (<code>sessions/2026-11-19_claude-1a2b3c4d.md</code>). It logs a <code>start</code> event.</p></div></li>
+    <li><div><div class="who"><b>Context injected</b><span class="chip det">hook</span></div><p>What the hook prints becomes model context before your first message: the project, the log path, <code>NOW.md</code>, comments in the agent queue, your answers not yet applied, pending records, recent accepted decisions, and the last conversation. See <a href="#context">the example</a>.</p></div></li>
+    <li><div><div class="who"><b>Work</b><span class="chip prob">model</span></div><p>The agent works. By the protocol, when it makes a decision or gets a result, it records it right away with <code>hub record</code>. Every agent decision starts as <code>proposed</code>. If the agent has a question, it records the assumption it made and continues.</p></div></li>
+    <li><div><div class="who"><b>End of turn</b><span class="chip det">hook</span></div><p>Stop fires. The hook lists the changed files in the repo (<code>git status</code>) and compares their times with the last log entry of this conversation. If the code changed after the log, it blocks the stop once, with a message that says what to record and where.</p></div></li>
+    <li><div><div class="who"><b>Record requested</b><span class="chip prob">model</span></div><p>The agent receives the reminder as a continuation, writes the <code>### HH:MM</code> block in the log and the missing records, and stops. If it ignores the reminder, the second stop goes through (<code>stop_hook_active</code> prevents a loop) and the event counts as an ignored reminder.</p></div></li>
+    <li><div><div class="who"><b>Dashboard</b><span class="chip det">hook</span></div><p>On the stop that goes through, the hook rebuilds <code>index.html</code> and logs <code>stop_ok</code>, with whether there was work and whether the log exists.</p></div></li>
+  </ol>
+
+  <p class="phase">Between conversations</p>
+  <ol class="steps" start="7">
+    <li><div><div class="who"><b>You</b><span class="chip prob">you</span></div><p>The app shows question Q-001 and decision D-001 in <strong>Needs you</strong>. You accept D-001 and answer Q-001. You can also answer in <code>questions.md</code> after the <code>→</code>.</p></div></li>
+  </ol>
+
+  <p class="phase">Conversation B, another agent</p>
+  <ol class="steps" start="8">
+    <li><div><div class="who"><b>Start</b><span class="chip det">hook</span></div><p>Codex fires SessionStart in the same repo. The injected context already has your answer as "not applied yet", decision D-001 as accepted, and conversation A as the last logged one. Codex starts knowing what Claude did.</p></div></li>
+    <li><div><div class="who"><b>Apply the answer</b><span class="chip prob">model</span></div><p>By the protocol, the agent applies the answer and marks <code>[x]</code>. If it does not, the answer shows again in the next conversation. That is visible and harmless.</p></div></li>
+  </ol>
+  <div class="note det-n"><p>This flow ran in a simulation, with the hook JSON passed by hand and no real model: injection, reminder, release without a loop, a folder without <code>.hub</code> ignored, an answer that shows again in the next conversation, and the count in <code>hub stats</code>. What remains to measure is the model's behavior. The pilot is for that.</p></div>
+</section>
+
+<section id="guarantees">
+  <h2>Guaranteed or dependent on the model</h2>
+  <p>This is the most important table. Anything amber can fail without an error, and that is what the pilot measures.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Behavior</th><th>Type</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>The project context arrives at the start of the conversation</td><td><span class="chip det">guaranteed</span></td><td>SessionStart hook, in a folder with <code>.hub</code> or with an active project, with the hooks installed (and trusted in Codex).</td></tr>
+      <tr><td>The context comes back after compaction or <code>/clear</code></td><td><span class="chip det">guaranteed</span></td><td>Claude Code also fires SessionStart in those cases, and the hook reuses the same state.</td></tr>
+      <tr><td>A reminder when code changes without a log</td><td><span class="chip det">guaranteed</span></td><td>Comparison of file times. One reminder per stop.</td></tr>
+      <tr><td>A record of who started and whether they logged</td><td><span class="chip det">guaranteed</span></td><td><code>.events.jsonl</code>, written by the hooks.</td></tr>
+      <tr><td>Next free ID, <code>project:</code> field, decisions start as <code>proposed</code></td><td><span class="chip det">guaranteed</span></td><td>When the agent uses <code>hub record</code> or the MCP server.</td></tr>
+      <tr><td>Dashboard and app up to date</td><td><span class="chip det">guaranteed</span></td><td>The dashboard is rebuilt on every stop that goes through and on <code>hub open</code>. The app watches the hub folder.</td></tr>
+      <tr><td>The agent recognizes a decision</td><td><span class="chip prob">model</span></td><td>Judgment. No hook knows what a decision is.</td></tr>
+      <tr><td>Record at once, without the reminder</td><td><span class="chip prob">model</span></td><td>Instructions. The reminder is the safety net.</td></tr>
+      <tr><td>Correct format when the agent edits a file by hand</td><td><span class="chip prob">model</span></td><td>Instructions. <code>hub check</code> finds the errors later.</td></tr>
+      <tr><td>True content (reason, source)</td><td><span class="chip prob">model</span></td><td>Nothing checks it. The rules "why not recorded" and "source: not recorded" reduce invention, but only you can check.</td></tr>
+      <tr><td>Apply your answer and mark <code>[x]</code></td><td><span class="chip prob">model</span></td><td>Instructions. If it fails, the answer shows again in the next conversation.</td></tr>
+      <tr><td>Anything in a client without hooks</td><td><span class="chip prob">model</span></td><td>Only the instruction block applies there, plus the MCP server if the client supports it.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="saved">
+  <h2>What is saved and what is lost</h2>
+  <p>The hub keeps conclusions, not the whole reasoning. The raw transcript stays with the agent and expires.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Information</th><th>Destination</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Current state (goal, where it stopped, next step)</td><td><code>NOW.md</code></td><td><span class="chip prob">saved if the agent rewrites it</span></td></tr>
+      <tr><td>Decisions, with reason and rejected alternatives</td><td><code>decisions.md</code></td><td><span class="chip prob">saved if recorded</span></td></tr>
+      <tr><td>Results and numbers, with the source command</td><td><code>results.md</code></td><td><span class="chip prob">saved if recorded</span></td></tr>
+      <tr><td>Questions and the assumptions made</td><td><code>questions.md</code></td><td><span class="chip prob">saved if recorded</span></td></tr>
+      <tr><td>Dependencies and blockers</td><td><code>needs.md</code></td><td><span class="chip prob">saved if recorded</span></td></tr>
+      <tr><td>What was done in each turn that changed code</td><td><code>sessions/…md</code></td><td><span class="chip det">requested by the hook</span></td></tr>
+      <tr><td>HTML pages</td><td><code>viz/</code></td><td><span class="chip prob">saved if generated there</span></td></tr>
+      <tr><td>Your comments and the agents' replies</td><td><code>annotations.jsonl</code></td><td><span class="chip det">always, through the CLI</span></td></tr>
+      <tr><td>Who worked, when, and whether they logged</td><td><code>.events.jsonl</code></td><td><span class="chip det">always</span></td></tr>
+      <tr><td>Decisions made only in the conversation, with no file change</td><td>none</td><td><span class="chip lost">no reminder</span> The hook sees only files. Ask "record this".</td></tr>
+      <tr><td>Work outside the repo (a Slurm job, ssh, a database)</td><td>none</td><td><span class="chip lost">no reminder</span> The hook does not see it. It enters only if the agent records it.</td></tr>
+      <tr><td>Intermediate reasoning and failed attempts</td><td>agent transcript</td><td><span class="chip lost">outside the hub</span> It enters only as "alternatives" in a decision.</td></tr>
+      <tr><td>Full Claude Code transcript</td><td><code>~/.claude/projects/*.jsonl</code></td><td><span class="chip lost">deleted after 30 days</span> The default of <code>cleanupPeriodDays</code>.</td></tr>
+      <tr><td>Full Codex transcript</td><td><code>~/.codex/sessions/</code></td><td><span class="chip lost">outside the hub</span> The log keeps the ID to resume it.</td></tr>
+      <tr><td>Conversations in folders without <code>.hub</code> and no active project</td><td>none</td><td><span class="chip lost">ignored</span> on purpose</td></tr>
+      <tr><td>Secrets (tokens, passwords)</td><td>none</td><td><span class="chip lost">never</span> The protocol forbids them. The record says only that an access is needed.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note lost-n"><p>To keep Claude Code transcripts longer, add <code>"cleanupPeriodDays": 365</code> to <code>~/.claude/settings.json</code>. Transcripts are plain text and can hold secrets you pasted, so the hub does not change this setting for you.</p></div>
+</section>
+
+<section id="files">
+  <h2>Anatomy of the files</h2>
+  <div class="tree">~/hub/
+├── index.html                 <span class="c"># generated dashboard; do not edit</span>
+├── PROTOCOL.md                <span class="c"># rules for the agents; edit here</span>
+├── README.md                  <span class="c"># CLI manual</span>
+├── architecture.html          <span class="c"># this page</span>
+├── explanation-template.html  <span class="c"># base for high-impact explanation pages</span>
+├── hub.py
+├── _template/                 <span class="c"># base copy for new projects</span>
+├── .config.json               <span class="c"># owner, inbox folder</span>
+├── .events.jsonl              <span class="c"># 1 line per hook event</span>
+├── .state/&lt;session_id&gt;        <span class="c"># state per conversation</span>
+└── asr-pilot/
+    ├── NOW.md                 <span class="c"># rewritten; 8 lines at most</span>
+    ├── decisions.md           <span class="c"># append-only, D-001…</span>
+    ├── needs.md               <span class="c"># checklist, N-001…</span>
+    ├── results.md             <span class="c"># append-only, R-001…</span>
+    ├── questions.md           <span class="c"># checklist, Q-001…, your answer after the →</span>
+    ├── annotations.jsonl      <span class="c"># comments and replies, A-001…</span>
+    ├── sessions/2026-11-19_claude-1a2b3c4d.md
+    └── viz/2026-11-19_wer-by-accent.html</div>
+  <h3>Three rules that keep the record reliable</h3>
+  <p><b>Append-only.</b> Old entries are not rewritten. A decision that changed becomes a new one with <code>supersedes: D-003</code>, and the old one gets <code>status: superseded by D-009</code>. This prevents a known problem: records rewritten in silence that the agent then follows as if they were current.</p>
+  <p><b>Global IDs.</b> <code>hub record</code> picks the next free ID. Inside a project, cite <code>D-004</code>. Outside it, cite <code>asr-pilot/D-004</code>. IDs are how files, conversations, and commits refer to a record. A commit that applies a decision ends with the line <code>Decision: asr-pilot/D-004</code>.</p>
+  <p><b>No invention.</b> An unknown reason stays "why not recorded". An unknown origin becomes <code>source: not recorded</code>. An empty record is better than a plausible false one.</p>
+  <details><summary>Example decision</summary>
+<pre><code>## D-004 · 2026-11-19 · Use Parakeet instead of Whisper
+- project: asr-pilot
+- status: accepted
+- agent: claude
+- task: asr-pipeline
+- summary: audio transcription in European Portuguese gets fewer words wrong
+- context: Whisper large-v3 does not fit the latency budget
+- decision: move training and inference to Parakeet
+- why: Parakeet meets the latency budget on the same GPU
+- alternatives: Whisper distil — worse WER on PT-PT (estimate)
+- revisit if: Whisper ships a smaller model with equivalent WER
+- session: sessions/2026-11-19_claude-1a2b3c4d.md</code></pre></details>
+  <details><summary>Example question, before and after your answer</summary>
+<pre><code>- [ ] Q-005 · 2026-11-19 · Spell out numbers in the target text?
+  - project: asr-pilot
+  - assumption: yes, I spelled them out
+  - if wrong: redo preprocessing (~1h)
+  → yes, and dates too</code></pre>
+  <p>In the next conversation, the hook delivers this as an answer "not applied yet". The agent applies it and changes <code>[ ]</code> to <code>[x]</code>.</p></details>
+  <details><summary>Example conversation log</summary>
+<pre><code># 2026-11-19 · asr-pilot
+- agent: claude
+- conversation: 1a2b3c4d-…   (resume: claude --resume &lt;id&gt;)
+- task: preprocessing
+- project: asr-pilot
+- request: normalize transcripts before training
+
+### 10:41
+- done: util.py normalizes numbers; main.py calls it, so training reads spelled-out text
+- files: main.py, util.py
+- records: D-001, Q-001</code></pre></details>
+</section>
+
+<section id="context">
+  <h2>What the agent sees at the start</h2>
+  <p>The hook generates this text from the files. You can see the same text at any time with <code>hub context</code> in the folder.</p>
+<pre><code>[hub] This conversation belongs to hub project `asr-pilot` (~/hub/asr-pilot). Every record carries `project: asr-pilot`; outside the project, cite IDs as `asr-pilot/D-004`.
+[hub] Record with `hub record asr-pilot D|N|R|Q --title … --why …` (or the MCP tool record_decision). If nobody stated a reason, the field stays "why not recorded"; never invent a reason or a source. Rules: ~/hub/PROTOCOL.md.
+[hub] In the log, use one or two sentences: say what changed and which step, decision or person depends on it. …
+[hub] This conversation's log is ~/hub/asr-pilot/sessions/2026-11-20_codex-bbbb3333.md (it does not exist yet; …)
+[hub] Conversation id (goes in the log head, field `conversation:`): bbbb3333-4444
+
+# NOW — asr-pilot
+updated: 2026-11-19 · claude
+goal: normalization pipeline before fine-tuning
+left off: number normalization done
+next step: run the WER evaluation on the PT-PT set
+blocked by: nothing
+
+[hub] Answers from Ana not applied yet (apply them and mark [x] in questions.md):
+  asr-pilot/Q-001 Spell out dates too? → yes, dates in words too
+[hub] Most recent accepted decisions (details in decisions.md):
+  D-001 Spell numbers out in words
+[hub] Last logged conversation: 2026-11-19_claude-aaaa1111.md — normalize transcripts before training</code></pre>
+  <p>The size is limited on purpose: all of <code>NOW.md</code>, the comments in the agent queue, answers not applied yet, records past their deadline, up to 10 pending records, and the titles of the 8 most recent accepted decisions. The details stay in the files, which the agent opens when it needs them.</p>
+  <div class="note"><p>Why so little: a study from ETH Zurich (ICLR 2026) showed that agents follow instructions from context files well, but unnecessary context raises the cost by more than 20% and can lower the success rate. For that reason, the global block is one paragraph and applies only when there are <code>[hub]</code> lines.</p></div>
+</section>
+
+<section id="stop">
+  <h2>The Stop reminder</h2>
+  <p>This part turns "the agent should record" into "the agent is reminded when it did not record".</p>
+<pre><code>at the end of each turn:
+  state    = .state/&lt;session_id&gt;            # created at the start
+  if there is no project → let it stop
+  since    = max(conversation start, mtime of this conversation's log)
+  changed  = files in `git status --porcelain -uall` with mtime &gt; since
+             (no git: walk up to 5000 files, skipping .git, node_modules, venv…)
+  if changed and not stop_hook_active:
+      event stop_block
+      reply {"decision":"block","reason":"[hub] N project file(s) changed… Append a '### HH:MM' block to the log &lt;log&gt;…"}
+  else:
+      event stop_ok (changed, logged, forced)
+      rebuild index.html</code></pre>
+  <h3>Edge cases</h3>
+  <ul>
+    <li><b>Changes from before the conversation</b> do not count. The file must have changed after the start.</li>
+    <li><b>Your own edits in the editor during the conversation</b> also trigger the reminder. The agent can answer by logging that it did nothing in that turn.</li>
+    <li><b>Formatters and generated files</b> (builds, lockfiles that are not ignored) count as changes. Keep <code>.gitignore</code> up to date.</li>
+    <li><b>Active project without <code>.hub</code>:</b> the hook trusts only <code>git</code> and never walks the folder.</li>
+    <li><b>Loop:</b> it does not happen. On the second stop in a row, <code>stop_hook_active</code> is true and the hook lets the agent stop.</li>
+    <li><b>Hook error:</b> the hook catches every exception, logs a <code>hook_error</code> event, and the agent continues. The hub never blocks your work.</li>
+    <li><b>Timeout:</b> 15 s per hook. The normal case takes a fraction of a second.</li>
+  </ul>
+</section>
+
+<section id="expect">
+  <h2>What to expect in use</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Situation</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>A new conversation in the pilot repo</td><td>The agent already knows where you stopped, without your explanation. If it does not show that, the hooks are not running. Check with <code>hub stats</code>.</td></tr>
+      <tr><td>A turn that changes code</td><td>The agent records on its own, or gets a reminder and takes a short extra turn to record. You see this on screen.</td></tr>
+      <tr><td>A turn of conversation only</td><td>No reminder. If something important was decided, say "record this in the hub".</td></tr>
+      <tr><td>A question from the agent</td><td>It does not stop to ask. It records the assumption and continues. The question shows in <strong>Needs you</strong>.</td></tr>
+      <tr><td>A decision from the agent</td><td>It enters as <code>proposed</code> and shows in <strong>Needs you</strong> until you accept it or leave it pending.</td></tr>
+      <tr><td>Extra cost</td><td>Estimate: about 1k tokens of context per conversation and a few hundred tokens of writing per turn with work. The pilot measures the real number.</td></tr>
+      <tr><td>Another machine or the cluster</td><td>It does not show. The hub is local. If you put <code>~/hub</code> in a synced folder (Syncthing), the records travel. Install the hooks on each machine.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>What it does not do</h3>
+  <ul>
+    <li>It does not summarize transcripts. Hooks run shell commands, not the model.</li>
+    <li>It does not guarantee that the content is true. A weekly review of the new decisions is your part.</li>
+    <li>It does not coordinate two agents that write to the same project at the same time. <code>hub record</code> takes a file lock for the ID, but a hand edit can still produce a duplicate ID, which <code>hub check</code> reports.</li>
+  </ul>
+</section>
+
+<section id="failures">
+  <h2>Failure modes and how you notice them</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Failure</th><th>Symptom</th><th>How to detect it</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Codex hooks not trusted</td><td>Codex starts without context</td><td><code>hub stats</code> shows no Codex conversations</td><td>Run <code>/hooks</code> in Codex and trust both hooks</td></tr>
+      <tr><td>Folder without <code>.hub</code></td><td>Nothing injected</td><td><code>hub context</code> says no project is linked</td><td><code>hub link &lt;project&gt;</code> or <code>hub adopt &lt;project&gt;</code></td></tr>
+      <tr><td>Wrong format</td><td>The item disappears from the app and the dashboard</td><td><code>hub check</code> and the Health section</td><td>Fix it by hand. If it repeats, adjust <code>PROTOCOL.md</code>.</td></tr>
+      <tr><td>The agent ignores the reminder</td><td>A turn with work and no log</td><td><strong>Unlogged sessions</strong> in the app, and the "work without a log" and "ignored reminders" columns</td><td>If it passes 1 in 5, make the rule or the message stricter</td></tr>
+      <tr><td>A decision only in the conversation</td><td>The decision does not show</td><td>Weekly review</td><td>Ask for the record at once</td></tr>
+      <tr><td>An inaccurate or invented record</td><td>A reason you do not recognize</td><td>Weekly review of new D- records</td><td>Correct it with a new decision that supersedes it</td></tr>
+      <tr><td>Growing context</td><td>More expensive conversations</td><td>Many pending records</td><td>Accept or supersede old records. The hook injects at most 10 pending records and 8 decision titles.</td></tr>
+      <tr><td>Two agents at the same time</td><td>Duplicate IDs</td><td><code>hub check</code> reports an error</td><td>One agent per project at a time</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="security">
+  <h2>Data and security</h2>
+  <ul>
+    <li>Everything is local, in plain text, under <code>~/hub</code>. <code>hub.py</code> imports no network module.</li>
+    <li>The install saves a <code>.bak-hub</code> backup of each configuration file it changes and keeps your existing hooks.</li>
+    <li>Codex requires you to review and trust new or changed hooks. That is a protection, not a bug.</li>
+    <li><code>~/hub</code> is not a git repository by default. A <code>git init</code> there gives a full history of the record. We recommend it.</li>
+    <li>The protocol forbids writing secrets. The record says only that an access is needed (N-) and who owns it. Records that touch personal data, a client, or money carry <code>sensitive: yes</code>, and the app hides them until you click <strong>Show</strong>.</li>
+    <li>The app shows HTML pages in a sandboxed frame and serves only files inside the hub folder.</li>
+  </ul>
+</section>
+
+<section id="commands">
+  <h2>Commands</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><code>hub record &lt;project&gt; D|N|R|Q --title …</code></td><td>Writes a record with the next free ID. Decisions start as <code>proposed</code>.</td></tr>
+      <tr><td><code>hub status &lt;project&gt;/D-004 accepted</code></td><td>Changes the state of a record. It prints the previous state, so you can undo the change.</td></tr>
+      <tr><td><code>hub pending [project]</code></td><td>What waits for an answer, with deadline and fallback plan, as JSON.</td></tr>
+      <tr><td><code>hub mcp</code></td><td>MCP server over stdio with <code>record_decision</code> and <code>list_pending</code>.</td></tr>
+      <tr><td><code>hub open</code></td><td>Rebuilds and opens the dashboard.</td></tr>
+      <tr><td><code>hub me</code></td><td>What needs you, in the terminal.</td></tr>
+      <tr><td><code>hub adopt &lt;project&gt;</code> · <code>hub link &lt;project&gt;</code></td><td>Links the current folder to a project and creates the project if it does not exist. <code>adopt</code> also adds the agent instructions.</td></tr>
+      <tr><td><code>hub context</code></td><td>Shows exactly what the hook would inject in this folder. You can also paste it into a client without hooks.</td></tr>
+      <tr><td><code>hub stats [days]</code></td><td>Adherence: conversations, with work, logged, without a log, reminders, ignored.</td></tr>
+      <tr><td><code>hub check</code></td><td>Lint for records: repeated IDs, missing fields, HTML outside <code>viz/</code>, stale <code>NOW.md</code>.</td></tr>
+      <tr><td><code>hub id &lt;project&gt; D|N|R|Q</code></td><td>Next free ID.</td></tr>
+      <tr><td><code>hub new</code> · <code>hub ls</code> · <code>hub index</code></td><td>Create a project, list projects, rebuild the dashboard.</td></tr>
+      <tr><td><code>hub install [--dry-run]</code></td><td>Installs and configures. A second run updates without duplicating anything.</td></tr>
+      <tr><td><code>hub migrate [--dry-run]</code></td><td>Converts a v0.1 (Portuguese) hub to v0.2 names, after a full backup.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<footer>
+  Research basis: Gloaguen et al., "Evaluating AGENTS.md", ICLR 2026 · hook documentation for Claude Code and Codex CLI · Cline Memory Bank · the ADR practice (Nygard, 2011). Details, the pilot plan, and sources are in the design document.
+</footer>
+</main>
+</div>
+</body>
+</html>
