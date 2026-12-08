@@ -100,11 +100,11 @@ function EverythingView({ tab }: { tab: HomeTab }) {
   }
   const accept = (need: Need) => {
     advance(need)
-    void decide(need.gid, 'accepted', 'accepted')
+    void decide(need.gid, 'accepted', 'approved')
   }
   const leavePending = (need: Need) => {
     advance(need)
-    void decide(need.gid, 'pending', 'left pending')
+    void decide(need.gid, 'pending', 'postponed')
   }
   const open = (need: Need) => openLocation({ project: need.project, itemId: need.pending.id })
 
@@ -124,6 +124,8 @@ function EverythingView({ tab }: { tab: HomeTab }) {
       if (event.key === 'ArrowUp') return move(-1)
       const current = index >= 0 ? needs[index] : undefined
       if (event.key === 'Enter') {
+        // A focused button or link handles its own Enter (the Today button, a sidebar entry).
+        if (target?.closest('button, a, [role="button"]')) return
         if (!current) return move(1)
         open(current)
         event.preventDefault()
@@ -320,8 +322,8 @@ function EverythingView({ tab }: { tab: HomeTab }) {
 
         <HStack gap={4} align="center" className="ah-footer-hints">
           <KeyHint keys="↑ ↓" label="navigate" />
-          <KeyHint keys="A" label="accept" />
-          <KeyHint keys="P" label="leave pending" />
+          <KeyHint keys="A" label="approve" />
+          <KeyHint keys="P" label="postpone" />
           <KeyHint keys="↩" label="open" />
           <KeyHint keys="T" label="today" />
           <KeyHint keys={navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K'} label="search" />
@@ -412,7 +414,7 @@ function NeedCard({
             ) : (
               <>
                 {context && line('Context', context)}
-                {decision && line('Decision', decision)}
+                {decision && line('How', decision)}
                 {item && whyMissing(item) ? (
                   <HStack gap={1.5} align="center" className="ah-warning">
                     <Icon icon={I.AlertTriangle} size="sm" color="inherit" />
@@ -450,9 +452,9 @@ function NeedCard({
             {need.isProposal ? (
               <>
                 <Theme theme={acceptTheme()}>
-                  <Button variant="primary" label="Accept" icon={<Icon icon={I.Check} size="sm" />} onClick={onAccept} />
+                  <Button variant="primary" label="Approve" icon={<Icon icon={I.Check} size="sm" />} onClick={onAccept} />
                 </Theme>
-                <Button label="Leave pending" icon={<Icon icon={I.Hourglass} size="sm" />} onClick={onPending} />
+                <Button label="Postpone" icon={<Icon icon={I.Hourglass} size="sm" />} onClick={onPending} />
                 <Button variant="ghost" label="Details" onClick={onOpen} />
               </>
             ) : (

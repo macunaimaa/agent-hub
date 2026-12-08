@@ -5,7 +5,7 @@ import { STATUS_WORD } from '../domain/records'
 import { getApp, setStatus, undoLastStatus } from './store'
 import { UndoToast } from '../components/UndoToast'
 
-/** Accept / leave pending / etc. with an optimistic update and an Undo toast (also Ctrl/Cmd+Z). */
+/** Approve / postpone / etc. with an optimistic update and an Undo toast (also Ctrl/Cmd+Z). */
 export function useDecide() {
   const showToast = useToast()
   const flash = useCallback(

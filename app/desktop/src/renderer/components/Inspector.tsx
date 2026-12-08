@@ -6,6 +6,7 @@ import { DropdownMenu } from '@astryxdesign/core/DropdownMenu'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Icon } from '@astryxdesign/core/Icon'
 import { Text } from '@astryxdesign/core/Text'
+import { TextArea } from '@astryxdesign/core/TextArea'
 import { Theme } from '@astryxdesign/core/theme'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useRef, useState } from 'react'
@@ -23,7 +24,7 @@ import {
 import { recordIds } from '../domain/turn'
 import { projectThreads, threadsFor } from '../domain/threads'
 import { useDecide } from '../state/hooks'
-import { openLocation, useApp } from '../state/store'
+import { answerQuestion, openLocation, useApp } from '../state/store'
 import { acceptTheme } from '../theme'
 import { Inline } from './Inline'
 import { Outcome } from './Outcome'
@@ -52,6 +53,20 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
   const item = findItem(project, itemId)
   const threads = item ? threadsFor(project, item) : projectThreads(project)
   const scroller = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  // Opening a record moves keyboard focus into the panel; closing it returns focus to the record's row or card.
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+  }, [project.name, itemId])
+  const close = onClose
+    ? () => {
+        const entry = `${project.name}/${itemId ?? ''}`
+        onClose()
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(entry)}"] button, [data-need="${CSS.escape(item?.gid ?? '')}"] button`)?.focus(),
+        )
+      }
+    : undefined
   useEffect(() => {
     if (turn === undefined) return
     scroller.current?.querySelector(`[data-turn="${turn}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -68,10 +83,10 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
     : { type: 'project' as const, id: '', file: '', exact: '', prefix: '', suffix: '' }
 
   return (
-    <VStack gap={0} className="ah-inspector" key={`${project.name}|${item?.id ?? ''}`}>
-      {onClose && (
+    <VStack gap={0} className="ah-inspector" key={`${project.name}|${item?.id ?? ''}`} ref={panel} tabIndex={-1} aria-label={item ? `Details of ${item.gid}` : 'Project notes'}>
+      {close && (
         <HStack hAlign="end" className="ah-inspector-close">
-          <Button variant="ghost" size="sm" label="Hide details" icon={<Icon icon={I.ChevronRight} size="sm" />} onClick={onClose} />
+          <Button variant="ghost" size="sm" label="Back to the list" icon={<Icon icon={I.ArrowLeft} size="sm" />} onClick={close} />
         </HStack>
       )}
       <div className="ah-inspector-scroll" ref={scroller}>
@@ -79,6 +94,7 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
           {item ? (
             <>
               <ItemHeader project={project} item={item} />
+              {item.kind === 'question' && item.done !== true && <AnswerBox item={item} />}
               {item.kind !== 'viz' && <ItemFields project={project} item={item} turn={turn} />}
             </>
           ) : (
@@ -175,9 +191,48 @@ function LabeledSection({ glyph, title, children }: { glyph: React.ComponentType
   )
 }
 
+/** An open question: the owner answers here, and the agent applies the answer and closes it next session. */
+function AnswerBox({ item }: { item: Item }) {
+  const [text, setText] = useState(item.answer)
+  const [sending, setSending] = useState(false)
+  const send = async () => {
+    if (!text.trim()) return
+    setSending(true)
+    await answerQuestion(item.gid, text.trim())
+    setSending(false)
+  }
+  return (
+    <Card padding={4} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: 'var(--color-border-pink)' }}>
+      <VStack gap={2}>
+        <Text size="base" weight="bold">
+          Your answer
+        </Text>
+        <Text size="sm" className="ah-soft">
+          {item.answer
+            ? 'The agent applies it in the next conversation and closes the question. You can change it until then.'
+            : 'Answer here. The agent applies it in the next conversation and closes the question.'}
+        </Text>
+        <TextArea
+          label="Your answer"
+          isLabelHidden
+          value={text}
+          onChange={setText}
+          placeholder="Write your answer"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send()
+          }}
+        />
+        <HStack>
+          <Button variant="primary" label={item.answer ? 'Update answer' : 'Send answer'} icon={<Icon icon={I.Send} size="sm" />} isLoading={sending} isDisabled={!text.trim() || text.trim() === item.answer} onClick={() => void send()} />
+        </HStack>
+      </VStack>
+    </Card>
+  )
+}
+
 const STATE_OPTIONS: Array<{ state: RecordState; label: string; verb: string }> = [
-  { state: 'accepted', label: 'Accept', verb: 'accepted' },
-  { state: 'pending', label: 'Leave pending', verb: 'left pending' },
+  { state: 'accepted', label: 'Approve', verb: 'approved' },
+  { state: 'pending', label: 'Postpone', verb: 'postponed' },
   { state: 'proposed', label: 'Back to proposed', verb: 'back to proposed' },
   { state: 'unverified', label: 'Mark as unverified', verb: 'marked unverified' },
 ]
@@ -205,7 +260,7 @@ function DecisionActions({ project, item }: { project: Project; item: Item }) {
             </Text>
           </HStack>
           <Text size="sm" className="ah-soft">
-            It only holds once you accept. If you leave it pending, it leaves your queue and stays recorded.
+            It only holds once you approve it. If you postpone it, it leaves your queue and stays recorded.
           </Text>
           {item.explain.fallback && (
             <HStack gap={1.5} align="center">
@@ -217,9 +272,9 @@ function DecisionActions({ project, item }: { project: Project; item: Item }) {
           )}
           <HStack gap={2} wrap="wrap">
             <Theme theme={acceptTheme()}>
-              <Button variant="primary" label="Accept" icon={<Icon icon={I.Check} size="sm" />} isDisabled={busy} onClick={() => void run('accepted', 'accepted')} />
+              <Button variant="primary" label="Approve" icon={<Icon icon={I.Check} size="sm" />} isDisabled={busy} onClick={() => void run('accepted', 'approved')} />
             </Theme>
-            <Button label="Leave pending" icon={<Icon icon={I.Hourglass} size="sm" />} isDisabled={busy} onClick={() => void run('pending', 'left pending')} />
+            <Button label="Postpone" icon={<Icon icon={I.Hourglass} size="sm" />} isDisabled={busy} onClick={() => void run('pending', 'postponed')} />
           </HStack>
         </VStack>
       </Card>
@@ -331,7 +386,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
         </LabeledSection>
       )}
       <DecisionActions project={project} item={item} />
-      {item.answer && (
+      {item.answer && (item.kind !== 'question' || item.done === true) && (
         <LabeledSection glyph={I.CornerUpLeft} title="Your answer">
           <Text size="base">
             <Inline>{item.answer}</Inline>

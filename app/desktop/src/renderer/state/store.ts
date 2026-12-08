@@ -73,7 +73,8 @@ let state: AppState = {
   readMarks: {},
   welcomed: localStorage.getItem('hub.welcomed') === '1',
   layout: localStorage.getItem('hub.library.layout') === 'list' ? 'list' : 'grid',
-  todayOnly: localStorage.getItem('hub.todayOnly') === '1',
+  // Today is the first screen until the owner turns it off.
+  todayOnly: localStorage.getItem('hub.todayOnly') !== '0',
 }
 
 const listeners = new Set<() => void>()
@@ -95,10 +96,22 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 
 export const getApp = (): AppState => state
 
-export function toggleTodayOnly(): void {
-  const todayOnly = !state.todayOnly
+export function setTodayOnly(todayOnly: boolean): void {
   localStorage.setItem('hub.todayOnly', todayOnly ? '1' : '0')
   set({ todayOnly })
+}
+
+export const toggleTodayOnly = (): void => setTodayOnly(!state.todayOnly)
+
+/** The two home destinations: what happened today, and everything that waits for the owner. */
+export function showToday(): void {
+  setTodayOnly(true)
+  goHome()
+}
+
+export function showNeeds(): void {
+  setTodayOnly(false)
+  goHome()
 }
 
 // ---- owner preferences (per hub dir) -------------------------------------------------------------
@@ -298,6 +311,16 @@ export async function setStatus(gid: string, target: RecordState, label: string)
     return false
   }
   set({ error: null, lastChange: { gid, previous: result.value.previous, applied: target } })
+  return true
+}
+
+export async function answerQuestion(gid: string, text: string): Promise<boolean> {
+  const result = await window.hub.answer(gid, text)
+  if (!result.ok) {
+    set({ error: result.error })
+    return false
+  }
+  set({ error: null })
   return true
 }
 

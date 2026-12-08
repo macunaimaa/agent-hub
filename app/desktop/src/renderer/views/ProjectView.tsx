@@ -13,6 +13,7 @@ import type { Item, ItemKind, Project } from '@shared/model'
 import {
   entryMatches,
   groupByDay,
+  itemMatches,
   timelineEntries,
   type ActivityEntry,
   type Block,
@@ -67,10 +68,19 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
   const entries = useMemo(() => timelineEntries(project, outcomes, today, todayOnly), [project, outcomes, today, todayOnly])
   const bars = useMemo(() => dayBars(project), [project])
   const trimmed = query.trim()
-  const filtered = entries.filter((e) => (kind === null || e.item.kind === kind) && (trimmed === '' || entryMatches(e, trimmed)))
+  // A decision also matches through the results shown inside it, so "R-011" finds its block.
+  const resultHit = (e: (typeof entries)[number]) =>
+    e.item.kind === 'decision' && (outcomes.blocks.get(e.item.id)?.results.some((r) => itemMatches(r, trimmed)) ?? false)
+  const filtered = entries.filter(
+    (e) =>
+      (kind === null || e.item.kind === kind || (kind === 'result' && e.item.kind === 'decision' && (outcomes.blocks.get(e.item.id)?.results.length ?? 0) > 0)) &&
+      (trimmed === '' || entryMatches(e, trimmed) || resultHit(e)),
+  )
   const ghosts = !todayOnly && (kind === null || kind === 'session') && trimmed === '' ? project.unloggedSessions : []
   const days = useMemo(() => groupByDay(filtered, ghosts), [filtered, ghosts])
-  const counts = Map.groupBy(new Set(entries.map((e) => e.item)), (i) => i.kind)
+  // Results inside decision blocks count too: the Results chip shows every result on screen.
+  const shownItems = new Set(entries.flatMap((e) => [e.item, ...(e.item.kind === 'decision' ? (outcomes.blocks.get(e.item.id)?.results ?? []) : [])]))
+  const counts = Map.groupBy(shownItems, (i) => i.kind)
   const total = [...counts.values()].reduce((n, list) => n + list.length, 0)
   const activeDays = bars.filter((b) => b.status !== 'none').length
 
@@ -175,7 +185,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
           </EmptyHint>
         )}
         {days.map((day) => (
-          <DaySection key={day.id} day={day} project={project} outcomes={outcomes} today={today} selectedId={selectedId} selectedTurn={selectedTurn} />
+          <DaySection key={day.id} day={day} project={project} outcomes={outcomes} today={today} query={trimmed} selectedId={selectedId} selectedTurn={selectedTurn} />
         ))}
       </VStack>
     </div>
@@ -245,7 +255,7 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
   )
 }
 
-function DaySection({ day, project, outcomes, today, selectedId, selectedTurn }: { day: Day; project: Project; outcomes: Outcomes; today: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
+function DaySection({ day, project, outcomes, today, query, selectedId, selectedTurn }: { day: Day; project: Project; outcomes: Outcomes; today: string; query: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
   const [head, ...rest] = dayHeader(day.id, today).split(' · ')
   return (
     <VStack gap={0}>
@@ -277,7 +287,7 @@ function DaySection({ day, project, outcomes, today, selectedId, selectedTurn }:
             </HStack>
           )}
           {group.blocks.map((block) => (
-            <BlockRow key={blockKey(block)} block={block} project={project} outcomes={outcomes} today={today} selectedId={selectedId} selectedTurn={selectedTurn} />
+            <BlockRow key={blockKey(block)} block={block} project={project} outcomes={outcomes} today={today} query={query} selectedId={selectedId} selectedTurn={selectedTurn} />
           ))}
         </VStack>
       ))}
@@ -287,7 +297,7 @@ function DaySection({ day, project, outcomes, today, selectedId, selectedTurn }:
 
 const blockKey = (b: Block): string => (b.kind === 'entry' ? b.entry.key : b.kind === 'session' ? 's/' + b.entries[0]!.key : 'g/' + b.ghost.session)
 
-function BlockRow({ block, project, outcomes, today, selectedId, selectedTurn }: { block: Block; project: Project; outcomes: Outcomes; today: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
+function BlockRow({ block, project, outcomes, today, query, selectedId, selectedTurn }: { block: Block; project: Project; outcomes: Outcomes; today: string; query: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
   if (block.kind === 'ghost') {
     return (
       <div className="ah-row-gap">
@@ -296,10 +306,10 @@ function BlockRow({ block, project, outcomes, today, selectedId, selectedTurn }:
     )
   }
   if (block.kind === 'session') return <SessionCard entries={block.entries} project={project} selected={selectedId === block.entries[0]!.item.id} selectedTurn={selectedTurn} />
-  return <ItemRow entry={block.entry} project={project} outcomes={outcomes} today={today} selected={selectedId === block.entry.item.id} />
+  return <ItemRow entry={block.entry} project={project} outcomes={outcomes} today={today} query={query} selected={selectedId === block.entry.item.id} />
 }
 
-function ItemRow({ entry, project, outcomes, today, selected }: { entry: ActivityEntry; project: Project; outcomes: Outcomes; today: string; selected: boolean }) {
+function ItemRow({ entry, project, outcomes, today, query, selected }: { entry: ActivityEntry; project: Project; outcomes: Outcomes; today: string; query: string; selected: boolean }) {
   const { item } = entry
   const optimistic = useApp((s) => s.optimistic)
   const readMarks = useApp((s) => s.readMarks)
@@ -362,7 +372,7 @@ function ItemRow({ entry, project, outcomes, today, selected }: { entry: Activit
           <RowDetail item={item} />
         </VStack>
       </button>
-      {decisionBlock && <Outcome project={project} block={decisionBlock} state={state} today={today} />}
+      {decisionBlock && <Outcome project={project} block={decisionBlock} state={state} today={today} {...(query ? { highlight: (r: Item) => itemMatches(r, query) } : {})} />}
     </div>
   )
 }

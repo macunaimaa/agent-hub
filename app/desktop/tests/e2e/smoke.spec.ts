@@ -33,7 +33,9 @@ test.afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
-test('loads the hub and greets the owner', async () => {
+test('opens on Today, and Needs you greets the owner', async () => {
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
+  await page.locator('.ah-needs-entry:not(.ah-today-entry)').click()
   await expect(page.getByRole('heading', { level: 1 })).toContainText(/Good (morning|afternoon|evening|night), Ana\./)
   await expect(page.getByText('things are waiting for you')).toBeVisible()
   await expect(page.locator('[data-need="atlas/D-003"]')).toContainText('15-minute cache validity at peak hours')
@@ -42,9 +44,9 @@ test('loads the hub and greets the owner', async () => {
 test('accepts a proposal through the CLI, then undoes it', async () => {
   expect(statusOf('D-003')).toBe('proposed')
   const card = page.locator('[data-need="atlas/D-003"]')
-  await card.getByRole('button', { name: 'Accept', exact: true }).click()
+  await card.getByRole('button', { name: 'Approve', exact: true }).click()
 
-  await expect(page.getByText('atlas/D-003 accepted', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('atlas/D-003 approved', { exact: true }).first()).toBeVisible()
   await expect(page.locator('[data-need="atlas/D-003"]')).toHaveCount(0)
   await expect.poll(() => statusOf('D-003')).toBe('accepted')
 
@@ -78,10 +80,11 @@ test('searches the whole hub and opens a result', async () => {
 
 test('Today shows only what was decided and done today, and T turns it off', async () => {
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: /^Today$/ }).click()
-  await expect(page.getByRole('heading', { name: 'Today', exact: true }).first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Today$/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('.ah-today-entry').click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
+  await expect(page.locator('.ah-today-toggle')).toHaveAttribute('aria-pressed', 'true')
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('t')
-  await expect(page.getByRole('button', { name: /^Today$/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.ah-today-toggle')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.ah-needs-entry:not(.ah-today-entry)')).toHaveAttribute('aria-current', 'page')
 })

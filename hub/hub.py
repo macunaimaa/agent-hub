@@ -7,6 +7,7 @@ For agents
   hub record <project> D|N|R|Q --title T [--summary --decision --why --alternatives --assumptions --source
              --deadline --fallback --accountable --agent --expires --impact --sensitive …]
                              writes with the next free ID and an explicit `project:`; decisions start as proposed
+  hub answer <project/Q-001> <text>   the owner's answer to a question (the agent applies it and marks [x])
   hub pending [project]      what waits for an answer, with deadline and fallback plan (JSON)
   hub mcp                    MCP server (stdio): record_decision, list_pending
   hub inbox                  imports JSON records from the drop folder (cloud agents)
@@ -733,6 +734,37 @@ def set_status(value: str, new: str) -> dict:
             "previous": previous}
 
 
+def answer_question(value: str, text: str) -> dict:
+    """Writes the owner's answer after the `→` of an open question (the owner's one edit on a question).
+    The agent applies it at the next session and marks [x]."""
+    proj, ident = split_gid(value)
+    if ident[0] != "Q":
+        sys.exit("only questions (Q) take an answer; approve or postpone a decision with `hub status`")
+    text = one_line(text)
+    if not text:
+        sys.exit("empty answer")
+    path = at(HUB / proj, FILES["Q"])
+    if not path.exists():
+        sys.exit(f"record not found: {value}")
+    with file_lock(path), path.open("r+", encoding="utf-8") as fh:
+        lines = fh.read().splitlines()
+        head = next((i for i, line in enumerate(lines) if (m := RE_LINE.match(line)) and m[2] == ident), None)
+        if head is None:
+            sys.exit(f"record not found: {value}")
+        end = next((i for i in range(head + 1, len(lines)) if lines[i].strip() and not lines[i].startswith(" ")
+                    and not lines[i].strip().startswith("→")), len(lines))
+        arrow = next((i for i in range(head + 1, end) if lines[i].strip().startswith("→")), None)
+        if arrow is None:
+            lines.insert(end, f"  → {text}")
+        else:
+            lines[arrow] = f"  → {text}"
+        fh.seek(0)
+        fh.write("\n".join(lines) + "\n")
+        fh.truncate()
+    log_event(ev="answer", gid=value)
+    return {"gid": value, "state": "answered", "answer": text}
+
+
 def find_record(value: str) -> dict:
     proj, ident = split_gid(value)
     p = load(HUB / proj)
@@ -997,7 +1029,8 @@ def context_text(proj: str, session_file=None, sid: str = "") -> str:
              f"them with `hub record {proj} R --title … --value … --refers-to D-0xx` (MCP: record_decision, "
              f"record_result). Something only the owner can settle is a proposed decision with --assumptions and "
              f"--fallback. Needs (N) last one day. Keep each field to one or two short sentences; separate list "
-             f"items with \"; \". "
+             f"items with \"; \". A decision title is the choice the owner approves; a result opens with what "
+             f"someone saw happen, evidence goes in --source. "
              f"If nobody stated a reason, the field stays \"{WHY_NONE}\"; never invent a reason or a source. "
              f"Rules: {HUB / 'PROTOCOL.md'}.",
              f"[hub] {LOG_GUIDANCE}"]
@@ -2044,7 +2077,8 @@ MCP_TOOLS = [
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
     {"name": "record_result", "title": "Record result",
      "description": ("Writes a result (a number, a finding, a generated file) and links it to the decision it "
-                     "answers. A decision with no result shows as pending. Source is a link, never the content."),
+                     "answers. A decision with no result shows as pending. Open the value with what someone saw "
+                     "happen; put counts and commands in source, as a link, never the content."),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["project", "title", "value"],
                      "properties": {"project": {**MCP_STR, "description": "project slug in the hub"},
                                     "title": MCP_STR, "value": {**MCP_STR, "description": "what was obtained"},
@@ -2148,6 +2182,8 @@ decided, what is missing, what was obtained and what only the owner can answer.
 - Something only the owner can settle is a proposed decision with `--assumptions` and `--fallback`, not a question.
   Something missing (access, data, a person) is a need (`N`); needs show only on the day they are recorded.
 - Keep each field to one or two short sentences. Separate list items with "; " so the app shows them as bullets.
+- A decision title is the choice the owner approves, one choice per decision. A result opens with what someone saw
+  happen; counts and commands go in `--source`. Leave `--summary` out when it only repeats the title.
 - Write for someone who has not read the code: start with the effect on the people who use it, explain each
   technical term and say where the problem came from. In a decision, `--summary` is one such sentence; then come
   `--decision` and `--why`, and when there are any, `--alternatives`, `--assumptions`, `--source` (link to a commit,
@@ -2762,6 +2798,7 @@ COMMANDS = {
     "record": cmd_record,
     "status": lambda a: print(json.dumps(set_status(a[0], " ".join(a[1:])), ensure_ascii=False)),
     "show": lambda a: print(find_record(a[0])["text"]),
+    "answer": lambda a: print(json.dumps(answer_question(a[0], " ".join(a[1:])), ensure_ascii=False)),
     "pending": lambda a: print(json.dumps(pending(a[0] if a else None), ensure_ascii=False, indent=2)),
     "config": cmd_config,
     "inbox": lambda a: print(json.dumps(ingest_inbox(), ensure_ascii=False, indent=2)),

@@ -9,11 +9,11 @@ import { Theme } from '@astryxdesign/core/theme'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useMemo } from 'react'
 import type { Item, Project } from '@shared/model'
-import { formatDay, plural, todayKey } from '../domain/format'
+import { fold, formatDay, plural, todayKey } from '../domain/format'
 import { outcomeOf, todayIn, type DecisionBlock } from '../domain/outcomes'
-import { effectiveState, whyMissing } from '../domain/records'
+import { effectiveState, summaryOf, whyMissing } from '../domain/records'
 import { useDecide } from '../state/hooks'
-import { openLocation, toggleTodayOnly, useApp } from '../state/store'
+import { openLocation, showNeeds, useApp } from '../state/store'
 import { acceptTheme } from '../theme'
 import * as I from '../components/icons'
 import { Inline } from '../components/Inline'
@@ -21,7 +21,6 @@ import { Outcome } from '../components/Outcome'
 import { Prose } from '../components/Prose'
 import {
   DecisionBadges,
-  DecisionSummary,
   EmptyHint,
   GapNote,
   GlobalId,
@@ -45,8 +44,11 @@ export function TodayView() {
   const blocks = days.flatMap((d) => d.blocks.map((block) => ({ project: d.project, block })))
   const loose = days.flatMap((d) => d.loose.map((result) => ({ project: d.project, result })))
   const needs = days.flatMap((d) => d.needs.map((need) => ({ project: d.project, need })))
-  const pending = blocks.filter(({ block }) => outcomeOf(block, effectiveState(block.decision, optimistic)) === 'pending').length
+  const awaiting = blocks.filter(({ block }) => effectiveState(block.decision, optimistic) === 'proposed').length
+  const noResult = blocks.filter(({ block }) => outcomeOf(block, effectiveState(block.decision, optimistic)) === 'pending').length
   const results = blocks.reduce((n, { block }) => n + block.results.filter((r) => r.date === today).length, 0) + loose.length
+  // What asks something of the owner first, then the rest.
+  const ordered = [...blocks].sort((a, b) => Number(effectiveState(b.block.decision, optimistic) === 'proposed') - Number(effectiveState(a.block.decision, optimistic) === 'proposed'))
 
   return (
     <div className="ah-scroll">
@@ -56,9 +58,20 @@ export function TodayView() {
             Today
           </Heading>
           <Text size="base" color="secondary">
-            {formatDay(today)} · {plural(blocks.length, 'decision', 'decisions')} · {plural(results, 'result', 'results')} ·{' '}
-            {plural(pending, 'pending', 'pending')}
+            {formatDay(today)} · {plural(blocks.length, 'decision', 'decisions')} · {plural(results, 'result', 'results')}
           </Text>
+          {blocks.length > 0 && (
+            <HStack gap={2} wrap="wrap">
+              <span className="ah-today-stat" data-tone={awaiting > 0 ? 'ask' : undefined}>
+                <I.Hand size={14} />
+                {awaiting === 0 ? 'Nothing awaits your approval' : `${awaiting} ${awaiting === 1 ? 'awaits' : 'await'} your approval`}
+              </span>
+              <span className="ah-today-stat">
+                <I.Hourglass size={14} />
+                {noResult === 0 ? 'Every decision has a result' : `${plural(noResult, 'decision', 'decisions')} without a result`}
+              </span>
+            </HStack>
+          )}
         </VStack>
 
         {needs.length > 0 && (
@@ -87,11 +100,11 @@ export function TodayView() {
 
         {blocks.length === 0 && loose.length === 0 ? (
           <EmptyHint glyph={I.Calendar} title="Nothing decided or done today yet" message="Decisions and the results that answer them show up here as agents record them.">
-            <Button label="See everything" onClick={toggleTodayOnly} />
+            <Button label="See what needs you" onClick={showNeeds} />
           </EmptyHint>
         ) : (
           <VStack gap={3} className="ah-pt-5">
-            {blocks.map(({ project, block }, index) => (
+            {ordered.map(({ project, block }, index) => (
               <TodayBlock key={block.decision.gid} project={project} block={block} today={today} index={index} />
             ))}
           </VStack>
@@ -99,7 +112,7 @@ export function TodayView() {
 
         {loose.length > 0 && (
           <>
-            <SectionTitle title="Results without a decision" subtitle="Recorded today without --refers-to." />
+            <SectionTitle title="Results without a decision" subtitle="Recorded today without saying which decision they answer." />
             <VStack gap={1.5} className="ah-pt-2">
               {loose.map(({ project, result }) => (
                 <LooseResult key={result.gid} project={project} result={result} />
@@ -112,6 +125,12 @@ export function TodayView() {
   )
 }
 
+/** Same words, ignoring case and punctuation: a summary that only repeats the title is left out. */
+const sameText = (a: string, b: string): boolean => {
+  const norm = (t: string) => fold(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  return norm(a) === norm(b)
+}
+
 function TodayBlock({ project, block, today, index }: { project: Project; block: DecisionBlock; today: string; index: number }) {
   const optimistic = useApp((s) => s.optimistic)
   const { decide } = useDecide()
@@ -119,23 +138,22 @@ function TodayBlock({ project, block, today, index }: { project: Project; block:
   const state = effectiveState(decision, optimistic)
   const sensitive = decision.sensitive
   const what = decision.fields['decision'] ?? ''
+  const summary = summaryOf(decision)
+  const why = whyMissing(decision) ? '' : decision.explain.why
+  const answeredToday = block.results.some((r) => r.date === today)
   const open = () => openLocation({ project: project.name, itemId: decision.id })
   return (
-    <div className="ah-enter ah-today-block" style={{ ['--i' as string]: Math.min(index, 8) }}>
+    <div className="ah-enter ah-today-block" style={{ ['--i' as string]: Math.min(index, 8) }} data-entry={`${project.name}/${decision.id}`}>
       <Card padding={5} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: `var(--color-border-${KIND_COLOR.decision})` }}>
         <VStack gap={3}>
-          <HStack gap={3} align="center" wrap="wrap">
-            <KindMarker kind="decision" size={28} />
-            <GlobalId gid={decision.gid} kind="decision" size="sm" />
+          <HStack gap={2} align="center" wrap="wrap">
+            <ProjectLabel project={project.name} />
             {state && <StateBadge state={state} />}
             {!sensitive && <DecisionBadges item={decision} />}
-            {decision.date !== today && (
-              <Text size="xsm" color="secondary">
-                decided {decision.date}
-              </Text>
-            )}
             <span className="ah-grow" />
-            <ProjectLabel project={project.name} />
+            <Text size="xsm" color="secondary">
+              {decision.date === today ? decision.id : `${decision.id} · decided ${decision.date}`}
+            </Text>
           </HStack>
           <button type="button" className="ah-card-head" onClick={open}>
             <Text as="h3" size="xl" weight="semibold">
@@ -150,25 +168,37 @@ function TodayBlock({ project, block, today, index }: { project: Project; block:
               </Text>
             </HStack>
           ) : (
-            <VStack gap={3}>
-              <DecisionSummary item={decision} size="lg" />
-              {what && <Field label="What" text={what} />}
-              {whyMissing(decision) ? <GapNote compact title="why not recorded" /> : decision.explain.why && <Field label="Why" text={decision.explain.why} />}
-            </VStack>
+            summary &&
+            !sameText(summary, decision.title) && (
+              <Text size="base" className="ah-soft">
+                <Inline>{summary}</Inline>
+              </Text>
+            )
           )}
           <VStack gap={1}>
             <span className="ah-eyebrow">RESULT</span>
-            <Outcome project={project} block={block} state={state} today={today} detailed />
+            <Outcome project={project} block={block} state={state} today={today} {...(answeredToday ? { day: today } : {})} detailed />
           </VStack>
-          {state === 'proposed' && (
-            <HStack gap={3} align="center" wrap="wrap" className="ah-card-actions">
-              <Theme theme={acceptTheme()}>
-                <Button variant="primary" label="Accept" icon={<Icon icon={I.Check} size="sm" />} onClick={() => void decide(decision.gid, 'accepted', 'accepted')} />
-              </Theme>
-              <Button label="Leave pending" icon={<Icon icon={I.Hourglass} size="sm" />} onClick={() => void decide(decision.gid, 'pending', 'left pending')} />
-              <Button variant="ghost" label="Details" onClick={open} />
-            </HStack>
+          <HStack gap={3} align="center" wrap="wrap" className="ah-card-actions">
+            {state === 'proposed' && (
+              <>
+                <Theme theme={acceptTheme()}>
+                  <Button variant="primary" label="Approve" icon={<Icon icon={I.Check} size="sm" />} onClick={() => void decide(decision.gid, 'accepted', 'approved')} />
+                </Theme>
+                <Button label="Postpone" icon={<Icon icon={I.Hourglass} size="sm" />} onClick={() => void decide(decision.gid, 'pending', 'postponed')} />
+              </>
+            )}
+            <Button variant="ghost" label="Details" onClick={open} />
+          </HStack>
+          {!sensitive && (what || why) && (
+            <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text size="sm" color="secondary">How and why</Text>}>
+              <VStack gap={3} className="ah-pt-2">
+                {what && <Field label="How" text={what} />}
+                {why && <Field label="Why" text={why} />}
+              </VStack>
+            </Collapsible>
           )}
+          {!sensitive && whyMissing(decision) && <GapNote compact title="why not recorded" />}
         </VStack>
       </Card>
     </div>

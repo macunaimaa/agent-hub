@@ -149,6 +149,14 @@ describe('prose', () => {
     })
   })
 
+  it('keeps a quoted separator inside its item and never makes a punctuation-only bullet', () => {
+    const parts = proseParts("questions become decisions; '; ' in a field renders as bullets; today's needs last one day")
+    expect(parts).toEqual({
+      kind: 'list',
+      items: ['Questions become decisions', "'; ' in a field renders as bullets", "Today's needs last one day"],
+    })
+  })
+
   it('breaks a long run of sentences into short paragraphs and keeps short text whole', () => {
     const long = 'One thing happened here. ' + 'Second sentence is here and long enough to matter. '.repeat(4) + 'Last one, version 2.0 stays.'
     const parts = proseParts(long)

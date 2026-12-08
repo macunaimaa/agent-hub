@@ -15,11 +15,12 @@ import {
   activate,
   colorOf,
   displayName,
-  goHome,
   navigate,
   openLocation,
   projectTag,
   reload,
+  showNeeds,
+  showToday,
   useApp,
 } from '../state/store'
 import { Inline } from './Inline'
@@ -34,33 +35,58 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
   const loading = useApp((s) => s.loading)
   const error = useApp((s) => s.error)
   const readMarks = useApp((s) => s.readMarks)
+  const todayOnly = useApp((s) => s.todayOnly)
   const needs = snapshot?.needsYou.length ?? 0
+  const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl '
   const projects = [...(snapshot?.projects ?? [])].sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
   const inHome = route.name === 'home'
   const unread = snapshot ? allThreads(snapshot).filter(({ thread }) => isUnread(thread, readMarks)).length : 0
 
   return (
     <VStack className="ah-sidebar" gap={0}>
-      <button
-        type="button"
-        className="ah-needs-entry"
-        data-selected={inHome || undefined}
-        data-clear={needs === 0 || undefined}
-        onClick={() => goHome()}
-        aria-label={`Needs you, ${needs}`}
-      >
-        <span className="ah-needs-icon">{needs > 0 ? <I.Hand size={15} strokeWidth={2.6} /> : <I.Check size={16} strokeWidth={3} />}</span>
-        <VStack gap={0} className="ah-needs-text">
-          <Text size="base" weight="bold">
-            Needs you
-          </Text>
-          <Text size="xsm" color="secondary">
-            {needs > 0 ? 'Start here' : 'All caught up'}
-          </Text>
-        </VStack>
-        {needs > 0 && <span className="ah-count">{needs}</span>}
-        <span className="ah-shortcut">{navigator.platform.includes('Mac') ? '⌘1' : 'Ctrl 1'}</span>
-      </button>
+      <nav aria-label="Home" className="ah-home-nav">
+        <button
+          type="button"
+          className="ah-needs-entry ah-today-entry"
+          data-selected={(inHome && todayOnly) || undefined}
+          aria-current={inHome && todayOnly ? 'page' : undefined}
+          onClick={showToday}
+        >
+          <span className="ah-needs-icon">
+            <I.Calendar size={15} strokeWidth={2.4} />
+          </span>
+          <VStack gap={0} className="ah-needs-text">
+            <Text size="base" weight="bold">
+              Today
+            </Text>
+            <Text size="xsm" color="secondary">
+              Decided and done today
+            </Text>
+          </VStack>
+          <span className="ah-shortcut">{mod}1</span>
+        </button>
+        <button
+          type="button"
+          className="ah-needs-entry"
+          data-selected={(inHome && !todayOnly) || undefined}
+          aria-current={inHome && !todayOnly ? 'page' : undefined}
+          data-clear={needs === 0 || undefined}
+          onClick={showNeeds}
+          aria-label={`Needs you, ${needs}`}
+        >
+          <span className="ah-needs-icon">{needs > 0 ? <I.Hand size={15} strokeWidth={2.6} /> : <I.Check size={16} strokeWidth={3} />}</span>
+          <VStack gap={0} className="ah-needs-text">
+            <Text size="base" weight="bold">
+              Needs you
+            </Text>
+            <Text size="xsm" color="secondary">
+              {needs > 0 ? 'Waiting for your answer' : 'All caught up'}
+            </Text>
+          </VStack>
+          {needs > 0 && <span className="ah-count">{needs}</span>}
+          <span className="ah-shortcut">{mod}2</span>
+        </button>
+      </nav>
 
       <HStack gap={2} align="center" className="ah-projects-header">
         <img src="./icon.png" alt="" width={26} height={26} className="ah-app-icon" />
@@ -114,9 +140,10 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
         />
       </HStack>
       <ScrollableArea label="All activity" axis="block" paddingInline={2} className="ah-feed-scroll">
-        <VStack gap={0}>
-          {feed.map((update) => (
-            <FeedRow key={update.key} update={update} />
+        {/* One Tab stop for the whole feed; arrow keys move inside it. */}
+        <VStack gap={0} onKeyDown={moveInFeed}>
+          {feed.map((update, index) => (
+            <FeedRow key={update.key} update={update} tabbable={index === 0} />
           ))}
         </VStack>
       </ScrollableArea>
@@ -176,7 +203,17 @@ function ProjectRow({
   )
 }
 
-function FeedRow({ update }: { update: FeedUpdate }) {
+function moveInFeed(event: React.KeyboardEvent<HTMLElement>): void {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.ah-feed-row')]
+  const index = rows.indexOf(document.activeElement as HTMLElement)
+  if (index < 0) return
+  rows[Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)]?.focus()
+  event.preventDefault()
+  event.stopPropagation()
+}
+
+function FeedRow({ update, tabbable }: { update: FeedUpdate; tabbable: boolean }) {
   const tag = useApp((s) => projectTag(s, update.project))
   const color = useApp((s) => colorOf(s, update.project))
   const today = todayKey()
@@ -186,7 +223,7 @@ function FeedRow({ update }: { update: FeedUpdate }) {
       ? update.time
       : [formatDay(update.day).split(' ').slice(0, 2).join(' '), update.time].filter(Boolean).join(' · ')
   return (
-    <button type="button" className="ah-feed-row" onClick={() => openLocation(update.location)} title={update.title}>
+    <button type="button" className="ah-feed-row" tabIndex={tabbable ? 0 : -1} onClick={() => openLocation(update.location)} title={update.title}>
       <HStack gap={1} align="center">
         <span className="ah-feed-tag" style={{ ['--ah-project' as string]: color }}>
           {tag}

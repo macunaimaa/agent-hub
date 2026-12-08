@@ -84,6 +84,12 @@ export function timelineEntries(project: Project, outcomes: Outcomes, today: str
     .filter((e) => !todayOnly || (e.day === today && TODAY_KINDS.has(e.item.kind)))
 }
 
+/** A record (here: a result inside a decision block) matches the filter by id, title or text. */
+export function itemMatches(item: Item, query: string): boolean {
+  const needle = fold(query)
+  return [item.id, item.gid, item.title, item.text].some((field) => fold(field).includes(needle))
+}
+
 export function entryMatches(entry: ActivityEntry, query: string): boolean {
   const turn = entry.turnIndex === null ? undefined : entry.item.turns[entry.turnIndex]
   const haystack = [

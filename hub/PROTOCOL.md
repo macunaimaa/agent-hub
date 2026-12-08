@@ -18,6 +18,14 @@ Rules:
 - Something only the owner can settle is a proposed decision with `--assumptions`, `--deadline` and `--fallback`, not a question. Old `questions.md` entries still work.
 - Needs last one day. A need shows only on the day it was recorded; if it is still missing the next day, record it again. Nobody has to close old needs.
 - Keep each field to one or two short sentences. Separate list items with `; ` so the app shows them as bullets.
+- Each part of a record has one job, so the owner reads it once:
+  - **Decision title**: the choice, as the owner would approve it ("Keep the Today view with results grouped by decision"). One choice per decision; two choices are two records.
+  - **summary**: what changes for the people who use it, in one plain sentence. If deleting the summary leaves the reader knowing the same thing as the title, leave it out.
+  - **decision**: how it is done (commands, files, flags). The app shows it under Details, not on the card.
+  - **why**: the reason someone gave, not a repeat of the decision.
+  - **Result title and value**: first what someone saw happen ("Each result appeared under its decision; the one without a result showed Pending"), then the evidence (counts, commands) in `source`.
+  - **Owner action**: when the owner must do something, say it in full in `fallback` or `assumptions` ("Approve D-026 or say which part to drop").
+- A question asks one thing. "Which project is the pilot, and with which agent?" is two questions.
 - Every record has `project: <slug>`. Outside the project, cite the global ID: `atlas/D-004`.
 - If nobody gave a reason, write `why: why not recorded`. Never invent a reason or a source.
 - Write for someone who has not read the code. Every decision has `summary:`, one sentence without jargon about what changes for the people who use the product (`--summary`). Without it, the hub writes `summary not recorded`. In `context:`, say where the problem came from before you give the solution. Explain each technical term the first time it appears.

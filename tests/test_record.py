@@ -333,6 +333,17 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(out["result"]["structuredContent"]["gid"], "atlas/R-001")
         self.assertEqual(self.item("R-001")["fields"]["refers to"], "D-001")
 
+    def test_owner_answers_a_question_from_the_app(self):
+        self.cli("record", "atlas", "Q", "--title", "Cache?", "--assumption", "no")
+        self.cli("record", "atlas", "Q", "--title", "Second?")
+        self.cli("answer", "atlas/Q-001", "yes,", "keep 15 minutes")
+        item = self.item("Q-001")
+        self.assertEqual((item["answer"], item["state"]), ("yes, keep 15 minutes", "answered"))
+        self.assertEqual(self.item("Q-002")["answer"], "")
+        self.cli("answer", "atlas/Q-001", "no cache after all")
+        self.assertEqual(self.item("Q-001")["answer"], "no cache after all")
+        self.assertIn("Cache? → no cache after all", self.cli("context", str(self.root / "atlas")))
+
     def test_snapshot_v3_shape(self):
         snap = self.snapshot()
         self.assertEqual(snap["version"], 3)

@@ -52,6 +52,8 @@ export interface HubApi {
   reload(): Promise<void>
   setStatus(gid: string, state: string): Promise<Result<StatusReply>>
   annotate(input: AnnotateInput): Promise<Result<null>>
+  /** The owner's answer to an open question (`hub answer`). */
+  answer(gid: string, text: string): Promise<Result<null>>
   reply(project: string, threadId: string, text: string): Promise<Result<null>>
   promote(project: string, threadId: string): Promise<Result<null>>
   archive(project: string, threadId: string): Promise<Result<null>>
@@ -68,7 +70,7 @@ export interface HubApi {
   onCommand(listener: (command: AppCommand) => void): () => void
 }
 
-export type AppCommand = 'search' | 'home' | 'settings'
+export type AppCommand = 'search' | 'home' | 'today' | 'settings'
 
 export const CHANNEL = {
   info: 'hub:info',
@@ -77,6 +79,7 @@ export const CHANNEL = {
   reload: 'hub:reload',
   setStatus: 'hub:set-status',
   annotate: 'hub:annotate',
+  answer: 'hub:answer',
   reply: 'hub:reply',
   promote: 'hub:promote',
   archive: 'hub:archive',

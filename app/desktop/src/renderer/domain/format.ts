@@ -159,6 +159,32 @@ function splitOutsideCode(text: string, sep: RegExp): string[] {
   return parts.map((p) => p.trim()).filter(Boolean)
 }
 
+// A quote mark that opens or closes a quotation: double quotes, and a single quote not inside a word (so "today's"
+// is not a quote).
+const QUOTE_MARK = /["“”]|(?<![\p{L}\p{N}])'|'(?![\p{L}\p{N}])/gu
+const leavesQuoteOpen = (text: string): boolean => (text.match(QUOTE_MARK)?.length ?? 0) % 2 === 1
+
+/** Rejoins pieces split inside a quotation: "use '; ' as separator" stays one item. */
+function keepQuotesWhole(parts: string[], separator: string): string[] {
+  const out: string[] = []
+  let open: string | null = null
+  for (const part of parts) {
+    if (open !== null) {
+      open += separator + part
+      if (leavesQuoteOpen(part)) {
+        out.push(open)
+        open = null
+      }
+    } else if (leavesQuoteOpen(part)) {
+      open = part
+    } else {
+      out.push(part)
+    }
+  }
+  if (open !== null) out.push(open)
+  return out
+}
+
 const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9`"(])/y
 
 /**
@@ -167,7 +193,7 @@ const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9`"(])/y
  */
 export function proseParts(text: string): ProseParts {
   const clean = text.trim()
-  const items = splitOutsideCode(clean, /;\s+/y)
+  const items = keepQuotesWhole(splitOutsideCode(clean, /;\s+/y), '; ').filter((i) => /[\p{L}\p{N}]/u.test(i))
   if (items.length >= 2) return { kind: 'list', items: items.map(capitalizeProse) }
   if (clean.length < 240) return { kind: 'paragraphs', items: clean ? [capitalizeProse(clean)] : [] }
   const sentences = splitOutsideCode(clean, SENTENCE_END)

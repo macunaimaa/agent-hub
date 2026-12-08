@@ -6,7 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, goHome, init, openLocation, replaceRoute, toggleTodayOnly, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, showNeeds, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
 import { useDecide } from './state/hooks'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
@@ -70,7 +70,8 @@ export function App() {
 
   useEffect(() => window.hub.onCommand((command) => {
     if (command === 'search') beginSearch()
-    else if (command === 'home') (closeSearch(), goHome())
+    else if (command === 'home') (closeSearch(), showNeeds())
+    else if (command === 'today') (closeSearch(), showToday())
     else setSettingsOpen(true)
   }), [])
 
@@ -216,7 +217,7 @@ export function App() {
 function routeTitle(route: Route): string {
   switch (route.name) {
     case 'home':
-      return route.tab === 'overview' ? 'Overview' : 'Needs you'
+      return route.tab === 'overview' ? 'Overview' : getApp().todayOnly ? 'Today' : 'Needs you'
     case 'conversations':
       return 'Conversations'
     case 'library':

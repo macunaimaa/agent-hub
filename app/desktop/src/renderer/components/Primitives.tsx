@@ -176,7 +176,7 @@ export function DecisionSummary({ item, size = 'xl', compact }: { item: Item; si
     return (
       <VStack gap={0.5}>
         <span className="ah-eyebrow ah-kind-text-decision">IN SHORT</span>
-        <Text size={size} weight="semibold" className={compact ? 'ah-clamp-3' : undefined}>
+        <Text size={size} weight="medium" className={compact ? 'ah-clamp-3' : undefined}>
           <Inline>{summary}</Inline>
         </Text>
       </VStack>

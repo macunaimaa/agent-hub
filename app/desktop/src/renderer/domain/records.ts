@@ -14,10 +14,10 @@ export const KIND_LABEL: Record<ItemKind, { plural: string; singular: string; ch
 export const KIND_ORDER: ItemKind[] = ['decision', 'result', 'need', 'question', 'session', 'viz']
 
 export const STATE_LABEL: Record<RecordState, string> = {
-  proposed: 'Proposed',
-  accepted: 'Accepted',
+  proposed: 'Awaiting approval',
+  accepted: 'Approved',
   superseded: 'Superseded',
-  pending: 'Pending',
+  pending: 'Postponed',
   unverified: 'Unverified',
   answered: 'Answered',
   resolved: 'Resolved',
