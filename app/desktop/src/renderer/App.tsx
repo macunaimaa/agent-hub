@@ -6,7 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, goHome, init, openLocation, replaceRoute, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, getApp, goHome, init, openLocation, replaceRoute, toggleTodayOnly, useApp, type Route } from './state/store'
 import { useDecide } from './state/hooks'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
@@ -82,6 +82,9 @@ export function App() {
           event.preventDefault()
           void undo()
         }
+      } else if (!mod && !event.altKey && event.key.toLowerCase() === 't' && !isEditable(event.target) && !searching) {
+        event.preventDefault()
+        toggleTodayOnly()
       } else if (event.key === 'Escape') {
         if (searching) closeSearch()
         else if (route.name !== 'home' && history.length > 0 && !isEditable(event.target)) back()

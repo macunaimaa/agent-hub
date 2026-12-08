@@ -51,6 +51,7 @@ import {
   StateBadge,
 } from '../components/Primitives'
 import { OverviewView } from './OverviewView'
+import { TodayView } from './TodayView'
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -73,6 +74,11 @@ function CountUp({ value }: { value: number }) {
 }
 
 export function HomeView({ tab }: { tab: HomeTab }) {
+  const todayOnly = useApp((s) => s.todayOnly)
+  return todayOnly ? <TodayView /> : <EverythingView tab={tab} />
+}
+
+function EverythingView({ tab }: { tab: HomeTab }) {
   const snapshot = useApp((s) => s.snapshot)!
   const optimistic = useApp((s) => s.optimistic)
   const homeProject = useApp((s) => s.homeProject)
@@ -317,6 +323,7 @@ export function HomeView({ tab }: { tab: HomeTab }) {
           <KeyHint keys="A" label="accept" />
           <KeyHint keys="P" label="leave pending" />
           <KeyHint keys="↩" label="open" />
+          <KeyHint keys="T" label="today" />
           <KeyHint keys={navigator.platform.includes('Mac') ? '⌘K' : 'Ctrl K'} label="search" />
         </HStack>
       </VStack>

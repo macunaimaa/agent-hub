@@ -1,6 +1,7 @@
 // The project timeline: one entry per record or session turn, grouped by day and task.
-import type { Item, Project, Turn, UnloggedSession } from '@shared/model'
+import type { Item, ItemKind, Project, Turn, UnloggedSession } from '@shared/model'
 import { clockTime, fold, formatTime } from './format'
+import type { Outcomes } from './outcomes'
 import { isPlaceholder } from './records'
 
 export interface ActivityEntry {
@@ -8,6 +9,8 @@ export interface ActivityEntry {
   item: Item
   task: string
   turnIndex: number | null
+  /** Day the entry is shown on (a decision moves to the day of its newest result). */
+  day: string
   time: string
   title: string
   /** Stable id: project / item / turn. */
@@ -43,7 +46,7 @@ export function entriesFor(project: Project): ActivityEntry[] {
   for (const item of project.items) {
     const session = (item.fields['session'] ?? '').trim()
     const task = taskName(item.fields['task']) || (session && tasksBySession.get(session)) || taskName(item.fields['blocks'])
-    const base = { project, item, task: task || '' }
+    const base = { project, item, task: task || '', day: item.date }
     if (item.kind === 'session' && item.turns.length > 0) {
       item.turns.forEach((turn, index) => {
         entries.push({
@@ -65,6 +68,20 @@ export function entriesFor(project: Project): ActivityEntry[] {
     }
   }
   return entries
+}
+
+const TODAY_KINDS: ReadonlySet<ItemKind> = new Set(['decision', 'result', 'need'])
+
+/**
+ * The timeline as decision blocks: a result that answers a decision shows inside it, the block sits on the day
+ * of its newest activity, needs last one day, and "today only" keeps today's decisions, results and needs.
+ */
+export function timelineEntries(project: Project, outcomes: Outcomes, today: string, todayOnly: boolean): ActivityEntry[] {
+  return entriesFor(project)
+    .filter((e) => !(e.item.kind === 'result' && outcomes.attached.has(e.item.id)))
+    .filter((e) => e.item.kind !== 'need' || e.item.date === today)
+    .map((e) => (e.item.kind === 'decision' ? { ...e, day: outcomes.blocks.get(e.item.id)?.day ?? e.day } : e))
+    .filter((e) => !todayOnly || (e.day === today && TODAY_KINDS.has(e.item.kind)))
 }
 
 export function entryMatches(entry: ActivityEntry, query: string): boolean {
@@ -129,7 +146,7 @@ function toBlocks(entries: ActivityEntry[]): Block[] {
 }
 
 export function groupByDay(entries: ActivityEntry[], ghosts: UnloggedSession[]): Day[] {
-  const byDay = Map.groupBy(entries, (e) => e.item.date)
+  const byDay = Map.groupBy(entries, (e) => e.day)
   const ghostsByDay = Map.groupBy(ghosts, (g) => g.started.slice(0, 10))
   const ids = [...new Set([...byDay.keys(), ...[...ghostsByDay.keys()].filter(Boolean)])].sort().reverse()
   return ids.map((id) => {

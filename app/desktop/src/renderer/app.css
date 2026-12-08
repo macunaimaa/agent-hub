@@ -365,3 +365,32 @@ button.ah-meta-chip { cursor: pointer; }
 .ah-signal { padding-top: 12px; border-top: 1px solid var(--ah-hairline); }
 .ah-baseline { align-items: baseline !important; }
 .ah-projects-scroll { max-height: 31vh; flex: none; }
+
+/* Today toggle */
+.ah-today-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  font: 600 13.5px var(--font-family-body); color: var(--ah-ink-soft); background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 18%, transparent);
+  transition: background 160ms ease, color 160ms ease;
+}
+.ah-today-toggle:hover { color: var(--color-text-primary); }
+.ah-today-toggle[aria-pressed='true'] { color: #fff; background: var(--ah-accent); border-color: transparent; }
+.ah-today-toggle:focus-visible { outline: 2px solid var(--ah-accent); outline-offset: 2px; }
+
+/* Record text: short paragraphs and bullet lists instead of one block */
+.ah-prose { display: flex; flex-direction: column; gap: 6px; }
+.ah-prose-list { margin: 0; padding-left: 1.25em; list-style: disc outside; display: flex; flex-direction: column; gap: 4px; }
+.ah-prose-list li { display: list-item; }
+.ah-prose-list li::marker { color: var(--ah-ink-soft); }
+
+/* Decision -> results */
+.ah-outcome { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 0 48px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--color-border-blue) 70%, transparent); }
+.ah-outcome[data-pending] { border-left-style: dashed; border-left-color: color-mix(in srgb, var(--color-text-primary) 22%, transparent); }
+.ah-outcome-row {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; text-align: left; border: 0; background: none; color: inherit;
+  cursor: pointer; padding: 6px 8px; border-radius: 8px; font: inherit;
+}
+.ah-outcome-row:hover { background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); }
+.ah-outcome-pending { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; color: var(--ah-ink-soft); font-size: 13.5px; }
+.ah-today-block .ah-outcome { margin-left: 0; }
+.ah-needs-strip { padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--color-text-primary) 5%, transparent); }

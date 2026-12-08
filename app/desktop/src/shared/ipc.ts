@@ -12,7 +12,7 @@ export interface HubInfo {
   fixture: boolean
   platform: NodeJS.Platform
   version: string
-  /** Capture helpers: AGENTHUB_VIEW (needs | overview | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
+  /** Capture helpers: AGENTHUB_VIEW (needs | today | today-timeline | overview | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
   startView: string
   startSelect: string
 }

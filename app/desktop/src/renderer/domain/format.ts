@@ -136,3 +136,48 @@ export function clockTime(value: string): string {
 
 /** Diacritic- and case-insensitive form used for matching. */
 export const fold = (text: string): string => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
+
+export type ProseParts = { kind: 'list'; items: string[] } | { kind: 'paragraphs'; items: string[] }
+
+/** Splits text on `sep` outside `code spans`. */
+function splitOutsideCode(text: string, sep: RegExp): string[] {
+  const parts: string[] = []
+  let start = 0
+  let inCode = false
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '`') inCode = !inCode
+    if (inCode) continue
+    sep.lastIndex = i
+    const m = sep.exec(text)
+    if (m && m.index === i) {
+      parts.push(text.slice(start, i))
+      start = i + m[0].length
+      i = start - 1
+    }
+  }
+  parts.push(text.slice(start))
+  return parts.map((p) => p.trim()).filter(Boolean)
+}
+
+const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9`"(])/y
+
+/**
+ * A record field as readable pieces: "a; b; c" becomes a bullet list; a long run of sentences becomes short
+ * paragraphs of two sentences; anything else stays one paragraph.
+ */
+export function proseParts(text: string): ProseParts {
+  const clean = text.trim()
+  const items = splitOutsideCode(clean, /;\s+/y)
+  if (items.length >= 2) return { kind: 'list', items: items.map(capitalizeProse) }
+  if (clean.length < 240) return { kind: 'paragraphs', items: clean ? [capitalizeProse(clean)] : [] }
+  const sentences = splitOutsideCode(clean, SENTENCE_END)
+  const paragraphs: string[] = []
+  for (let i = 0; i < sentences.length; i += 2) paragraphs.push(sentences.slice(i, i + 2).join(' '))
+  return { kind: 'paragraphs', items: paragraphs.map(capitalizeProse) }
+}
+
+/** Capitalizes prose, not code: "pending() …", "app/desktop …" and `code` keep their case. */
+function capitalizeProse(text: string): string {
+  const word = text.split(/\s/, 1)[0] ?? ''
+  return /[`()/._:=]/.test(word) ? text : sentenceCase(text)
+}

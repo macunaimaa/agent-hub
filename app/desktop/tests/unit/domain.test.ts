@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '@shared/model'
 import { parseSnapshotValue } from '@shared/parse'
 import { dayBars } from '@/domain/bars'
-import { dueLabel, dayHeader, greeting, relative } from '@/domain/format'
+import { dueLabel, dayHeader, greeting, proseParts, relative } from '@/domain/format'
+import { outcomeOf, outcomesFor, todayIn } from '@/domain/outcomes'
 import { buildNeeds } from '@/domain/needs'
 import { stateFromStatusLabel, summaryOf } from '@/domain/records'
 import { parseTurn } from '@/domain/turn'
@@ -94,5 +95,66 @@ describe('records and colors', () => {
   it('keeps a project color stable and readable', () => {
     expect(projectColor('atlas')).toBe(projectColor('atlas'))
     expect(readableAccent('#DB4D3D', 'light')).not.toBe('#DB4D3D')
+  })
+})
+
+describe('decisions and their results', () => {
+  const project = () =>
+    parseSnapshotValue({
+      version: 3,
+      projects: [
+        {
+          name: 'p',
+          items: [
+            { id: 'D-001', kind: 'decision', date: '2026-12-01', title: 'Old decision', state: 'accepted' },
+            { id: 'D-002', kind: 'decision', date: '2026-12-08', title: 'Today, no result', state: 'proposed' },
+            { id: 'D-003', kind: 'decision', date: '2026-12-02', title: 'Replaced', state: 'superseded' },
+            { id: 'R-001', kind: 'result', date: '2026-12-08', title: 'Answers D-001', fields: { 'refers to': 'p/D-001' } },
+            { id: 'R-002', kind: 'result', date: '2026-12-08', title: 'Loose' },
+            { id: 'R-003', kind: 'result', date: '2026-12-08', title: 'Other project', fields: { 'refers to': 'q/D-002' } },
+            { id: 'N-001', kind: 'need', date: '2026-12-08', title: 'Access today', done: false },
+            { id: 'N-002', kind: 'need', date: '2026-12-01', title: 'Access long ago', done: false },
+          ],
+        },
+      ],
+    }).projects[0]!
+
+  it('attaches a result to the decision it refers to and leaves the rest loose', () => {
+    const { blocks, attached } = outcomesFor(project())
+    expect(blocks.get('D-001')!.results.map((r) => r.id)).toEqual(['R-001'])
+    expect(blocks.get('D-001')!.day).toBe('2026-12-08')
+    expect([...attached]).toEqual(['R-001'])
+  })
+
+  it('calls a decision without results pending, unless it was superseded', () => {
+    const { blocks } = outcomesFor(project())
+    expect(outcomeOf(blocks.get('D-001')!, 'accepted')).toBe('answered')
+    expect(outcomeOf(blocks.get('D-002')!, 'proposed')).toBe('pending')
+    expect(outcomeOf(blocks.get('D-003')!, 'superseded')).toBe('closed')
+  })
+
+  it('today holds decisions made or answered today, loose results and only today\'s needs', () => {
+    const today = todayIn(project(), '2026-12-08')
+    expect(today.blocks.map((b) => b.decision.id)).toEqual(['D-002', 'D-001'])
+    expect(today.loose.map((r) => r.id)).toEqual(['R-003', 'R-002'])
+    expect(today.needs.map((n) => n.id)).toEqual(['N-001'])
+  })
+})
+
+describe('prose', () => {
+  it('turns "; " lists into bullets but not inside code', () => {
+    expect(proseParts('git rm `a; b`; installed the app; replaces D-017')).toEqual({
+      kind: 'list',
+      items: ['Git rm `a; b`', 'Installed the app', 'Replaces D-017'],
+    })
+  })
+
+  it('breaks a long run of sentences into short paragraphs and keeps short text whole', () => {
+    const long = 'One thing happened here. ' + 'Second sentence is here and long enough to matter. '.repeat(4) + 'Last one, version 2.0 stays.'
+    const parts = proseParts(long)
+    expect(parts.kind).toBe('paragraphs')
+    expect(parts.items.length).toBe(3)
+    expect(parts.items[2]).toBe('Second sentence is here and long enough to matter. Last one, version 2.0 stays.')
+    expect(proseParts('Short. Text.')).toEqual({ kind: 'paragraphs', items: ['Short. Text.'] })
   })
 })

@@ -75,3 +75,13 @@ test('searches the whole hub and opens a result', async () => {
   await page.locator('[data-search-row="0"]').click()
   await expect(page.getByPlaceholder('Search the hub')).toHaveValue('')
 })
+
+test('Today shows only what was decided and done today, and T turns it off', async () => {
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Today$/ }).click()
+  await expect(page.getByRole('heading', { name: 'Today', exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Today$/ })).toHaveAttribute('aria-pressed', 'true')
+  await page.locator('body').click({ position: { x: 5, y: 5 } })
+  await page.keyboard.press('t')
+  await expect(page.getByRole('button', { name: /^Today$/ })).toHaveAttribute('aria-pressed', 'false')
+})

@@ -135,7 +135,7 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(out[1]["result"]["structuredContent"]["gid"], "atlas/D-001")
         pend = out[2]["result"]["structuredContent"]["pending"]
         self.assertEqual([(p["gid"], p["accountable"], p["state"]) for p in pend], [("atlas/D-001", "Ana", "proposed")])
-        self.assertEqual([t["name"] for t in out[3]["result"]["tools"]], ["record_decision", "list_pending"])
+        self.assertEqual([t["name"] for t in out[3]["result"]["tools"]], ["record_decision", "record_result", "list_pending"])
 
     def test_mcp_accepts_v01_tool_name_and_arguments(self):
         lines = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "registrar_decisao", "arguments":
@@ -272,7 +272,7 @@ class RecordTest(unittest.TestCase):
                          ("owner", "ask_agent", "queued", "session"))
         self.assertEqual(project["agent_queue"], ["A-1"])
         self.assertEqual(project["overview"]["signals"][0]["kind"], "review")
-        self.assertIn("harbor/N-001", [r["gid"] for r in self.snapshot()["needs_you"]])
+        self.assertIn("harbor/Q-001", [r["gid"] for r in self.snapshot()["needs_you"]])  # N-001 is from an earlier day
         # writing to an unmigrated project appends English to the file that exists
         self.cli("record", "harbor", "D", "--title", "Next", "--decision", "y")
         self.assertFalse((legacy / "decisions.md").exists())
@@ -302,6 +302,36 @@ class RecordTest(unittest.TestCase):
     def test_slug_transliterates_accents(self):
         self.cli("new", "Formato v0.2 em inglês com migração")
         self.assertTrue((self.root / "formato-v0-2-em-ingles-com-migracao" / "NOW.md").exists())
+
+    def test_result_refers_to_the_decision_it_answers(self):
+        self.cli("record", "atlas", "D", "--title", "Use SQLite", "--decision", "switch")
+        self.cli("record", "atlas", "R", "--title", "Reads 3x faster", "--value", "120 ms -> 40 ms",
+                 "--refers-to", "see atlas/D-001")
+        self.assertEqual(self.item("R-001")["fields"]["refers to"], "atlas/D-001")
+        bad = subprocess.run([sys.executable, str(CLI), "record", "atlas", "R", "--title", "x", "--refers-to", "soon"],
+                             cwd=self.root, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("D-004", bad.stderr)
+        on_decision = subprocess.run([sys.executable, str(CLI), "record", "atlas", "D", "--title", "x",
+                                      "--refers-to", "D-001"], cwd=self.root, env=self.env, capture_output=True, text=True)
+        self.assertNotEqual(on_decision.returncode, 0)
+
+    def test_needs_last_one_day(self):
+        self.cli("record", "atlas", "N", "--title", "Access today", "--owner", "Ana")
+        needs = self.root / "atlas" / "needs.md"
+        needs.write_text(needs.read_text() + "- [ ] N-002 · 2020-01-01 · Access long ago — owner: Ana\n")
+        waiting = [r["gid"] for r in self.snapshot()["needs_you"]]
+        self.assertIn("atlas/N-001", waiting)
+        self.assertNotIn("atlas/N-002", waiting)
+        self.assertNotIn("Access long ago", self.cli("context", str(self.root / "atlas")))
+        self.assertEqual(self.snapshot()["projects"][0]["counts"]["open_needs"], 1)
+
+    def test_mcp_records_result_linked_to_decision(self):
+        call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "record_result", "arguments":
+                {"project": "atlas", "title": "WER 7.8%", "value": "7.8% (n=1200)", "refers_to": "D-001"}}}
+        out = json.loads(self.cli("mcp", stdin=json.dumps(call) + "\n"))
+        self.assertEqual(out["result"]["structuredContent"]["gid"], "atlas/R-001")
+        self.assertEqual(self.item("R-001")["fields"]["refers to"], "D-001")
 
     def test_snapshot_v3_shape(self):
         snap = self.snapshot()

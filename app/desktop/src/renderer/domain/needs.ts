@@ -27,6 +27,8 @@ export function buildNeeds(
     // Pending decisions left the owner's queue: they stay recorded but ask nothing.
     if (pending.kind === 'decision' && state !== '' && (!needsYou(state) || state === 'pending')) continue
     if (projectFilter && projectFilter !== pending.project) continue
+    // Needs last one day: one recorded earlier stops asking, even if nobody closed it.
+    if (pending.kind === 'need' && item && item.date !== today) continue
     const isProposal = pending.kind === 'decision' && state === 'proposed'
     const expires = pending.expires || item?.explain.expires || ''
     const overdue = item?.expired || pending.expired || pending.overdue || dueLabel(expires, today)?.overdue === true

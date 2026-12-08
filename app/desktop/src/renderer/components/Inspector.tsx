@@ -26,6 +26,9 @@ import { useDecide } from '../state/hooks'
 import { openLocation, useApp } from '../state/store'
 import { acceptTheme } from '../theme'
 import { Inline } from './Inline'
+import { Outcome } from './Outcome'
+import { Prose } from './Prose'
+import { outcomesFor } from '../domain/outcomes'
 import * as I from './icons'
 import { SessionStory } from './SessionStory'
 import { Composer, ThreadList } from './Threads'
@@ -280,6 +283,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
   const page = item.kind === 'decision' ? explanationPage(project, item) : undefined
   const context = contextOf(item)
   const due = dueLabel(e.expires, today)
+  const outcomeBlock = item.kind === 'decision' ? outcomesFor(project).blocks.get(item.id) : undefined
   const refs = recordIds(item.text).filter((r) => r !== item.id && !r.endsWith('/' + item.id))
 
   const content = (
@@ -311,18 +315,19 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
           )}
           {context && (
             <LabeledSection glyph={I.TextQuote} title="Context">
-              <Text size="base">
-                <Inline>{context}</Inline>
-              </Text>
+              <Prose text={context} />
             </LabeledSection>
           )}
         </>
       )}
       {lead?.[1] && (
         <LabeledSection glyph={I.BadgeCheck} title={lead[0]!}>
-          <Text size={item.kind === 'decision' ? 'lg' : 'base'} weight={item.kind === 'decision' ? 'medium' : 'normal'}>
-            <Inline>{lead[1]}</Inline>
-          </Text>
+          <Prose text={lead[1]} size={item.kind === 'decision' ? 'lg' : 'base'} weight={item.kind === 'decision' ? 'medium' : 'normal'} />
+        </LabeledSection>
+      )}
+      {item.kind === 'decision' && outcomeBlock && (
+        <LabeledSection glyph={I.BadgeCheck} title="Results">
+          <Outcome project={project} block={outcomeBlock} state={item.state} today={today} detailed />
         </LabeledSection>
       )}
       <DecisionActions project={project} item={item} />
@@ -338,23 +343,23 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
       ) : (
         e.why && (
           <LabeledSection glyph={I.HelpCircle} title="Why">
-            <Text size="base"><Inline>{e.why}</Inline></Text>
+            <Prose text={e.why} />
           </LabeledSection>
         )
       )}
       {e.alternatives && (
         <LabeledSection glyph={I.ArrowLeftRight} title="Alternatives">
-          <Text size="base"><Inline>{e.alternatives}</Inline></Text>
+          <Prose text={e.alternatives} />
         </LabeledSection>
       )}
       {e.assumptions && (
         <LabeledSection glyph={I.Lightbulb} title="Assumptions">
-          <Text size="base"><Inline>{e.assumptions}</Inline></Text>
+          <Prose text={e.assumptions} />
         </LabeledSection>
       )}
       {e.source && (
         <LabeledSection glyph={I.Globe} title="Source">
-          <Text size="base"><Inline>{e.source}</Inline></Text>
+          <Prose text={e.source} />
         </LabeledSection>
       )}
       {(e.deadline || due) && (
@@ -364,7 +369,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
       )}
       {e.fallback && (
         <LabeledSection glyph={I.CornerDownRight} title="If you don't answer">
-          <Text size="base"><Inline>{e.fallback}</Inline></Text>
+          <Prose text={e.fallback} />
         </LabeledSection>
       )}
       {e.accountable && (
@@ -402,7 +407,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
             <VStack gap={3} className="ah-more">
               {fields.map(([k, v]) => (
                 <LabeledSection key={k} glyph={I.Tag} title={fieldLabel(k)}>
-                  <Text size="base"><Inline>{v}</Inline></Text>
+                  <Prose text={v} />
                 </LabeledSection>
               ))}
             </VStack>
@@ -410,7 +415,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
         ) : (
           fields.map(([k, v]) => (
             <LabeledSection key={k} glyph={I.Tag} title={fieldLabel(k)}>
-              <Text size="base"><Inline>{v}</Inline></Text>
+              <Prose text={v} />
             </LabeledSection>
           ))
         ))}

@@ -50,6 +50,8 @@ interface AppState {
   readMarks: Record<string, string>
   welcomed: boolean
   layout: LibraryLayout
+  /** Show only what was decided and done today. */
+  todayOnly: boolean
 }
 
 const initialRoute: Route = { name: 'home', tab: 'needs' }
@@ -71,6 +73,7 @@ let state: AppState = {
   readMarks: {},
   welcomed: localStorage.getItem('hub.welcomed') === '1',
   layout: localStorage.getItem('hub.library.layout') === 'list' ? 'list' : 'grid',
+  todayOnly: localStorage.getItem('hub.todayOnly') === '1',
 }
 
 const listeners = new Set<() => void>()
@@ -91,6 +94,12 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 }
 
 export const getApp = (): AppState => state
+
+export function toggleTodayOnly(): void {
+  const todayOnly = !state.todayOnly
+  localStorage.setItem('hub.todayOnly', todayOnly ? '1' : '0')
+  set({ todayOnly })
+}
 
 // ---- owner preferences (per hub dir) -------------------------------------------------------------
 
@@ -202,6 +211,11 @@ function applyStartView(info: HubInfo): void {
   switch (info.startView) {
     case 'overview':
       return navigate({ name: 'home', tab: 'overview' })
+    case 'today':
+      return set({ todayOnly: true })
+    case 'today-timeline':
+      set({ todayOnly: true })
+      return project ? navigate({ name: 'project', project: project.name }) : undefined
     case 'timeline':
       return project ? navigate({ name: 'project', project: project.name }) : undefined
     case 'item':

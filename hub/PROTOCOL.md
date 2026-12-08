@@ -7,14 +7,17 @@ The start hook injects `[hub]` lines into the context: project, path of this con
 | What happened | File | ID |
 |---|---|---|
 | A choice someone could undo without knowing why | `decisions.md` | D- |
-| Something missing (access, data, library, GPU, person; never the secret itself) | `needs.md` | N- |
-| A result obtained (metric, count, finding, generated file) | `results.md` | R- |
-| A question only the owner can answer | `questions.md` | Q- |
+| Something missing today (access, data, library, GPU, person; never the secret itself) | `needs.md` | N- |
+| A result obtained (metric, count, finding, generated file), linked to the decision it answers | `results.md` | R- |
 | An HTML visualization | `viz/YYYY-MM-DD_slug.html` (self-contained, descriptive `<title>`) | — |
 | A turn with work | the conversation log (path comes in `[hub]`) | — |
 
 Rules:
-- Write with `hub record <project> D|N|R|Q --title "…" [--summary --context --decision --why --alternatives --assumptions --source --deadline --fallback --accountable --agent --task --expires --impact --sensitive …]`. Agents without hooks use the MCP server (`hub mcp`, tools `record_decision` and `list_pending`). The command picks the ID and writes `project:`.
+- Write with `hub record <project> D|N|R --title "…" [--summary --context --decision --why --alternatives --assumptions --source --deadline --fallback --accountable --agent --task --expires --impact --sensitive --refers-to …]`. Agents without hooks use the MCP server (`hub mcp`, tools `record_decision`, `record_result` and `list_pending`). The command picks the ID and writes `project:`.
+- The app is built around decisions and their results. A result names the decision it answers with `--refers-to D-004`. A decision with no result yet shows as pending. A result that answers no decision shows on its own.
+- Something only the owner can settle is a proposed decision with `--assumptions`, `--deadline` and `--fallback`, not a question. Old `questions.md` entries still work.
+- Needs last one day. A need shows only on the day it was recorded; if it is still missing the next day, record it again. Nobody has to close old needs.
+- Keep each field to one or two short sentences. Separate list items with `; ` so the app shows them as bullets.
 - Every record has `project: <slug>`. Outside the project, cite the global ID: `atlas/D-004`.
 - If nobody gave a reason, write `why: why not recorded`. Never invent a reason or a source.
 - Write for someone who has not read the code. Every decision has `summary:`, one sentence without jargon about what changes for the people who use the product (`--summary`). Without it, the hub writes `summary not recorded`. In `context:`, say where the problem came from before you give the solution. Explain each technical term the first time it appears.
@@ -89,19 +92,20 @@ Created on the first turn with work. Each later turn appends a `###` block at th
   - project: atlas
   - expires: 2026-12-01
 ```
-A need whose `owner:` is the configured owner (`hub config owner Ana`) shows in "Needs you". When it is resolved, mark `[x]` and append ` — resolved YYYY-MM-DD` to the line.
+A need whose `owner:` is the configured owner (`hub config owner Ana`) shows in "Needs you" on the day it was recorded, and only then. When it is resolved, you may mark `[x]` and append ` — resolved YYYY-MM-DD` to the line.
 
 ### results.md
 ```
 ## R-003 · 2026-11-19 · Parakeet WER on the PT-PT set
 - project: atlas
+- refers to: D-004
 - value: 7.8% WER (n=1200)
 - source: `python eval.py --set ptpt` → results/wer.json
 - task: asr-pipeline
 - session: sessions/2026-11-19_claude-1a2b3c4d.md
 ```
 
-### questions.md
+### questions.md (legacy: record a proposed decision instead)
 ```
 - [ ] Q-005 · 2026-11-19 · Normalize spelled-out numbers in the target text?
   - project: atlas

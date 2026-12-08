@@ -11,14 +11,15 @@ import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useState } from 'react'
 import type { Item, ItemKind, Project } from '@shared/model'
 import {
-  entriesFor,
   entryMatches,
   groupByDay,
+  timelineEntries,
   type ActivityEntry,
   type Block,
   type Day,
 } from '../domain/activity'
 import { dayBars } from '../domain/bars'
+import { outcomesFor, type Outcomes } from '../domain/outcomes'
 import { dayHeader, plural, todayKey } from '../domain/format'
 import { resolveRecord } from '../domain/location'
 import {
@@ -36,6 +37,7 @@ import { threadsFor, isUnread } from '../domain/threads'
 import { activate, colorOf, displayName, goHome, navigate, openLocation, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { Inline } from '../components/Inline'
+import { Outcome } from '../components/Outcome'
 import { GhostSessionRow, SessionHeader } from '../components/SessionStory'
 import { StatusBars, StatusBarsLegend } from '../components/StatusBars'
 import {
@@ -60,13 +62,16 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
   const [kind, setKind] = useState<ItemKind | null>(null)
   const [query, setQuery] = useState('')
   const today = todayKey()
-  const entries = useMemo(() => entriesFor(project), [project])
+  const todayOnly = useApp((s) => s.todayOnly)
+  const outcomes = useMemo(() => outcomesFor(project), [project])
+  const entries = useMemo(() => timelineEntries(project, outcomes, today, todayOnly), [project, outcomes, today, todayOnly])
   const bars = useMemo(() => dayBars(project), [project])
   const trimmed = query.trim()
   const filtered = entries.filter((e) => (kind === null || e.item.kind === kind) && (trimmed === '' || entryMatches(e, trimmed)))
-  const ghosts = (kind === null || kind === 'session') && trimmed === '' ? project.unloggedSessions : []
+  const ghosts = !todayOnly && (kind === null || kind === 'session') && trimmed === '' ? project.unloggedSessions : []
   const days = useMemo(() => groupByDay(filtered, ghosts), [filtered, ghosts])
-  const counts = Map.groupBy(project.items, (i) => i.kind)
+  const counts = Map.groupBy(new Set(entries.map((e) => e.item)), (i) => i.kind)
+  const total = [...counts.values()].reduce((n, list) => n + list.length, 0)
   const activeDays = bars.filter((b) => b.status !== 'none').length
 
   // Arrow keys walk the visible entries.
@@ -138,7 +143,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
         <VStack gap={3} className="ah-pt-7">
           <HStack gap={3} align="center">
             <Text as="h2" size="xl" weight="bold" className="ah-grow">
-              Timeline
+              {todayOnly ? 'Today' : 'Timeline'}
             </Text>
             {(entries.length > 0 || kind !== null || query !== '') && (
               <div className="ah-filter-input">
@@ -147,7 +152,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
             )}
           </HStack>
           <HStack gap={2} wrap="wrap">
-            <KindChip title="All" count={project.items.length} selected={kind === null} onClick={() => setKind(null)} />
+            <KindChip title="All" count={total} selected={kind === null} onClick={() => setKind(null)} />
             {KIND_ORDER.filter((k) => counts.has(k)).map((k) => (
               <KindChip key={k} kind={k} title={KIND_LABEL[k].plural} count={counts.get(k)!.length} selected={kind === k} onClick={() => setKind(kind === k ? null : k)} />
             ))}
@@ -157,14 +162,20 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
         {days.length === 0 && (
           <EmptyHint
             glyph={trimmed || kind ? I.Search : I.Clock}
-            title={trimmed || kind ? 'No results' : 'No activity recorded'}
-            message={trimmed || kind ? 'Change the search or clear the filters.' : 'When an agent works on this project, what it did shows up here, day by day.'}
+            title={trimmed || kind ? 'No results' : todayOnly ? 'Nothing decided or done today yet' : 'No activity recorded'}
+            message={
+              trimmed || kind
+                ? 'Change the search or clear the filters.'
+                : todayOnly
+                  ? 'Decisions and results recorded today show up here. Turn off Today to see earlier days.'
+                  : 'When an agent works on this project, what it did shows up here, day by day.'
+            }
           >
             {(trimmed || kind) && <Button label="Clear filters" onClick={() => (setKind(null), setQuery(''))} />}
           </EmptyHint>
         )}
         {days.map((day) => (
-          <DaySection key={day.id} day={day} project={project} today={today} selectedId={selectedId} selectedTurn={selectedTurn} />
+          <DaySection key={day.id} day={day} project={project} outcomes={outcomes} today={today} selectedId={selectedId} selectedTurn={selectedTurn} />
         ))}
       </VStack>
     </div>
@@ -234,7 +245,7 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
   )
 }
 
-function DaySection({ day, project, today, selectedId, selectedTurn }: { day: Day; project: Project; today: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
+function DaySection({ day, project, outcomes, today, selectedId, selectedTurn }: { day: Day; project: Project; outcomes: Outcomes; today: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
   const [head, ...rest] = dayHeader(day.id, today).split(' · ')
   return (
     <VStack gap={0}>
@@ -266,7 +277,7 @@ function DaySection({ day, project, today, selectedId, selectedTurn }: { day: Da
             </HStack>
           )}
           {group.blocks.map((block) => (
-            <BlockRow key={blockKey(block)} block={block} project={project} selectedId={selectedId} selectedTurn={selectedTurn} />
+            <BlockRow key={blockKey(block)} block={block} project={project} outcomes={outcomes} today={today} selectedId={selectedId} selectedTurn={selectedTurn} />
           ))}
         </VStack>
       ))}
@@ -276,7 +287,7 @@ function DaySection({ day, project, today, selectedId, selectedTurn }: { day: Da
 
 const blockKey = (b: Block): string => (b.kind === 'entry' ? b.entry.key : b.kind === 'session' ? 's/' + b.entries[0]!.key : 'g/' + b.ghost.session)
 
-function BlockRow({ block, project, selectedId, selectedTurn }: { block: Block; project: Project; selectedId: string | undefined; selectedTurn: number | undefined }) {
+function BlockRow({ block, project, outcomes, today, selectedId, selectedTurn }: { block: Block; project: Project; outcomes: Outcomes; today: string; selectedId: string | undefined; selectedTurn: number | undefined }) {
   if (block.kind === 'ghost') {
     return (
       <div className="ah-row-gap">
@@ -285,10 +296,10 @@ function BlockRow({ block, project, selectedId, selectedTurn }: { block: Block; 
     )
   }
   if (block.kind === 'session') return <SessionCard entries={block.entries} project={project} selected={selectedId === block.entries[0]!.item.id} selectedTurn={selectedTurn} />
-  return <ItemRow entry={block.entry} project={project} selected={selectedId === block.entry.item.id} />
+  return <ItemRow entry={block.entry} project={project} outcomes={outcomes} today={today} selected={selectedId === block.entry.item.id} />
 }
 
-function ItemRow({ entry, project, selected }: { entry: ActivityEntry; project: Project; selected: boolean }) {
+function ItemRow({ entry, project, outcomes, today, selected }: { entry: ActivityEntry; project: Project; outcomes: Outcomes; today: string; selected: boolean }) {
   const { item } = entry
   const optimistic = useApp((s) => s.optimistic)
   const readMarks = useApp((s) => s.readMarks)
@@ -299,6 +310,7 @@ function ItemRow({ entry, project, selected }: { entry: ActivityEntry; project: 
   const isRecord = !item.id.startsWith('S:') && !item.id.startsWith('V:')
   const readsSummary = leadsWithSummary(item) && !item.sensitive
   const struck = item.done === true || state === 'superseded'
+  const decisionBlock = item.kind === 'decision' ? outcomes.blocks.get(item.id) : undefined
   return (
     <div className="ah-row-gap" data-entry={`${project.name}/${item.id}`}>
       <button
@@ -350,6 +362,7 @@ function ItemRow({ entry, project, selected }: { entry: ActivityEntry; project: 
           <RowDetail item={item} />
         </VStack>
       </button>
+      {decisionBlock && <Outcome project={project} block={decisionBlock} state={state} today={today} />}
     </div>
   )
 }

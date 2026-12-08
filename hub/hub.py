@@ -101,7 +101,7 @@ SOURCE_NONE = "not recorded"
 DRAFT_MARK = "hub:explanation draft"
 DRAFT_LINE = "<!-- hub:explanation draft — delete this line once every section is filled in -->"
 # Order a record is written in: state and authorship first, then what was done and why.
-FIELD_ORDER = ["project", "status", "impact", "agent", "accountable", "task", "summary", "context", "decision",
+FIELD_ORDER = ["project", "status", "impact", "agent", "accountable", "task", "refers to", "summary", "context", "decision",
                "value", "why", "explanation", "alternatives", "assumptions", "assumption", "if wrong", "source",
                "deadline", "fallback", "expires", "revisit if", "supersedes", "sensitive", "origin", "session"]
 HEAD_FIELDS = ("owner", "blocks", "resolved")  # live on the `- [ ] N-001 · … — owner: X` line of needs/questions
@@ -622,6 +622,13 @@ def add_record(proj, kind, title, fields: dict, status_ok: bool = False) -> dict
     fields = {k: one_line(v) for k, v in fields.items() if v not in (None, "", False)}
     if sensitive is True or (isinstance(sensitive, str) and sensitive and fold(en("bool", sensitive)) not in ("false", "no", "0")):
         fields["sensitive"] = "yes"
+    if "refers to" in fields:
+        if kind != "R":
+            sys.exit("refers to: only a result points to the decision it answers")
+        refs = re.findall(r"(?<![A-Za-z0-9])(?:[a-z0-9_-]+/)?D-\d+(?![0-9])", fields["refers to"])
+        if not refs:
+            sys.exit("refers to: the decision this result answers, as D-004 or project/D-004")
+        fields["refers to"] = ", ".join(dict.fromkeys(refs))
     if "status" in fields:
         label = status_label(fields["status"])
         if not label:
@@ -737,8 +744,14 @@ def find_record(value: str) -> dict:
 # ================================================================ pending (owner, agent at session start, MCP)
 
 
+def open_today(rec: dict, today: str) -> bool:
+    """Needs last one day: an unresolved need recorded on an earlier day stops showing, without being edited."""
+    return not rec["done"] and rec["date"] == today
+
+
 def pending(proj=None) -> list:
-    """Everything that waits on someone: proposals, questions, needs and pending decisions, with deadline and plan B."""
+    """Everything that waits on someone: proposals, questions, today's needs and pending decisions, with deadline
+    and plan B."""
     today = dt.date.today().isoformat()
     out = []
     for path in projects():
@@ -749,7 +762,7 @@ def pending(proj=None) -> list:
             kind = KIND[letter]
             for rec in p["records"][letter]:
                 st = state(kind, rec)
-                if st not in ("proposed", "pending", "answered"):
+                if st not in ("proposed", "pending", "answered") or (letter == "N" and not open_today(rec, today)):
                     continue
                 f = rec["fields"]
                 hidden = is_sensitive(f)
@@ -980,7 +993,11 @@ def context_text(proj: str, session_file=None, sid: str = "") -> str:
     who = owner()
     lines = [f"[hub] This conversation belongs to hub project `{proj}` ({HUB / proj}). Every record carries "
              f"`project: {proj}`; outside the project, cite IDs as `{proj}/D-004`.",
-             f"[hub] Record with `hub record {proj} D|N|R|Q --title … --why …` (or the MCP tool record_decision). "
+             f"[hub] Record decisions with `hub record {proj} D --title … --summary … --why …` and the results that answer "
+             f"them with `hub record {proj} R --title … --value … --refers-to D-0xx` (MCP: record_decision, "
+             f"record_result). Something only the owner can settle is a proposed decision with --assumptions and "
+             f"--fallback. Needs (N) last one day. Keep each field to one or two short sentences; separate list "
+             f"items with \"; \". "
              f"If nobody stated a reason, the field stays \"{WHY_NONE}\"; never invent a reason or a source. "
              f"Rules: {HUB / 'PROTOCOL.md'}.",
              f"[hub] {LOG_GUIDANCE}"]
@@ -1216,7 +1233,7 @@ def waiting_on_owner(ps: list):
                 continue
             (answered if q["answer"] else questions).append((p, q))
         for n in p["records"]["N"]:
-            if not n["done"] and owner().casefold() in n["fields"].get("owner", "").casefold():
+            if open_today(n, dt.date.today().isoformat()) and owner().casefold() in n["fields"].get("owner", "").casefold():
                 needs.append((p, n))
     return questions, answered, needs
 
@@ -1434,7 +1451,7 @@ def _li_sess(s):
 def card(p: dict) -> str:
     now, name, path, recs = p["now"], p["name"], p["path"], p["records"]
     open_q = [q for q in recs["Q"] if not q["done"] and not q["answer"]]
-    open_n = [n for n in recs["N"] if not n["done"]]
+    open_n = [n for n in recs["N"] if open_today(n, dt.date.today().isoformat())]
     blk = now.get("blocked by", "")
     blk_html = "<div class=blk>blocked: %s</div>" % e(blk) if not is_nothing(blk) else ""
     search = ds(name, now, [d["title"] for d in recs["D"]], [d["fields"].get("task") for d in recs["D"]])
@@ -1798,7 +1815,7 @@ def project_snapshot(path: Path) -> dict:
             "agent_queue": [t["id"] for t in th if t["state"] == "queued"],
             "counts": {"decisions": len(recs["D"]), "results": len(recs["R"]),
                        "open_questions": sum(1 for q in recs["Q"] if not q["done"] and not q["answer"]),
-                       "open_needs": sum(1 for x in recs["N"] if not x["done"]),
+                       "open_needs": sum(1 for x in recs["N"] if open_today(x, dt.date.today().isoformat())),
                        "viz": len(p["viz"]), "sessions": len(p["sess"])}}
 
 
@@ -2025,6 +2042,19 @@ MCP_TOOLS = [
                       "properties": {"gid": MCP_STR, "id": MCP_STR, "project": MCP_STR, "file": MCP_STR, "state": MCP_STR,
                                      "explanation": MCP_STR, "next": MCP_STR}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
+    {"name": "record_result", "title": "Record result",
+     "description": ("Writes a result (a number, a finding, a generated file) and links it to the decision it "
+                     "answers. A decision with no result shows as pending. Source is a link, never the content."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "required": ["project", "title", "value"],
+                     "properties": {"project": {**MCP_STR, "description": "project slug in the hub"},
+                                    "title": MCP_STR, "value": {**MCP_STR, "description": "what was obtained"},
+                                    "refers_to": {**MCP_STR, "description": "the decision this result answers, as D-004"},
+                                    "source": {**MCP_STR, "description": "command, commit or file that produced it"},
+                                    "summary": MCP_STR, "agent": MCP_STR, "task": MCP_STR,
+                                    "sensitive": {"type": "boolean"}}},
+     "outputSchema": {"type": "object", "required": ["gid", "state"],
+                      "properties": {"gid": MCP_STR, "id": MCP_STR, "project": MCP_STR, "file": MCP_STR, "state": MCP_STR}},
+     "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
     {"name": "list_pending", "title": "List pending items",
      "description": ("Lists what waits for an answer: proposed or pending decisions, open questions and needs, "
                      "with deadline and the fallback plan. Use it at the start of a session."),
@@ -2043,6 +2073,9 @@ def mcp_call(name: str, args: dict) -> dict:
     if name == "record_decision":
         proj, title = args.pop("project", ""), args.pop("title", "")
         return add_record(proj, "D", title, args)
+    if name == "record_result":
+        proj, title = args.pop("project", ""), args.pop("title", "")
+        return add_record(proj, "R", title, args)
     if args.get("project") and not is_project(HUB / args["project"]):
         raise SystemExit(f"project does not exist: {args['project']}")
     return {"pending": pending(args.get("project") or None)}
@@ -2053,7 +2086,7 @@ def mcp_handle(msg: dict):
     caps = {"tools": {"listChanged": False}}
     if method == "server/discover":
         result = {"supportedVersions": list(MCP_VERSIONS), "capabilities": caps, "serverInfo": MCP_INFO,
-                  "instructions": "Record project decisions with record_decision; read list_pending when you start."}
+                  "instructions": "Record decisions with record_decision and their results with record_result; read list_pending when you start."}
     elif method == "initialize":  # clients older than 2026-07-28
         asked = params.get("protocolVersion")
         result = {"protocolVersion": asked if asked in MCP_VERSIONS else MCP_VERSIONS[0],
@@ -2108,8 +2141,13 @@ def repo_block(proj: str) -> str:
 This repository belongs to hub project `{proj}` ({HUB / proj}). Record there, when it happens, what was
 decided, what is missing, what was obtained and what only the owner can answer.
 
-- Write with `hub record {proj} D|N|R|Q --title "…"` or, without hooks, with the MCP tool `record_decision`.
-  The command picks the ID and writes `project: {proj}` in the record. Outside this project, cite IDs as `{proj}/D-004`.
+- Record decisions with `hub record {proj} D --title "…"` and the results that answer them with
+  `hub record {proj} R --title "…" --value "…" --refers-to D-004` (MCP tools `record_decision`, `record_result`).
+  A decision with no result yet shows as pending. The command picks the ID and writes `project: {proj}` in the
+  record. Outside this project, cite IDs as `{proj}/D-004`.
+- Something only the owner can settle is a proposed decision with `--assumptions` and `--fallback`, not a question.
+  Something missing (access, data, a person) is a need (`N`); needs show only on the day they are recorded.
+- Keep each field to one or two short sentences. Separate list items with "; " so the app shows them as bullets.
 - Write for someone who has not read the code: start with the effect on the people who use it, explain each
   technical term and say where the problem came from. In a decision, `--summary` is one such sentence; then come
   `--decision` and `--why`, and when there are any, `--alternatives`, `--assumptions`, `--source` (link to a commit,
@@ -2167,8 +2205,8 @@ STEPS
 3. Seed the hub with what you ALREADY know from this conversation (only what was actually said or done):
      - rewrite {HUB}/<project>/NOW.md (goal, left off, next step, blocked by)
      - decisions already made here: {cli} record <project> D --title … --decision … --why … --alternatives …
-     - results obtained:            {cli} record <project> R --title … --value … --source …
-     - what only {who} can answer:  {cli} record <project> Q --title … --assumption … --deadline …
+     - results obtained:            {cli} record <project> R --title … --value … --source … --refers-to D-0xx
+     - what only {who} can settle:  {cli} record <project> D --title … --assumptions … --fallback … --deadline …
      - unknown reason → leave out --why; the hub writes "{WHY_NONE}"
      - create this conversation's log in sessions/YYYY-MM-DD_<agent>-adoption.md with what was done so far
    The command picks the ID and writes `project:`; agents without hooks use the MCP server (`{cli} mcp`).
