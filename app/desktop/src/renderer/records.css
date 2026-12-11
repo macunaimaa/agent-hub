@@ -30,3 +30,12 @@
 .ah-record-result-value { flex-basis: 100%; }
 
 @media (prefers-reduced-motion: reduce) { .ah-step[data-live] { animation: none; } }
+
+/* ---- experiment C: what the owner opened to read reads at a comfortable size ------------------------- */
+/* Collapsed rows keep the compact scale for scanning; each click shows more interest, so text grows, not shrinks. */
+.ah-node-body :is(.ah-prompt-full, .ah-record-why) { font-size: 15px; line-height: 1.6; }
+.ah-node-body :is(.ah-reply, .ah-record-result-value, .ah-prose, .ah-prose-list) :is(p, li, span, div) { font-size: 15px; line-height: 1.6; }
+.ah-node-body > .ah-prose :is(p, li), .ah-node-body > .ah-prose-list li { font-size: 15px; line-height: 1.6; }
+.ah-record-result-title { font-size: 14.5px; }
+.ah-changed code { font-size: 13px; }
+.ah-reply[data-folded] > :nth-child(2) { max-height: 11em; }
