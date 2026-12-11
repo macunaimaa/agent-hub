@@ -6,7 +6,7 @@ import { IconButton } from '@astryxdesign/core/IconButton'
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import type { RefObject } from 'react'
-import { back, toggleTodayOnly, useApp } from '../state/store'
+import { back, useApp } from '../state/store'
 import * as I from './icons'
 
 export type SearchScope = 'project' | 'all'
@@ -21,7 +21,6 @@ export function TopBar({
   onKeyDown,
   inputRef,
   canScopeProject,
-  showTodayToggle,
   backLabel,
 }: {
   query: string
@@ -33,12 +32,9 @@ export function TopBar({
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   inputRef: RefObject<HTMLInputElement | null>
   canScopeProject: boolean
-  /** The hub's Today filter; hidden on screens it does not change. */
-  showTodayToggle: boolean
   backLabel: string | null
 }) {
   const hasHistory = useApp((s) => s.history.length > 0)
-  const todayOnly = useApp((s) => s.todayOnly)
   const mac = navigator.platform.includes('Mac')
   return (
     <HStack gap={2} align="center" className="ah-topbar">
@@ -58,16 +54,6 @@ export function TopBar({
           size="md"
         />
       </div>
-      {showTodayToggle && <button
-        type="button"
-        className="ah-today-toggle"
-        aria-pressed={todayOnly}
-        title={todayOnly ? 'Showing only today. Click to see everything (T)' : 'Show only what was decided and done today (T)'}
-        onClick={toggleTodayOnly}
-      >
-        <I.Calendar size={14} />
-        Today
-      </button>}
       <DropdownMenu
         button={{ label: scope === 'project' ? 'This project' : 'All projects', variant: 'ghost', size: 'sm' }}
         placement="below"

@@ -33,6 +33,19 @@ export function emptyTranscript(id: string, file: string): TranscriptState {
 const clip = (text: string, limit: number) => (text.length > limit ? text.slice(0, limit - 1).trimEnd() + '…' : text)
 
 /** Text the owner typed, without injected reminders; slash commands read as "/name args". */
+/**
+ * T3 Code hands a thread from one agent to another by sending the whole history as one prompt; the owner's own
+ * words are at its end, after "User message:". Null when `raw` is not a handoff.
+ */
+export function handoffMessage(raw: string): string | null {
+  if (!/^\s*Context handoff \(/.test(raw)) return null
+  for (const marker of ['User message:', 'ARGUMENTS:']) {
+    const at = raw.lastIndexOf(marker)
+    if (at >= 0) return promptText(raw.slice(at + marker.length)) || '(handoff without a message)'
+  }
+  return '(handoff without a message)'
+}
+
 export function promptText(raw: string): string {
   let text = raw.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
   const command = /<command-name>([^<]*)<\/command-name>/.exec(text)
@@ -131,9 +144,10 @@ export function readLine(state: TranscriptState, line: string): void {
     if (entry.isMeta || entry.isCompactSummary) return
     const raw = typeof content === 'string' ? content : Array.isArray(content) && content.every((b) => b.type === 'text' || b.type === 'image') ? content.map((b) => b.text ?? '').join('\n') : null
     if (raw === null) return
-    const prompt = promptText(raw)
+    const handoff = handoffMessage(raw)
+    const prompt = handoff ?? promptText(raw)
     if (!prompt) return
-    state.turns.push({ time, end: time, prompt: clip(prompt, PROMPT_LIMIT), reply: '', actions: [], files: [] })
+    state.turns.push({ time, end: time, prompt: clip(prompt, PROMPT_LIMIT), reply: '', actions: [], files: [], ...(handoff === null ? {} : { handoff: true }) })
     return
   }
   const turn = state.turns[state.turns.length - 1]

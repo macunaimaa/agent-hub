@@ -10,7 +10,6 @@ import { SearchIndex } from '../domain/search'
 
 
 export type Route =
-  | { name: 'home' }
   | { name: 'project'; project: string; itemId?: string; turn?: number; notes?: boolean }
   | { name: 'library'; project: string }
   | { name: 'page'; project: string; pageId: string; inspector: boolean }
@@ -36,12 +35,9 @@ interface AppState {
   searchIndex: SearchIndex
   route: Route
   history: Route[]
-  homeProject: string | null
   appearances: Record<string, Appearance>
   readMarks: Record<string, string>
   layout: LibraryLayout
-  /** Show only what was decided and done today. */
-  todayOnly: boolean
   workspace: WorkspaceSnapshot | null
   reports: ReadonlyMap<string, ReportState>
   settings: Settings | null
@@ -65,12 +61,9 @@ let state: AppState = {
   searchIndex: new SearchIndex(null),
   route: initialRoute,
   history: [],
-  homeProject: null,
   appearances: {},
   readMarks: {},
   layout: localStorage.getItem('hub.library.layout') === 'list' ? 'list' : 'grid',
-  // Today is the first screen until the owner turns it off.
-  todayOnly: localStorage.getItem('hub.todayOnly') !== '0',
   workspace: null,
   reports: new Map(),
   settings: null,
@@ -113,23 +106,6 @@ export function routeProject(route: Route): string | null {
   return route.name === 'project' || route.name === 'library' || route.name === 'page' ? route.project : null
 }
 
-export function setTodayOnly(todayOnly: boolean): void {
-  localStorage.setItem('hub.todayOnly', todayOnly ? '1' : '0')
-  set({ todayOnly })
-}
-
-export const toggleTodayOnly = (): void => setTodayOnly(!state.todayOnly)
-
-/** The two home destinations: what happened today and yesterday, and every project ranked by its signals. */
-export function showToday(): void {
-  setTodayOnly(true)
-  goHome()
-}
-
-export function showOverview(): void {
-  setTodayOnly(false)
-  goHome()
-}
 
 // ---- owner preferences (per hub dir) -------------------------------------------------------------
 
@@ -294,13 +270,6 @@ function applyStartView(info: HubInfo): void {
   if (!snapshot) return
   const project = snapshot.projects.find((p) => p.name === selProject) ?? snapshot.projects[0]
   switch (info.startView) {
-    case 'overview':
-      return showOverview()
-    case 'today':
-      return set({ todayOnly: true })
-    case 'today-timeline':
-      set({ todayOnly: true })
-      return project ? navigate({ name: 'project', project: project.name }) : undefined
     case 'timeline':
       return project ? navigate({ name: 'project', project: project.name }) : undefined
     case 'item':
@@ -317,8 +286,6 @@ function applyStartView(info: HubInfo): void {
     }
     case 'conversations':
       return navigate({ name: 'conversations' })
-    case 'home':
-      return navigate({ name: 'home' })
     default:
       return
   }
@@ -355,10 +322,6 @@ export function back(): void {
   if (selector) requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 }
 
-export const goHome = (project: string | null = null): void => {
-  set({ homeProject: project })
-  navigate({ name: 'home' })
-}
 
 export function openLocation(location: HubLocation): void {
   const host = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-entry], [data-need]')
@@ -380,9 +343,6 @@ export function openLocation(location: HubLocation): void {
   })
 }
 
-export function setHomeProject(project: string | null): void {
-  set({ homeProject: project })
-}
 
 // ---- writes -----------------------------------------------------------------------------------------
 

@@ -34,7 +34,7 @@ import {
 } from '../domain/records'
 import { recordIds } from '../domain/turn'
 import { threadsFor, isUnread } from '../domain/threads'
-import { activate, colorOf, displayName, goHome, navigate, openLocation, useApp } from '../state/store'
+import { activate, colorOf, displayName, navigate, openLocation, showActivity, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { Inline } from '../components/Inline'
 import { Outcome } from '../components/Outcome'
@@ -62,9 +62,8 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
   const [kind, setKind] = useState<ItemKind | null>(null)
   const [query, setQuery] = useState('')
   const today = todayKey()
-  const todayOnly = useApp((s) => s.todayOnly)
   const outcomes = useMemo(() => outcomesFor(project), [project])
-  const entries = useMemo(() => timelineEntries(project, outcomes, today, todayOnly), [project, outcomes, today, todayOnly])
+  const entries = useMemo(() => timelineEntries(project, outcomes, today), [project, outcomes, today])
   const bars = useMemo(() => dayBars(project), [project])
   const trimmed = query.trim()
   // A decision also matches through the results shown inside it, so "R-011" finds its block.
@@ -75,7 +74,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
       (kind === null || e.item.kind === kind || (kind === 'result' && e.item.kind === 'decision' && (outcomes.blocks.get(e.item.id)?.results.length ?? 0) > 0)) &&
       (trimmed === '' || entryMatches(e, trimmed) || resultHit(e)),
   )
-  const ghosts = !todayOnly && (kind === null || kind === 'session') && trimmed === '' ? project.unloggedSessions : []
+  const ghosts = (kind === null || kind === 'session') && trimmed === '' ? project.unloggedSessions : []
   const days = useMemo(() => groupByDay(filtered, ghosts), [filtered, ghosts])
   // Results inside decision blocks count too: the Results chip shows every result on screen.
   const shownItems = new Set(entries.flatMap((e) => [e.item, ...(e.item.kind === 'decision' ? (outcomes.blocks.get(e.item.id)?.results ?? []) : [])]))
@@ -152,7 +151,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
         <VStack gap={3} className="ah-pt-7">
           <HStack gap={3} align="center">
             <Text as="h2" size="xl" weight="bold" className="ah-grow">
-              {todayOnly ? 'Today' : 'Timeline'}
+              Timeline
             </Text>
             {(entries.length > 0 || kind !== null || query !== '') && (
               <div className="ah-filter-input">
@@ -171,12 +170,10 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
         {days.length === 0 && (
           <EmptyHint
             glyph={trimmed || kind ? I.Search : I.Clock}
-            title={trimmed || kind ? 'No results' : todayOnly ? 'Nothing decided or done today yet' : 'No activity recorded'}
+            title={trimmed || kind ? 'No results' : 'No activity recorded'}
             message={
               trimmed || kind
                 ? 'Change the search or clear the filters.'
-                : todayOnly
-                  ? 'Decisions and results recorded today show up here. Turn off Today to see earlier days.'
                   : 'When an agent works on this project, what it did shows up here, day by day.'
             }
           >
@@ -233,7 +230,7 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
         <VStack gap={3}>
           {waiting > 0 && (
             <HStack>
-              <Button variant="secondary" size="sm" label={`${plural(waiting, 'question waits', 'questions wait')} for you`} icon={<Icon icon={I.ArrowRight} size="sm" />} onClick={() => goHome(project.name)} />
+              <Button variant="secondary" size="sm" label={`${plural(waiting, 'question waits', 'questions wait')} for you`} icon={<Icon icon={I.ArrowRight} size="sm" />} onClick={() => showActivity()} />
             </HStack>
           )}
           {next && line(I.ArrowRight, 'Next step', next)}

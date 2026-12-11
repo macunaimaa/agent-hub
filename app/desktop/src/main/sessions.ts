@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { watch, type FSWatcher } from 'chokidar'
 import { emptyTranscript, readLine, type TranscriptState } from './transcript'
 
-const CACHE_VERSION = 2
+const CACHE_VERSION = 3
 
 export function claudeProjectsDir(): string {
   const base = process.env['CLAUDE_CONFIG_DIR']?.trim() || join(homedir(), '.claude')

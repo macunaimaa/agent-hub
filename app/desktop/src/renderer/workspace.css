@@ -160,3 +160,19 @@ span.ah-tree-chevron { cursor: default; }
 .ah-callout p { margin: 0; }
 .ah-callout-actions { display: flex; gap: 8px; margin-top: 10px; }
 .ah-search-group { margin: 10px 0 2px; }
+
+/* ---- prompt contents and hub records in the tree ---------------------------------------------- */
+.ah-changed { margin: 0 0 8px 2px; }
+.ah-changed ul { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ah-changed code { font-size: 11.5px; color: var(--ah-ink-soft); overflow-wrap: anywhere; }
+.ah-record-why { margin: 6px 0 6px 2px; font-size: 13px; line-height: 1.5; color: var(--ah-ink-soft); }
+.ah-record-result { margin: 4px 0 6px 2px; padding: 8px 10px; border-left: 2px solid var(--ah-green); background: var(--ah-row); border-radius: 0 6px 6px 0; }
+.ah-record-result-title { display: block; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; text-align: left; color: var(--color-text-primary); cursor: pointer; }
+.ah-record-result-title:hover { text-decoration: underline; }
+.ah-record-result-value { margin-top: 2px; }
+.ah-answer { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 4px 0 8px 2px; }
+.ah-answer-input {
+  width: 100%; box-sizing: border-box; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--ah-hairline);
+  background: var(--color-background-body); color: var(--color-text-primary); font: inherit; font-size: 13px;
+}
+.ah-answer-input:focus { outline: 2px solid var(--ah-accent); outline-offset: 1px; }

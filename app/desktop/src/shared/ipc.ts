@@ -13,7 +13,7 @@ export interface HubInfo {
   fixture: boolean
   platform: NodeJS.Platform
   version: string
-  /** Capture helpers: AGENTHUB_VIEW (folder | needs | today | today-timeline | overview | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
+  /** Capture helpers: AGENTHUB_VIEW (folder | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
   startView: string
   startSelect: string
 }
@@ -117,7 +117,7 @@ export interface HubApi {
   onUsage(listener: (summary: UsageSummary) => void): () => void
 }
 
-export type AppCommand = 'search' | 'activity' | 'overview' | 'today' | 'settings'
+export type AppCommand = 'search' | 'activity' | 'settings'
 
 export const CHANNEL = {
   info: 'hub:info',

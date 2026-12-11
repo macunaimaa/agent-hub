@@ -63,4 +63,9 @@ describe('transcript', () => {
     const state = read([line({ type: 'custom-title', customTitle: 'Cara, eu gostei do app ...' }), user('Cara, eu gostei do app, mas quero pastas')])
     expect(summarize(state, '', () => 'Adicionar pastas de projeto').title).toBe('Adicionar pastas de projeto')
   })
+
+  test('reads a T3 Code handoff as the owner message at its end', () => {
+    const state = read([user('Context handoff (delta_since_target_last_seen):\nProvider context handoff. Thread: x.\n[Historical user] old stuff\n\nUser message:\nRevise as histórias do usuário')])
+    expect(state.turns[0]).toMatchObject({ prompt: 'Revise as histórias do usuário', handoff: true })
+  })
 })

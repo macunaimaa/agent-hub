@@ -1,10 +1,13 @@
 import { Button } from '@astryxdesign/core/Button'
 import { useMemo } from 'react'
-import type { FolderProject, SessionSummary } from '@shared/workspace'
+import type { Project, Snapshot } from '@shared/model'
+import type { FolderProject } from '@shared/workspace'
+import { hubProjectOf, openQuestions, recordsByDay, type DayRecords } from '../domain/decided'
 import { dayHeader, plural, relative, todayKey } from '../domain/format'
-import { activityDays, allProjects, dayLine, describeSession, heatmap, LIVE_LABEL, promptCounts, type ActivityDay } from '../domain/sessions'
+import { activityDays, allProjects, dayLine, describeSession, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
 import { money } from '../domain/usage'
 import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp } from '../state/store'
+import { DecidedNode, QuestionsNode } from '../components/Records'
 import { SessionNode } from '../components/SessionTree'
 import { Heatmap, LiveDot, Node } from '../components/Tree'
 
@@ -12,8 +15,10 @@ import { Heatmap, LiveDot, Node } from '../components/Tree'
 export function ActivityView({ day }: { day?: string | undefined }) {
   const workspace = useApp((s) => s.workspace)
   const settings = useApp((s) => s.settings)
+  const snapshot = useApp((s) => s.snapshot)
   const projects = useMemo(() => allProjects(workspace), [workspace])
-  const days = useMemo(() => activityDays(projects), [projects])
+  const records = useMemo(() => recordsOfFolders(projects, snapshot), [projects, snapshot])
+  const days = useMemo(() => activityDays(projects, (p) => records.get(p.path)?.byDay), [projects, records])
   const today = todayKey()
   const columns = useMemo(() => heatmap(promptCounts(projects), today), [projects, today])
   const byDay = useMemo(() => new Map(days.map((d) => [d.day, d])), [days])
@@ -22,7 +27,7 @@ export function ActivityView({ day }: { day?: string | undefined }) {
   const shown = day ? days.filter((d) => d.day === day) : days.slice(0, 14)
   const todayDay = byDay.get(today)
 
-  if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0} />
+  if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0} questions={<QuestionsNode questions={openQuestions(snapshot)} />} />
 
   return (
     <div className="ah-scroll">
@@ -37,6 +42,8 @@ export function ActivityView({ day }: { day?: string | undefined }) {
         </header>
 
         <JustAdded projects={projects} />
+
+        <QuestionsNode questions={openQuestions(snapshot)} />
 
         {open.length > 0 && (
           <section className="ah-section">
@@ -79,7 +86,7 @@ export function ActivityView({ day }: { day?: string | undefined }) {
           </h2>
           {shown.length === 0 && <p className="ah-empty-line">No Claude Code session in these folders on this day.</p>}
           {shown.map((d, i) => (
-            <DayNode key={d.day} day={d} today={today} defaultOpen={i === 0} />
+            <DayNode key={d.day} day={d} today={today} defaultOpen={i === 0} hubOf={(p) => records.get(p.path)?.project} />
           ))}
         </section>
       </div>
@@ -87,16 +94,24 @@ export function ActivityView({ day }: { day?: string | undefined }) {
   )
 }
 
-/** A project's line under a day: what its one session did, or the titles of its sessions. */
-function projectLine(sessions: SessionSummary[]): string {
-  if (sessions.length === 1) return describeSession(sessions[0]!)
-  return sessions
-    .map((s) => s.title)
-    .slice(0, 3)
-    .join(' · ')
+/** A project's line under a day: what was decided, then what its one session did or the titles of its sessions. */
+function projectLine(entry: DayProject): string {
+  const decided = entry.records?.blocks.map((b) => b.decision.title) ?? []
+  const sessions = entry.sessions.length === 1 ? [describeSession(entry.sessions[0]!)] : entry.sessions.map((s) => s.title).slice(0, 3)
+  return [...decided.slice(0, 1).map((t) => `Decided: ${t}`), ...sessions].join(' · ')
 }
 
-function DayNode({ day, today, defaultOpen }: { day: ActivityDay; today: string; defaultOpen: boolean }) {
+/** Each folder's hub project and its records by day, for the folders linked to one. */
+function recordsOfFolders(projects: FolderProject[], snapshot: Snapshot | null): Map<string, { project: Project; byDay: Map<string, DayRecords> }> {
+  const map = new Map<string, { project: Project; byDay: Map<string, DayRecords> }>()
+  for (const folder of projects) {
+    const project = hubProjectOf(snapshot, folder)
+    if (project) map.set(folder.path, { project, byDay: recordsByDay(project) })
+  }
+  return map
+}
+
+function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: string; defaultOpen: boolean; hubOf: (folder: FolderProject) => Project | undefined }) {
   return (
     <Node
       id={'day:' + day.day}
@@ -117,13 +132,14 @@ function DayNode({ day, today, defaultOpen }: { day: ActivityDay; today: string;
               <span className="ah-node-group">{entry.project.group}</span>
             </>
           }
-          line={projectLine(entry.sessions)}
-          meta={plural(entry.prompts, 'prompt', 'prompts')}
+          line={projectLine(entry)}
+          meta={entry.prompts ? plural(entry.prompts, 'prompt', 'prompts') : undefined}
           defaultOpen={defaultOpen && day.projects.length <= 2}
         >
           <button type="button" className="ah-link-button ah-open-project" onClick={() => openFolder(entry.project.path)}>
             Open {entry.project.name} →
           </button>
+          {entry.records && hubOf(entry.project) && <DecidedNode project={hubOf(entry.project)!} records={entry.records} day={day.day} level={2} />}
           {entry.sessions.map((session) => (
             <SessionNode key={session.file} session={session} level={2} />
           ))}
@@ -134,7 +150,7 @@ function DayNode({ day, today, defaultOpen }: { day: ActivityDay; today: string;
 }
 
 /** The first screen of a new install: one folder to choose, and what the app will do with it. */
-function FirstFolder({ capUsd }: { capUsd: number }) {
+function FirstFolder({ capUsd, questions }: { capUsd: number; questions: React.ReactNode }) {
   return (
     <div className="ah-scroll">
       <div className="ah-column ah-t-page">
@@ -145,6 +161,7 @@ function FirstFolder({ capUsd }: { capUsd: number }) {
         <div className="ah-pt-4">
           <Button variant="primary" label="Add a folder of projects…" onClick={() => void addWorkspaceRoot()} />
         </div>
+        {questions}
         <section className="ah-section">
           <h2 className="ah-section-title">What the app does with it</h2>
           <ul className="ah-onboard-list">

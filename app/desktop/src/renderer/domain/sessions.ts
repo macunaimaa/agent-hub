@@ -1,5 +1,6 @@
 // Plain-text descriptions of Claude Code sessions, and the day-by-day rollups the Activity and folder views show.
 import type { Action, FolderProject, LiveState, SessionSummary, WorkspaceSnapshot } from '@shared/workspace'
+import type { DayRecords } from './decided'
 import { dayKey, parseDay, plural } from './format'
 
 export type ActionKind = 'edit' | 'run' | 'read' | 'web' | 'agent' | 'other'
@@ -82,10 +83,10 @@ export function describeActions(actions: Action[]): string {
   return capitalize(parts.join(' · ')) || 'Answered without tools'
 }
 
+/** What a session amounts to for the owner: prompts, files changed, pages; commands and reads stay in the details. */
 export function describeSession(session: SessionSummary): string {
   const parts = [plural(session.prompts, 'prompt', 'prompts')]
-  if (session.files.length) parts.push(`edited ${plural(session.files.length, 'file', 'files')}`)
-  if (session.commands) parts.push(`ran ${plural(session.commands, 'command', 'commands')}`)
+  parts.push(session.files.length ? `changed ${plural(session.files.length, 'file', 'files')}` : 'no file changed')
   if (session.pages.length) parts.push(plural(session.pages.length, 'page', 'pages'))
   return parts.join(' · ')
 }
@@ -101,42 +102,65 @@ export interface DayProject {
   project: FolderProject
   sessions: SessionSummary[]
   prompts: number
+  /** Decisions and results the hub recorded for the project that day. */
+  records?: DayRecords
 }
 
 export interface ActivityDay {
   day: string
   prompts: number
   sessions: number
+  decisions: number
   projects: DayProject[]
 }
 
 export const allProjects = (workspace: WorkspaceSnapshot | null): FolderProject[] => workspace?.groups.flatMap((g) => g.projects) ?? []
 
-/** Each day with any prompt, newest first: which projects moved and in which sessions. */
-export function activityDays(projects: FolderProject[]): ActivityDay[] {
+/**
+ * Each day with a prompt or a hub record, newest first: which projects moved, in which sessions, and what was
+ * decided. `records` gives a folder's hub records by day, when it has a hub project.
+ */
+export function activityDays(projects: FolderProject[], records: (project: FolderProject) => Map<string, DayRecords> | undefined = () => undefined): ActivityDay[] {
   const days = new Map<string, Map<FolderProject, DayProject>>()
+  const entry = (day: string, project: FolderProject) => {
+    const byProject = days.get(day) ?? new Map<FolderProject, DayProject>()
+    days.set(day, byProject)
+    const found = byProject.get(project) ?? { project, sessions: [], prompts: 0 }
+    byProject.set(project, found)
+    return found
+  }
   for (const project of projects) {
     for (const session of project.sessions) {
       for (const [day, prompts] of Object.entries(session.days)) {
-        const byProject = days.get(day) ?? new Map<FolderProject, DayProject>()
-        const entry = byProject.get(project) ?? { project, sessions: [], prompts: 0 }
-        entry.sessions.push(session)
-        entry.prompts += prompts
-        byProject.set(project, entry)
-        days.set(day, byProject)
+        const found = entry(day, project)
+        found.sessions.push(session)
+        found.prompts += prompts
       }
     }
+    for (const [day, dayRecords] of records(project) ?? []) entry(day, project).records = dayRecords
   }
   return [...days.entries()]
     .sort((a, b) => b[0].localeCompare(a[0]))
     .map(([day, byProject]) => {
       const list = [...byProject.values()].sort((a, b) => b.prompts - a.prompts)
-      return { day, prompts: list.reduce((n, p) => n + p.prompts, 0), sessions: list.reduce((n, p) => n + p.sessions.length, 0), projects: list }
+      return {
+        day,
+        prompts: list.reduce((n, p) => n + p.prompts, 0),
+        sessions: list.reduce((n, p) => n + p.sessions.length, 0),
+        decisions: list.reduce((n, p) => n + (p.records?.blocks.length ?? 0), 0),
+        projects: list,
+      }
     })
 }
 
-export function dayLine(day: ActivityDay): string {
-  return [plural(day.prompts, 'prompt', 'prompts'), plural(day.sessions, 'session', 'sessions'), plural(day.projects.length, 'project', 'projects')].join(' · ')
+export function dayLine(day: ActivityDay, withProjects = true): string {
+  return [
+    day.prompts ? plural(day.prompts, 'prompt', 'prompts') : null,
+    day.decisions ? plural(day.decisions, 'decision', 'decisions') : null,
+    withProjects ? plural(day.projects.length, 'project', 'projects') : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export interface HeatCell {

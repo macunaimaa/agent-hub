@@ -6,16 +6,21 @@ import { dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, dayLine, heatmap, promptCounts } from '../domain/sessions'
 import { navigate, useApp } from '../state/store'
 import * as I from '../components/icons'
+import { DecidedNode, QuestionsNode } from '../components/Records'
 import { ReportCard } from '../components/ReportCard'
+import { hubProjectOf, openQuestions, recordsByDay } from '../domain/decided'
 import { SessionNode } from '../components/SessionTree'
 import { Heatmap, Node } from '../components/Tree'
 
 /** One folder project: its report, how busy each day was, then day → session → prompt → action. */
 export function FolderView({ project, session, turn }: { project: FolderProject; session?: string | undefined; turn?: number | undefined }) {
-  const hubExists = useApp((s) => Boolean(project.hubProject && s.snapshot?.projects.some((p) => p.name === project.hubProject)))
+  const snapshot = useApp((s) => s.snapshot)
+  const hub = hubProjectOf(snapshot, project)
+  const records = useMemo(() => (hub ? recordsByDay(hub) : undefined), [hub])
+  const questions = openQuestions(snapshot).filter((q) => q.project === hub?.name)
   const today = todayKey()
   const [day, setDay] = useState<string | undefined>()
-  const days = useMemo(() => activityDays([project]), [project])
+  const days = useMemo(() => activityDays([project], () => records), [project, records])
   const columns = useMemo(() => heatmap(promptCounts([project]), today), [project, today])
   const byDay = useMemo(() => new Map(days.map((d) => [d.day, d])), [days])
   const shown = day ? days.filter((d) => d.day === day) : days
@@ -44,11 +49,20 @@ export function FolderView({ project, session, turn }: { project: FolderProject;
                 : 'No Claude Code session in this folder yet.'}
             </p>
           </div>
-          {hubExists && (
-            <Button size="sm" label="Hub records" icon={<Icon icon={I.List} size="sm" />} onClick={() => navigate({ name: 'project', project: project.hubProject! })} />
+          {hub && (
+            <Button
+              size="sm"
+              variant="ghost"
+              label="All decisions"
+              tooltip="Every decision, result and note the agents recorded for this project, as one list"
+              icon={<Icon icon={I.List} size="sm" />}
+              onClick={() => navigate({ name: 'project', project: hub.name })}
+            />
           )}
           <Button size="sm" variant="ghost" label="Open folder" icon={<Icon icon={I.FolderOpen} size="sm" />} onClick={() => void window.hub.showInFolder(project.path)} />
         </header>
+
+        <QuestionsNode questions={questions} />
 
         <ReportCard project={project.path} hasSessions={project.sessions.length > 0} />
 
@@ -77,15 +91,18 @@ export function FolderView({ project, session, turn }: { project: FolderProject;
             </h2>
           )}
           {shown.map((d, i) => {
-            const sessions = d.projects[0]?.sessions ?? []
+            const entry = d.projects[0]
+            const sessions = entry?.sessions ?? []
+            const decided = entry?.records?.blocks.map((b) => `Decided: ${b.decision.title}`) ?? []
             return (
               <Node
                 key={d.day === targetDay ? `${d.day}|${session}` : d.day}
                 id={'day:' + d.day}
                 title={dayHeader(d.day, today)}
-                line={`${plural(d.prompts, 'prompt', 'prompts')} — ${sessions.map((s) => s.title).slice(0, 3).join(' · ')}`}
+                line={`${dayLine(d, false)} — ${[...decided.slice(0, 1), ...sessions.map((s) => s.title)].slice(0, 3).join(' · ')}`}
                 defaultOpen={target ? d.day === targetDay : i === 0}
               >
+                {hub && entry?.records && <DecidedNode project={hub} records={entry.records} day={d.day} level={1} />}
                 {sessions.map((s) => (
                   <SessionNode key={s.file} session={s} level={1} defaultOpen={s.file === session} focusTurn={s.file === session ? turn : undefined} />
                 ))}

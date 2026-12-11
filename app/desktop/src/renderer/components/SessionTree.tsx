@@ -2,7 +2,7 @@ import { Spinner } from '@astryxdesign/core/Spinner'
 import { useEffect, useState } from 'react'
 import { pageUrl } from '@shared/ipc'
 import type { DescribedTurn, SessionDetail, SessionSummary } from '@shared/workspace'
-import { dayKey, formatDay, formatTime, relative } from '../domain/format'
+import { dayKey, formatDay, formatTime, plural, relative } from '../domain/format'
 import { ACTION_LABEL, describeActions, describeSession, groupActions, LIVE_LABEL, liveState, shortPath, type ActionGroup } from '../domain/sessions'
 import * as I from './icons'
 import { useApp } from '../state/store'
@@ -112,27 +112,54 @@ function Prompts({ detail, level, focusTurn }: { detail: SessionDetail; level: n
         </button>
       )}
       {turns.map((turn, i) => (
-        <PromptNode key={`${hidden + i}:${focusTurn}`} id={`turn:${detail.file}:${hidden + i}`} turn={turn} base={detail.cwd} level={level} open={hidden + i === target} />
+        <PromptNode key={`${hidden + i}:${focusTurn}`} id={`turn:${detail.file}:${hidden + i}`} turn={turn} base={detail.cwd} level={level} open={hidden + i === target} last={hidden + i === detail.turns.length - 1} />
       ))}
     </div>
   )
 }
 
-function PromptNode({ id, turn, base, level, open }: { id: string; turn: DescribedTurn; base: string; level: number; open: boolean }) {
+/**
+ * One prompt, read the way the owner thinks of it: what they asked, what Claude answered, which files changed.
+ * Commands, reads and other tool calls wait one level down, under Details.
+ */
+function PromptNode({ id, turn, base, level, open, last }: { id: string; turn: DescribedTurn; base: string; level: number; open: boolean; last: boolean }) {
   // The few words Claude wrote about the prompt; its first line only until they arrive.
   const title = turn.brief || firstLine(turn.prompt)
+  const files = turn.files.map((f) => shortPath(f, base))
+  const details = groupActions(turn.actions).filter((g) => g.kind !== 'edit')
+  const line = [
+    formatTime(turn.time),
+    turn.handoff && 'after a handoff from another agent',
+    files.length ? `changed ${plural(files.length, 'file', 'files')}` : turn.reply ? 'answered' : last ? 'no answer yet' : 'no written answer',
+  ]
   return (
-    <Node id={id} level={level} title={title || '(empty prompt)'} line={`${formatTime(turn.time)} · ${describeActions(turn.actions)}`} defaultOpen={open}>
+    <Node id={id} level={level} title={title || '(empty prompt)'} line={line.filter(Boolean).join(' · ')} defaultOpen={open}>
       {(turn.brief || turn.prompt.length > title.length) && (
         <div className="ah-prompt">
-          <span className="ah-reply-label">You asked</span>
+          <span className="ah-reply-label">{turn.handoff ? 'You asked (in a handoff from another agent)' : 'You asked'}</span>
           <p className="ah-prompt-full">{turn.prompt}</p>
         </div>
       )}
       {turn.reply && <Reply text={turn.reply} />}
-      {groupActions(turn.actions).map((group) => (
-        <ActionNode key={group.kind} group={group} base={base} level={level + 1} />
-      ))}
+      {files.length > 0 && (
+        <div className="ah-changed">
+          <span className="ah-reply-label">Changed {plural(files.length, 'file', 'files')}</span>
+          <ul>
+            {files.map((file) => (
+              <li key={file}>
+                <code>{file}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {details.length > 0 && (
+        <Node level={level + 1} title="Details" line={describeActions(details.flatMap((g) => g.actions))}>
+          {details.map((group) => (
+            <ActionNode key={group.kind} group={group} base={base} level={level + 2} />
+          ))}
+        </Node>
+      )}
     </Node>
   )
 }

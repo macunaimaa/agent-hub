@@ -6,7 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, init, openLocation, openFolder, replaceRoute, routeProject, showActivity, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, init, openLocation, openFolder, replaceRoute, routeProject, showActivity, useApp, type Route } from './state/store'
 import { allProjects } from './domain/sessions'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
@@ -17,7 +17,6 @@ import { TopBar, type SearchScope } from './components/TopBar'
 import { ActivityView } from './views/ActivityView'
 import { ConversationsView } from './views/ConversationsView'
 import { FolderView } from './views/FolderView'
-import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
 import { ProjectView } from './views/ProjectView'
 import { ReaderView } from './views/ReaderView'
@@ -100,19 +99,13 @@ export function App() {
 
   useEffect(() => window.hub.onCommand((command) => {
     if (command === 'search') beginSearch()
-    else if (command === 'overview') (closeSearch(), showOverview())
-    else if (command === 'today') (closeSearch(), showToday())
     else if (command === 'activity') (closeSearch(), showActivity())
     else setSettingsOpen(true)
   }), [])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const mod = event.metaKey || event.ctrlKey
-      if (!mod && !event.altKey && event.key.toLowerCase() === 't' && !isEditable(event.target) && !searching) {
-        event.preventDefault()
-        toggleTodayOnly()
-      } else if (event.key === 'Escape') {
+      if (event.key === 'Escape') {
         if (searching) closeSearch()
         else if (history.length > 0 && !isEditable(event.target)) back()
       }
@@ -168,8 +161,6 @@ export function App() {
       )
     }
     switch (route.name) {
-      case 'home':
-        return <HomeView />
       case 'conversations':
         return <ConversationsView />
       case 'library':
@@ -210,7 +201,6 @@ export function App() {
                 onClose={closeSearch}
                 inputRef={inputRef}
                 canScopeProject={projectName !== null || folderPath !== null}
-                showTodayToggle={route.name !== 'activity' && route.name !== 'folder'}
                 backLabel={backTitle}
                 onKeyDown={(event) => {
                   if (!searching) return
@@ -250,8 +240,6 @@ export function App() {
 
 function routeTitle(route: Route): string {
   switch (route.name) {
-    case 'home':
-      return getApp().todayOnly ? 'Today' : 'Overview'
     case 'conversations':
       return 'Conversations'
     case 'activity':

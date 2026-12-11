@@ -18,6 +18,8 @@ export interface PromptTurn {
   reply: string
   actions: Action[]
   files: string[]
+  /** The prompt came inside a handoff from another agent (T3 Code); `prompt` is the owner's message in it. */
+  handoff?: boolean
 }
 
 /** A turn as the screen shows it: with a few words that say what was asked. */

@@ -178,8 +178,6 @@ function buildMenu(): void {
       label: 'View',
       submenu: [
         { label: 'Activity', accelerator: 'CmdOrCtrl+1', click: () => sendCommand('activity') },
-        { label: 'Today', accelerator: 'CmdOrCtrl+2', click: () => sendCommand('today') },
-        { label: 'Overview', accelerator: 'CmdOrCtrl+3', click: () => sendCommand('overview') },
         { label: 'Search the hub', accelerator: 'CmdOrCtrl+K', click: () => sendCommand('search') },
         { type: 'separator' },
         { role: 'reload' },

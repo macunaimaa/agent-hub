@@ -21,8 +21,6 @@ import {
   openFolder,
   reload,
   showActivity,
-  showOverview,
-  showToday,
   toggleExpanded,
   useApp,
 } from '../state/store'
@@ -41,11 +39,13 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
   const appearances = useApp((s) => s.appearances)
   const loading = useApp((s) => s.loading)
   const readMarks = useApp((s) => s.readMarks)
-  const todayOnly = useApp((s) => s.todayOnly)
   const expanded = useApp((s) => s.expanded)
   const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl '
-  const hubProjects = [...(snapshot?.projects ?? [])].sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
-  const inHome = route.name === 'home'
+  // Hub projects linked to a folder live inside that folder's page; the rest are listed on their own.
+  const linked = new Set(workspace?.groups.flatMap((g) => g.projects.map((p) => p.hubProject)) ?? [])
+  const hubProjects = [...(snapshot?.projects ?? [])]
+    .filter((p) => !linked.has(p.name))
+    .sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
   const unread = snapshot ? allThreads(snapshot).filter(({ thread }) => isUnread(thread, readMarks)).length : 0
   const hubOpen = expanded.has('group:hub')
   const selectedHub = route.name === 'project' || route.name === 'library' || route.name === 'page' ? route.project : null
@@ -53,9 +53,7 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
   return (
     <VStack className="ah-sidebar" gap={0}>
       <nav aria-label="Home" className="ah-home-nav">
-        <NavRow className="ah-activity-entry" icon={I.Activity} label="Activity" shortcut={`${mod}1`} selected={route.name === 'activity'} onClick={() => showActivity()} title="What every Claude Code session did, day by day" />
-        <NavRow className="ah-today-entry" icon={I.Calendar} label="Today" shortcut={`${mod}2`} selected={inHome && todayOnly} onClick={showToday} title="Hub decisions and results from today and yesterday" />
-        <NavRow className="ah-overview-entry" icon={I.LayoutGrid} label="Overview" shortcut={`${mod}3`} selected={inHome && !todayOnly} onClick={showOverview} title="Every hub project, ranked by what asks for attention" />
+        <NavRow className="ah-activity-entry" icon={I.Activity} label="Activity" shortcut={`${mod}1`} selected={route.name === 'activity'} onClick={() => showActivity()} title="What was asked, decided and changed, day by day" />
       </nav>
 
       <HStack gap={1} align="center" className="ah-projects-header">
@@ -81,8 +79,8 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
                 onToggle={() => toggleExpanded('group:hub')}
                 onClick={() => toggleExpanded('group:hub')}
                 icon={<I.BadgeCheck size={13} className="ah-nav-icon" />}
-                title="Hub"
-                line={`${plural(hubProjects.length, 'project', 'projects')} with decisions and results`}
+                title="Other hub projects"
+                line={`${plural(hubProjects.length, 'project', 'projects')} with decisions but no folder`}
               />
               {hubOpen && (
                 <div className="ah-side-children">

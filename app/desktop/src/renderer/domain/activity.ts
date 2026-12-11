@@ -1,5 +1,5 @@
 // The project timeline: one entry per record or session turn, grouped by day and task.
-import type { Item, ItemKind, Project, Turn, UnloggedSession } from '@shared/model'
+import type { Item, Project, Turn, UnloggedSession } from '@shared/model'
 import { clockTime, fold, formatTime } from './format'
 import type { Outcomes } from './outcomes'
 import { layersOf } from './layers'
@@ -68,18 +68,15 @@ export function entriesFor(project: Project): ActivityEntry[] {
   return entries
 }
 
-const TODAY_KINDS: ReadonlySet<ItemKind> = new Set(['decision', 'result', 'need'])
-
 /**
  * The timeline as decision blocks: a result that answers a decision shows inside it, the block sits on the day
- * of its newest activity, needs last one day, and "today only" keeps today's decisions, results and needs.
+ * of its newest activity, and needs last one day.
  */
-export function timelineEntries(project: Project, outcomes: Outcomes, today: string, todayOnly: boolean): ActivityEntry[] {
+export function timelineEntries(project: Project, outcomes: Outcomes, today: string): ActivityEntry[] {
   return entriesFor(project)
     .filter((e) => !(e.item.kind === 'result' && outcomes.attached.has(e.item.id)))
     .filter((e) => e.item.kind !== 'need' || e.item.date === today)
     .map((e) => (e.item.kind === 'decision' ? { ...e, day: outcomes.blocks.get(e.item.id)?.day ?? e.day } : e))
-    .filter((e) => !todayOnly || (e.day === today && TODAY_KINDS.has(e.item.kind)))
 }
 
 /** A record (here: a result inside a decision block) matches the filter by id, title or text. */

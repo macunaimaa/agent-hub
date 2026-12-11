@@ -30,35 +30,26 @@ test('opens on Activity, which asks for the projects folder first', async () => 
   await expect(page.getByRole('button', { name: 'Add a folder of projects…' })).toBeVisible()
 })
 
-test('Today shows each decision and its results, nothing to approve', async () => {
-  await page.locator('.ah-today-entry').click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
-  const row = page.locator('[data-entry="atlas/D-003"]').first()
-  await expect(row).toContainText('15-minute cache validity at peak hours')
-  await expect(page.getByRole('button', { name: /^(Approve|Postpone)$/ })).toHaveCount(0)
+test('Activity lists the open question, and the answer goes through `hub answer`', async () => {
+  const questions = page.locator('.ah-node', { hasText: 'question waits for your answer' }).first()
+  await expect(questions).toContainText('When do we revisit the cache?')
+  await page.locator('.ah-node[data-level="1"] .ah-node-head', { hasText: 'When do we revisit the cache?' }).click()
+  await page.getByLabel('Answer to When do we revisit the cache?').fill('After the March traffic study.')
+  await page.getByRole('button', { name: 'Send answer' }).click()
+  await expect.poll(() => readFileSync(join(work, 'hub/atlas/questions.md'), 'utf8')).toContain('After the March traffic study.')
 })
 
-test('Today folds the open questions into one line, never decisions', async () => {
-  await expect(page.locator('.ah-needs-entry')).toHaveCount(0)
-  const toggle = page.locator('.ah-t-asks-toggle')
-  await expect(toggle).toHaveText(/1 open question for you/)
-  await expect(page.locator('[data-need]')).toHaveCount(0)
-  await toggle.click()
-  await expect(page.locator('[data-need="atlas/Q-001"]')).toContainText('When do we revisit the cache?')
-  await expect(page.locator('[data-need="atlas/D-003"]')).toHaveCount(0)
-  await page.locator('[data-need="atlas/Q-001"]').click()
-  await expect(page.getByRole('button', { name: /Send answer/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Close details' }).click()
-})
-
-test('opens a decision from Today, and Escape puts focus back on it', async () => {
-  await page.locator('.ah-today-entry').click()
-  await page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first().focus()
+test('a hub project without a folder opens its decisions, and Escape puts focus back', async () => {
+  await page.locator('.ah-tree-main', { hasText: 'Other hub projects' }).click()
+  await page.locator('.ah-hub-row', { hasText: 'atlas' }).first().click()
+  const decision = page.locator('[data-entry="atlas/D-003"] button').first()
+  await expect(page.locator('[data-entry="atlas/D-003"]').first()).toContainText('15-minute cache validity at peak hours')
+  await decision.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Open visual explanation' }).first()).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first()).toBeFocused()
-  await page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first().click()
+  await expect(decision).toBeFocused()
+  await decision.click()
 })
 
 test('writes a comment on the record through `hub annotate`', async () => {
@@ -76,18 +67,6 @@ test('searches the whole hub and opens a result', async () => {
   await page.locator('[data-search-row="0"]').click()
   await expect(page.locator('[data-search-row]')).toHaveCount(0)
   await expect(page.getByPlaceholder('Search prompts, answers and records')).toHaveValue('latency map')
-})
-
-test('T switches home from Today to the Overview', async () => {
-  await page.keyboard.press('Escape')
-  await page.locator('.ah-today-entry').click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
-  await expect(page.locator('.ah-today-toggle')).toHaveAttribute('aria-pressed', 'true')
-  await page.locator('body').click({ position: { x: 5, y: 5 } })
-  await page.keyboard.press('t')
-  await expect(page.locator('.ah-today-toggle')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.locator('.ah-overview-entry')).toHaveAttribute('aria-current', 'page')
-  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
 })
 
 test('Cmd+= and Cmd+- step the interface size, and Actual Size resets it', async () => {
