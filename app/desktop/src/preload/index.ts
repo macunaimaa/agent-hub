@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { CHANNEL, type AppCommand, type HubApi, type SnapshotEvent } from '@shared/ipc'
+import { CHANNEL, type AppCommand, type HubApi, type ReportEvent, type SnapshotEvent } from '@shared/ipc'
+import type { WorkspaceSnapshot } from '@shared/workspace'
 
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>
 
@@ -28,6 +29,14 @@ const api: HubApi = {
   getSettings: () => invoke(CHANNEL.getSettings),
   setSettings: (settings) => invoke(CHANNEL.setSettings, settings),
   onCommand: (listener) => subscribe<AppCommand>(CHANNEL.command, listener),
+  workspace: () => invoke(CHANNEL.workspace),
+  onWorkspace: (listener) => subscribe<WorkspaceSnapshot>(CHANNEL.workspaceEvent, listener),
+  session: (file) => invoke(CHANNEL.session, file),
+  addWorkspaceRoot: () => invoke(CHANNEL.addWorkspaceRoot),
+  report: (project) => invoke(CHANNEL.report, project),
+  generateReport: (project, size) => invoke(CHANNEL.generateReport, project, size),
+  ensureReport: (project) => invoke(CHANNEL.ensureReport, project),
+  onReport: (listener) => subscribe<ReportEvent>(CHANNEL.reportEvent, listener),
 }
 
 contextBridge.exposeInMainWorld('hub', api)

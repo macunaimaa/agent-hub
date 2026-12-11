@@ -1,0 +1,94 @@
+// Folders and Claude Code sessions: what the owner works on, read from disk by the main process.
+// Summaries travel in the workspace snapshot; a session's prompts load only when it is opened.
+
+/** One thing the agent did: edited a file, ran a command, read a page. */
+export interface Action {
+  tool: string
+  /** File path, command or query, trimmed. */
+  target: string
+  time: string
+}
+
+/** One prompt from the owner and everything the agent did until the next prompt. */
+export interface PromptTurn {
+  time: string
+  end: string
+  prompt: string
+  /** The agent's last text before the next prompt: usually its answer. */
+  reply: string
+  actions: Action[]
+  files: string[]
+}
+
+export interface SessionSummary {
+  id: string
+  /** Absolute path of the .jsonl transcript. */
+  file: string
+  cwd: string
+  branch: string
+  /** Claude's own title for the session, else the first prompt. */
+  title: string
+  /** One line written by the daily report, when it described this session. */
+  description: string
+  firstPrompt: string
+  lastPrompt: string
+  lastReply: string
+  started: string
+  ended: string
+  prompts: number
+  actions: number
+  /** Files edited or written, relative to cwd when inside it; most recent first. */
+  files: string[]
+  /** HTML pages the session wrote: shown inline. */
+  pages: string[]
+  commands: number
+  /** Prompts per local day ("2026-12-11": 4). */
+  days: Record<string, number>
+}
+
+export interface SessionDetail extends SessionSummary {
+  turns: PromptTurn[]
+}
+
+export interface FolderProject {
+  /** Absolute path; also the project's key. */
+  path: string
+  name: string
+  /** Name of the root folder it was found in ("work"). */
+  group: string
+  /** Hub project linked by a `.hub` file or the hub's `.roots`. */
+  hubProject: string | null
+  sessions: SessionSummary[]
+  lastActivity: string
+}
+
+export interface WorkspaceGroup {
+  root: string
+  name: string
+  projects: FolderProject[]
+}
+
+export interface WorkspaceSnapshot {
+  generated: string
+  groups: WorkspaceGroup[]
+  /** False while the first scan of ~/.claude/projects runs. */
+  ready: boolean
+  scanned: number
+  total: number
+}
+
+export type ReportSize = 'short' | 'medium' | 'long'
+
+export interface Report {
+  project: string
+  day: string
+  size: ReportSize
+  generated: string
+  text: string
+  model: string
+}
+
+export type ReportState =
+  | { kind: 'idle'; report: Report | null }
+  | { kind: 'running'; report: Report | null; size: ReportSize }
+  | { kind: 'error'; report: Report | null; message: string }

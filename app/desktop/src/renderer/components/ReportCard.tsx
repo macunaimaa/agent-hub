@@ -1,0 +1,73 @@
+import { Button } from '@astryxdesign/core/Button'
+import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
+import { Spinner } from '@astryxdesign/core/Spinner'
+import { Switch } from '@astryxdesign/core/Switch'
+import { useEffect, useState } from 'react'
+import type { ReportSize } from '@shared/workspace'
+import { dayHeader, formatTime, todayKey } from '../domain/format'
+import { generateReport, loadReport, saveSettings, useApp } from '../state/store'
+import { Prose } from './Prose'
+
+const SIZES: { value: ReportSize; label: string }[] = [
+  { value: 'short', label: 'Short' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'long', label: 'Long' },
+]
+
+/** The project's state in a few paragraphs, written by Claude from its sessions, commits and hub notes. */
+export function ReportCard({ project, hasSessions }: { project: string; hasSessions: boolean }) {
+  const state = useApp((s) => s.reports.get(project))
+  const settings = useApp((s) => s.settings)
+  const [size, setSize] = useState<ReportSize>(settings?.reportSize ?? 'medium')
+  useEffect(() => void loadReport(project), [project])
+  const report = state?.report ?? null
+  const running = state?.kind === 'running'
+  const today = todayKey()
+  return (
+    <section className="ah-report" aria-label="Project report">
+      <header className="ah-report-head">
+        <div className="ah-grow">
+          <h2 className="ah-report-title">Report</h2>
+          <p className="ah-report-sub">
+            {running
+              ? `Claude is writing a ${state.size} report…`
+              : report
+                ? `${report.day === today ? 'Today' : dayHeader(report.day, today)} at ${formatTime(report.generated)} · ${report.size} · ${report.model}`
+                : hasSessions
+                  ? 'No report yet.'
+                  : 'No Claude sessions in this folder yet.'}
+          </p>
+        </div>
+        {settings && (
+          <Switch
+            label="Every day"
+            labelTooltip="Write a report the first time you open an active project each day"
+            size="sm"
+            value={settings.reportsAuto}
+            onChange={(reportsAuto) => void saveSettings({ ...settings, reportsAuto })}
+          />
+        )}
+      </header>
+      {running && !report && (
+        <div className="ah-report-wait">
+          <Spinner size="sm" label="Writing the report" />
+        </div>
+      )}
+      {report && (
+        <div className="ah-report-body" data-stale={running || undefined}>
+          <Prose text={report.text} size="sm" />
+        </div>
+      )}
+      {state?.kind === 'error' && <p className="ah-report-error">The report failed: {state.message}</p>}
+      <footer className="ah-report-foot">
+        <SegmentedControl label="Report length" size="sm" value={size} onChange={(v) => setSize(v as ReportSize)}>
+          {SIZES.map((s) => (
+            <SegmentedControlItem key={s.value} value={s.value} label={s.label} />
+          ))}
+        </SegmentedControl>
+        <span className="ah-grow" />
+        <Button size="sm" label={report ? 'Write a new report' : 'Write report'} isLoading={running} isDisabled={!hasSessions} onClick={() => generateReport(project, size)} />
+      </footer>
+    </section>
+  )
+}

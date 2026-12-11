@@ -1,11 +1,11 @@
 // App state outside React: snapshot, navigation, owner preferences.
 // Components subscribe with `useApp(selector)`; every write goes through `window.hub` (the CLI).
 import { useSyncExternalStore } from 'react'
-import type { AnnotateInput, HubInfo, SnapshotEvent } from '@shared/ipc'
+import type { AnnotateInput, HubInfo, ReportEvent, Settings, SnapshotEvent } from '@shared/ipc'
+import type { ReportSize, ReportState, WorkspaceSnapshot } from '@shared/workspace'
 import type { Snapshot } from '@shared/model'
 import { projectColor, rgbIntToHex } from '../domain/colors'
 import type { HubLocation } from '../domain/location'
-import { collectUpdates, type FeedUpdate } from './feed'
 import { SearchIndex } from '../domain/search'
 
 
@@ -15,6 +15,9 @@ export type Route =
   | { name: 'library'; project: string }
   | { name: 'page'; project: string; pageId: string; inspector: boolean }
   | { name: 'conversations' }
+  | { name: 'activity'; day?: string }
+  /** A folder project; `session` opens one session (transcript path) in place. */
+  | { name: 'folder'; path: string; session?: string }
 
 export interface Appearance {
   number: number
@@ -30,8 +33,6 @@ interface AppState {
   loading: boolean
   /** Last CLI/read error (shown as a banner; the previous snapshot stays on screen). */
   error: string | null
-  updates: ReadonlyMap<string, FeedUpdate>
-  feed: FeedUpdate[]
   searchIndex: SearchIndex
   route: Route
   history: Route[]
@@ -41,17 +42,20 @@ interface AppState {
   layout: LibraryLayout
   /** Show only what was decided and done today. */
   todayOnly: boolean
+  workspace: WorkspaceSnapshot | null
+  reports: ReadonlyMap<string, ReportState>
+  settings: Settings | null
+  /** Sidebar rows the owner opened (groups and folder projects), kept across launches. */
+  expanded: ReadonlySet<string>
 }
 
-const initialRoute: Route = { name: 'home' }
+const initialRoute: Route = { name: 'activity' }
 
 let state: AppState = {
   info: null,
   snapshot: null,
   loading: true,
   error: null,
-  updates: new Map(),
-  feed: [],
   searchIndex: new SearchIndex(null),
   route: initialRoute,
   history: [],
@@ -61,6 +65,19 @@ let state: AppState = {
   layout: localStorage.getItem('hub.library.layout') === 'list' ? 'list' : 'grid',
   // Today is the first screen until the owner turns it off.
   todayOnly: localStorage.getItem('hub.todayOnly') !== '0',
+  workspace: null,
+  reports: new Map(),
+  settings: null,
+  expanded: new Set(loadJsonArray('hub.sidebar.expanded')),
+}
+
+function loadJsonArray(key: string): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? '[]') as unknown
+    return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  } catch {
+    return []
+  }
 }
 
 const listeners = new Set<() => void>()
@@ -81,6 +98,11 @@ export function useApp<T>(selector: (s: AppState) => T): T {
 }
 
 export const getApp = (): AppState => state
+
+/** The hub project a route shows, if any. */
+export function routeProject(route: Route): string | null {
+  return route.name === 'project' || route.name === 'library' || route.name === 'page' ? route.project : null
+}
 
 export function setTodayOnly(todayOnly: boolean): void {
   localStorage.setItem('hub.todayOnly', todayOnly ? '1' : '0')
@@ -164,15 +186,11 @@ function applyEvent(event: SnapshotEvent): void {
   if (event.kind === 'loading') return set({ loading: true })
   if (event.kind === 'error') return set({ loading: false, error: event.message })
   const { snapshot } = event
-  const previous = state.snapshot ? state.updates : null
   assignNumbers(snapshot)
-  const feed = collectUpdates(snapshot, previous)
   set({
     snapshot,
     loading: false,
     error: null,
-    updates: new Map(feed.map((u) => [u.key, u])),
-    feed,
     searchIndex: new SearchIndex(
       snapshot,
       Object.fromEntries(Object.entries(state.appearances).flatMap(([k, a]) => (a.name ? [[k, a.name]] : []))),
@@ -192,15 +210,65 @@ export async function init(): Promise<void> {
     readMarks: loadJson(`hub.read.${info.hubDir}`, {}),
   })
   window.hub.onSnapshot(applyEvent)
+  window.hub.onWorkspace((workspace) => set({ workspace }))
+  window.hub.onReport(applyReport)
+  const settings = await window.hub.getSettings()
+  // Without folders there is no session activity to show yet: start on the hub's Today instead.
+  set({ workspace: await window.hub.workspace(), settings, ...(settings.workspaceRoots.length ? {} : { route: { name: 'home' } as Route }) })
   applyEvent(await window.hub.current())
   applyStartView(info)
 }
 
+// ---- folders, sessions and reports -------------------------------------------------------------
+
+function applyReport({ project, state: report }: ReportEvent): void {
+  set({ reports: new Map(state.reports).set(project, report) })
+}
+
+export async function loadReport(project: string): Promise<void> {
+  applyReport({ project, state: await window.hub.report(project) })
+  void window.hub.ensureReport(project)
+}
+
+export const generateReport = (project: string, size: ReportSize) => void window.hub.generateReport(project, size)
+
+export async function saveSettings(settings: Settings): Promise<void> {
+  set({ settings })
+  await window.hub.setSettings(settings)
+}
+
+export async function addWorkspaceRoot(): Promise<void> {
+  const result = await window.hub.addWorkspaceRoot()
+  if (!result.ok) return set({ error: result.error })
+  if (result.value) set({ settings: await window.hub.getSettings(), expanded: new Set(state.expanded).add('group:' + result.value) })
+}
+
+export function toggleExpanded(key: string, open?: boolean): void {
+  const expanded = new Set(state.expanded)
+  const next = open ?? !expanded.has(key)
+  if (next) expanded.add(key)
+  else expanded.delete(key)
+  localStorage.setItem('hub.sidebar.expanded', JSON.stringify([...expanded]))
+  set({ expanded })
+}
+
+export const showActivity = (day?: string) => navigate(day ? { name: 'activity', day } : { name: 'activity' })
+
+export function openFolder(path: string, session?: string): void {
+  const group = state.workspace?.groups.find((g) => g.projects.some((p) => p.path === path))
+  if (group) toggleExpanded('group:' + group.root, true)
+  toggleExpanded('project:' + path, true)
+  const route: Route = session ? { name: 'folder', path, session } : { name: 'folder', path }
+  if (state.route.name === 'folder' && state.route.path === path) replaceRoute(route)
+  else navigate(route)
+}
+
 /** Capture helper: AGENTHUB_VIEW / AGENTHUB_SELECT choose the first screen. */
 function applyStartView(info: HubInfo): void {
+  const [selProject, selItem] = info.startSelect.split('|')
+  if (info.startView === 'folder') return selProject ? openFolder(selProject, selItem || undefined) : undefined
   const snapshot = state.snapshot
   if (!snapshot) return
-  const [selProject, selItem] = info.startSelect.split('|')
   const project = snapshot.projects.find((p) => p.name === selProject) ?? snapshot.projects[0]
   switch (info.startView) {
     case 'overview':
@@ -226,6 +294,8 @@ function applyStartView(info: HubInfo): void {
     }
     case 'conversations':
       return navigate({ name: 'conversations' })
+    case 'home':
+      return navigate({ name: 'home' })
     default:
       return
   }

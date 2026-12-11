@@ -6,8 +6,11 @@ import { TextInput } from '@astryxdesign/core/TextInput'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useState } from 'react'
 import type { Settings } from '@shared/ipc'
+import type { ReportSize } from '@shared/workspace'
+import { Selector } from '@astryxdesign/core/Selector'
+import { Switch } from '@astryxdesign/core/Switch'
 import { PROJECT_PALETTE, hexToRgbInt, projectColor, rgbIntToHex } from '../domain/colors'
-import { reload, setAppearance, useApp } from '../state/store'
+import { addWorkspaceRoot, reload, saveSettings, setAppearance, useApp } from '../state/store'
 
 export function AppearanceDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const appearance = useApp((s) => s.appearances[project])
@@ -66,34 +69,103 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const info = useApp((s) => s.info)
-  const [settings, setSettings] = useState<Settings | null>(null)
-  useEffect(() => void window.hub.getSettings().then(setSettings), [])
+  const saved = useApp((s) => s.settings)
+  const [settings, setSettings] = useState<Settings | null>(saved)
+  useEffect(() => setSettings((current) => (current && saved ? { ...current, workspaceRoots: saved.workspaceRoots } : saved)), [saved])
   if (!settings) return null
   return (
-    <Dialog isOpen onOpenChange={(open) => !open && onClose()} width={520} purpose="form">
+    <Dialog isOpen onOpenChange={(open) => !open && onClose()} width={560} purpose="form">
       <DialogHeader title="Settings" subtitle={`Agent Hub ${info?.version ?? ''}`} onOpenChange={(o) => !o && onClose()} />
-      <VStack gap={4} padding={4}>
-        <TextInput
-          label="Hub folder"
-          description={`Empty uses $HUB_DIR or ~/hub. Now: ${info?.hubDir ?? ''}`}
-          placeholder="~/hub"
-          value={settings.hubDir}
-          onChange={(hubDir) => setSettings({ ...settings, hubDir })}
-        />
-        <TextInput
-          label="Python"
-          description={`Empty detects it (${info?.platform === 'win32' ? 'py -3, then python' : 'python3, then python'}). Now: ${info?.python ?? ''}`}
-          placeholder="python3"
-          value={settings.pythonPath}
-          onChange={(pythonPath) => setSettings({ ...settings, pythonPath })}
-        />
+      <VStack gap={5} padding={4}>
+        <VStack gap={2}>
+          <Text size="sm" weight="semibold">
+            Folders of projects
+          </Text>
+          <Text size="sm" color="secondary">
+            Each folder inside these becomes a project, with the Claude Code sessions that ran in it.
+          </Text>
+          {settings.workspaceRoots.map((root) => (
+            <HStack key={root} gap={2} align="center" className="ah-root-row">
+              <code className="ah-grow ah-ellipsis">{root}</code>
+              <Button
+                size="sm"
+                variant="ghost"
+                label="Remove"
+                onClick={() => setSettings({ ...settings, workspaceRoots: settings.workspaceRoots.filter((r) => r !== root) })}
+              />
+            </HStack>
+          ))}
+          <HStack>
+            <Button size="sm" label="Add a folder…" onClick={() => void addWorkspaceRoot()} />
+          </HStack>
+        </VStack>
+
+        <VStack gap={3}>
+          <Text size="sm" weight="semibold">
+            Daily reports
+          </Text>
+          <Switch
+            label="Write a report the first time I open an active project each day"
+            value={settings.reportsAuto}
+            onChange={(reportsAuto) => setSettings({ ...settings, reportsAuto })}
+          />
+          <HStack gap={3} align="end">
+            <Selector
+              label="Length"
+              value={settings.reportSize}
+              onChange={(reportSize) => setSettings({ ...settings, reportSize: reportSize as ReportSize })}
+              options={[
+                { value: 'short', label: 'Short' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'long', label: 'Long' },
+              ]}
+            />
+            <Selector
+              label="Model"
+              value={settings.reportModel}
+              onChange={(reportModel) => setSettings({ ...settings, reportModel })}
+              options={[
+                { value: 'haiku', label: 'Haiku (fastest)' },
+                { value: 'sonnet', label: 'Sonnet' },
+                { value: 'opus', label: 'Opus (best)' },
+              ]}
+            />
+          </HStack>
+          <TextInput
+            label="Claude Code"
+            description="Empty finds `claude` on your shell's PATH."
+            placeholder="claude"
+            value={settings.claudePath}
+            onChange={(claudePath) => setSettings({ ...settings, claudePath })}
+          />
+        </VStack>
+
+        <VStack gap={3}>
+          <Text size="sm" weight="semibold">
+            Hub
+          </Text>
+          <TextInput
+            label="Hub folder"
+            description={`Empty uses $HUB_DIR or ~/hub. Now: ${info?.hubDir ?? ''}`}
+            placeholder="~/hub"
+            value={settings.hubDir}
+            onChange={(hubDir) => setSettings({ ...settings, hubDir })}
+          />
+          <TextInput
+            label="Python"
+            description={`Empty detects it (${info?.platform === 'win32' ? 'py -3, then python' : 'python3, then python'}). Now: ${info?.python ?? ''}`}
+            placeholder="python3"
+            value={settings.pythonPath}
+            onChange={(pythonPath) => setSettings({ ...settings, pythonPath })}
+          />
+        </VStack>
         <HStack gap={2} hAlign="end">
           <Button variant="ghost" label="Cancel" onClick={onClose} />
           <Button
             variant="primary"
             label="Save"
             onClick={() => {
-              void window.hub.setSettings(settings).then(async () => {
+              void saveSettings(settings).then(async () => {
                 await reload()
                 onClose()
               })

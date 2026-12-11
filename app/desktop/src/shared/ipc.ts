@@ -1,5 +1,6 @@
 // Typed contract between the renderer and the main process. The preload exposes `HubApi` as `window.hub`.
 import type { AnnotationTarget, Snapshot } from './model'
+import type { ReportSize, ReportState, SessionDetail, WorkspaceSnapshot } from './workspace'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -12,7 +13,7 @@ export interface HubInfo {
   fixture: boolean
   platform: NodeJS.Platform
   version: string
-  /** Capture helpers: AGENTHUB_VIEW (needs | today | today-timeline | overview | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
+  /** Capture helpers: AGENTHUB_VIEW (folder | needs | today | today-timeline | overview | library | timeline | item | reader | conversations) and AGENTHUB_SELECT ("project|item"). */
   startView: string
   startSelect: string
 }
@@ -22,6 +23,30 @@ export interface Settings {
   pythonPath: string
   /** Empty means $HUB_DIR or ~/hub. */
   hubDir: string
+  /** Folders whose subfolders are projects ("~/work" → one project per folder inside it). */
+  workspaceRoots: string[]
+  /** Write a report the first time an active project is opened each day. */
+  reportsAuto: boolean
+  reportSize: ReportSize
+  /** Model alias for reports (`sonnet`, `haiku`, `opus`). */
+  reportModel: string
+  /** Empty finds `claude` on the login shell's PATH. */
+  claudePath: string
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  pythonPath: '',
+  hubDir: '',
+  workspaceRoots: [],
+  reportsAuto: true,
+  reportSize: 'medium',
+  reportModel: 'sonnet',
+  claudePath: '',
+}
+
+export interface ReportEvent {
+  project: string
+  state: ReportState
 }
 
 export type SnapshotEvent =
@@ -67,9 +92,22 @@ export interface HubApi {
   getSettings(): Promise<Settings>
   setSettings(settings: Settings): Promise<void>
   onCommand(listener: (command: AppCommand) => void): () => void
+  /** Folder projects and their Claude Code sessions. */
+  workspace(): Promise<WorkspaceSnapshot>
+  onWorkspace(listener: (snapshot: WorkspaceSnapshot) => void): () => void
+  /** Every prompt and action of one session (by transcript path). */
+  session(file: string): Promise<SessionDetail | null>
+  /** Opens a folder dialog and adds the choice to the workspace roots. */
+  addWorkspaceRoot(): Promise<Result<string | null>>
+  report(project: string): Promise<ReportState>
+  /** Writes a new report now, whatever the day. */
+  generateReport(project: string, size: ReportSize): Promise<void>
+  /** Writes today's report if automatic reports are on and none exists yet. */
+  ensureReport(project: string): Promise<void>
+  onReport(listener: (event: ReportEvent) => void): () => void
 }
 
-export type AppCommand = 'search' | 'overview' | 'today' | 'settings'
+export type AppCommand = 'search' | 'activity' | 'overview' | 'today' | 'settings'
 
 export const CHANNEL = {
   info: 'hub:info',
@@ -90,6 +128,14 @@ export const CHANNEL = {
   getSettings: 'hub:get-settings',
   setSettings: 'hub:set-settings',
   command: 'hub:command',
+  workspace: 'hub:workspace',
+  workspaceEvent: 'hub:workspace-event',
+  session: 'hub:session',
+  addWorkspaceRoot: 'hub:add-workspace-root',
+  report: 'hub:report',
+  generateReport: 'hub:generate-report',
+  ensureReport: 'hub:ensure-report',
+  reportEvent: 'hub:report-event',
 } as const
 
 /** Scheme served by the main process: HTML pages from the hub dir, read-only, inside a sandboxed iframe. */

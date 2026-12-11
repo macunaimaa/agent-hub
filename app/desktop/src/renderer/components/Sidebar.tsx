@@ -4,147 +4,253 @@ import { HStack } from '@astryxdesign/core/HStack'
 import { Icon } from '@astryxdesign/core/Icon'
 import { IconButton } from '@astryxdesign/core/IconButton'
 import { ScrollableArea } from '@astryxdesign/core/ScrollableArea'
-import { StatusDot } from '@astryxdesign/core/StatusDot'
-import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import type { Project } from '@shared/model'
+import type { FolderProject, WorkspaceGroup } from '@shared/workspace'
 import { allThreads, isUnread } from '../domain/threads'
-import { formatDay, formatTime, todayKey } from '../domain/format'
-import type { FeedUpdate } from '../state/feed'
+import { plural, relative, todayKey } from '../domain/format'
+import { isRunning } from '../domain/sessions'
 import {
   activate,
+  addWorkspaceRoot,
   colorOf,
   displayName,
   navigate,
-  openLocation,
-  projectTag,
+  openFolder,
   reload,
+  showActivity,
   showOverview,
   showToday,
+  toggleExpanded,
   useApp,
 } from '../state/store'
-import { Inline } from './Inline'
 import * as I from './icons'
 import { ProjectCode } from './Primitives'
 
+/**
+ * Navigation as a tree that stays closed until asked: a folder shows one line about itself; opening it lists its
+ * projects, each with one line; opening a project lists its latest sessions.
+ */
 export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: string) => void; onSearch: () => void }) {
   const snapshot = useApp((s) => s.snapshot)
+  const workspace = useApp((s) => s.workspace)
   const route = useApp((s) => s.route)
   const appearances = useApp((s) => s.appearances)
-  const feed = useApp((s) => s.feed)
   const loading = useApp((s) => s.loading)
-  const error = useApp((s) => s.error)
   const readMarks = useApp((s) => s.readMarks)
   const todayOnly = useApp((s) => s.todayOnly)
+  const expanded = useApp((s) => s.expanded)
   const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl '
-  const projects = [...(snapshot?.projects ?? [])].sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
+  const hubProjects = [...(snapshot?.projects ?? [])].sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
   const inHome = route.name === 'home'
   const unread = snapshot ? allThreads(snapshot).filter(({ thread }) => isUnread(thread, readMarks)).length : 0
+  const hubOpen = expanded.has('group:hub')
+  const selectedHub = route.name === 'project' || route.name === 'library' || route.name === 'page' ? route.project : null
 
   return (
     <VStack className="ah-sidebar" gap={0}>
       <nav aria-label="Home" className="ah-home-nav">
-        <button
-          type="button"
-          className="ah-nav-row ah-today-entry"
-          data-selected={(inHome && todayOnly) || undefined}
-          aria-current={inHome && todayOnly ? 'page' : undefined}
-          onClick={showToday}
-          title="Decisions and results from today and yesterday"
-        >
-          <I.Calendar size={14} className="ah-nav-icon" />
-          <span className="ah-grow">Today</span>
-          <span className="ah-shortcut">{mod}1</span>
-        </button>
-        <button
-          type="button"
-          className="ah-nav-row ah-overview-entry"
-          data-selected={(inHome && !todayOnly) || undefined}
-          aria-current={inHome && !todayOnly ? 'page' : undefined}
-          onClick={showOverview}
-          title="Every project, ranked by what asks for attention"
-        >
-          <I.LayoutGrid size={14} className="ah-nav-icon" />
-          <span className="ah-grow">Overview</span>
-          <span className="ah-shortcut">{mod}2</span>
-        </button>
+        <NavRow className="ah-activity-entry" icon={I.Activity} label="Activity" shortcut={`${mod}1`} selected={route.name === 'activity'} onClick={() => showActivity()} title="What every Claude Code session did, day by day" />
+        <NavRow className="ah-today-entry" icon={I.Calendar} label="Today" shortcut={`${mod}2`} selected={inHome && todayOnly} onClick={showToday} title="Hub decisions and results from today and yesterday" />
+        <NavRow className="ah-overview-entry" icon={I.LayoutGrid} label="Overview" shortcut={`${mod}3`} selected={inHome && !todayOnly} onClick={showOverview} title="Every hub project, ranked by what asks for attention" />
       </nav>
 
-      <HStack gap={2} align="center" className="ah-projects-header">
-        <h2 className="ah-side-label ah-grow">Projects</h2>
+      <HStack gap={1} align="center" className="ah-projects-header">
+        <h2 className="ah-side-label ah-grow">Folders</h2>
         <IconButton variant="ghost" size="sm" label="Search the hub" tooltip="Search the hub" icon={<Icon icon={I.Search} size="sm" />} onClick={onSearch} />
-        {route.name !== 'home' && route.name !== 'conversations' && (
-          <IconButton
-            variant="ghost"
-            size="sm"
-            label="Name and color of the selected project"
-            tooltip="Name and color of the selected project"
-            icon={<Icon icon={I.Palette} size="sm" />}
-            onClick={() => onAppearance(route.project)}
-          />
-        )}
+        <IconButton variant="ghost" size="sm" label="Add a folder of projects" tooltip="Add a folder of projects" icon={<Icon icon={I.Plus} size="sm" />} onClick={() => void addWorkspaceRoot()} />
       </HStack>
 
-      <ScrollableArea label="Projects" axis="block" paddingInline={2} className="ah-projects-scroll">
+      <ScrollableArea label="Folders and projects" axis="block" paddingInline={2} className="ah-projects-scroll">
         <VStack gap={0.5}>
-          {projects.map((project) => (
-            <ProjectRow
-              key={project.name}
-              project={project}
-              selected={!inHome && route.name !== 'conversations' && route.project === project.name}
-              active={snapshot?.active === project.name}
-              onAppearance={onAppearance}
-            />
+          {workspace?.groups.map((group) => (
+            <GroupRow key={group.root} group={group} open={expanded.has('group:' + group.root)} selectedPath={route.name === 'folder' ? route.path : null} />
           ))}
+          {workspace && workspace.groups.length === 0 && (
+            <button type="button" className="ah-side-empty" onClick={() => void addWorkspaceRoot()}>
+              Add the folder where your projects live; each folder inside it becomes a project.
+            </button>
+          )}
+          {hubProjects.length > 0 && (
+            <>
+              <TreeRow
+                open={hubOpen}
+                onToggle={() => toggleExpanded('group:hub')}
+                onClick={() => toggleExpanded('group:hub')}
+                icon={<I.BadgeCheck size={13} className="ah-nav-icon" />}
+                title="Hub"
+                line={`${plural(hubProjects.length, 'project', 'projects')} with decisions and results`}
+              />
+              {hubOpen && (
+                <div className="ah-side-children">
+                  {hubProjects.map((project) => (
+                    <HubProjectRow key={project.name} project={project} selected={selectedHub === project.name} active={snapshot?.active === project.name} onAppearance={onAppearance} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </VStack>
       </ScrollableArea>
 
       <Divider />
-      <HStack gap={1.5} align="center" className="ah-activity-header">
-        <h2 className="ah-side-label ah-grow">All activity</h2>
-        <StatusDot variant={error ? 'error' : 'success'} label={error ? 'Sync failed' : 'Live'} />
-        <Text size="xsm" color="secondary">
-          {error ? 'Update failed' : 'Live'}
-        </Text>
-        <IconButton
-          variant="ghost"
-          size="sm"
-          label="Reload projects"
-          tooltip="Reload projects"
-          isLoading={loading}
-          icon={<Icon icon={I.RefreshCw} size="sm" />}
-          onClick={() => void reload()}
-        />
+      <HStack gap={1} align="center" className="ah-side-foot">
+        <button type="button" className="ah-utility ah-grow" onClick={() => navigate({ name: 'conversations' })}>
+          <I.MessagesSquare size={15} />
+          <span className="ah-grow">Conversations</span>
+          {unread > 0 && <span className="ah-utility-count">{unread}</span>}
+        </button>
+        <IconButton variant="ghost" size="sm" label="Reload" tooltip="Reload" isLoading={loading} icon={<Icon icon={I.RefreshCw} size="sm" />} onClick={() => void reload()} />
       </HStack>
-      <ScrollableArea label="All activity" axis="block" paddingInline={2} className="ah-feed-scroll">
-        {/* One Tab stop for the whole feed; arrow keys move inside it. */}
-        <VStack gap={0} onKeyDown={moveInFeed}>
-          {feed.map((update, index) => (
-            <FeedRow key={update.key} update={update} tabbable={index === 0} />
-          ))}
-        </VStack>
-      </ScrollableArea>
-      <Divider />
-      <button type="button" className="ah-utility" onClick={() => navigate({ name: 'conversations' })}>
-        <I.MessagesSquare size={15} />
-        <span className="ah-grow">Conversations</span>
-        {unread > 0 && <span className="ah-utility-count">{unread}</span>}
-      </button>
     </VStack>
   )
 }
 
-function ProjectRow({
-  project,
+function NavRow({ className, icon: Glyph, label, shortcut, selected, onClick, title }: { className: string; icon: typeof I.Calendar; label: string; shortcut: string; selected: boolean; onClick: () => void; title: string }) {
+  return (
+    <button type="button" className={`ah-nav-row ${className}`} data-selected={selected || undefined} aria-current={selected ? 'page' : undefined} onClick={onClick} title={title}>
+      <Glyph size={14} className="ah-nav-icon" />
+      <span className="ah-grow">{label}</span>
+      <span className="ah-shortcut">{shortcut}</span>
+    </button>
+  )
+}
+
+/** A row of the tree: the chevron opens it, the text goes there. */
+function TreeRow({
+  open,
+  onToggle,
+  onClick,
+  icon,
+  title,
+  line,
+  meta,
   selected,
-  active,
-  onAppearance,
+  live,
+  depth = 0,
 }: {
-  project: Project
-  selected: boolean
-  active: boolean
-  onAppearance: (project: string) => void
+  open?: boolean
+  onToggle?: () => void
+  onClick: () => void
+  icon?: React.ReactNode
+  title: string
+  line?: string
+  meta?: string
+  selected?: boolean
+  live?: boolean
+  depth?: number
 }) {
+  return (
+    <div className="ah-tree-row" data-selected={selected || undefined} data-depth={depth}>
+      {onToggle ? (
+        <button type="button" className="ah-tree-chevron" aria-expanded={open} aria-label={open ? `Close ${title}` : `Open ${title}`} onClick={onToggle}>
+          <I.ChevronRight size={12} />
+        </button>
+      ) : (
+        <span className="ah-tree-chevron" aria-hidden />
+      )}
+      <button type="button" className="ah-tree-main" onClick={onClick} title={line ? `${title} — ${line}` : title}>
+        <span className="ah-tree-title">
+          {icon}
+          {live && <span className="ah-live-dot" aria-label="Running now" />}
+          <span className="ah-ellipsis ah-grow">{title}</span>
+          {meta && <span className="ah-tree-meta">{meta}</span>}
+        </span>
+        {line && <span className="ah-tree-line">{line}</span>}
+      </button>
+    </div>
+  )
+}
+
+function GroupRow({ group, open, selectedPath }: { group: WorkspaceGroup; open: boolean; selectedPath: string | null }) {
+  const today = todayKey()
+  const active = group.projects.filter((p) => p.sessions.length > 0).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity))
+  const quiet = group.projects.filter((p) => p.sessions.length === 0)
+  const activeToday = active.filter((p) => p.sessions.some((s) => s.days[today])).length
+  const quietOpen = useApp((s) => s.expanded.has('quiet:' + group.root))
+  const toggle = () => toggleExpanded('group:' + group.root)
+  return (
+    <>
+      <TreeRow
+        open={open}
+        onToggle={toggle}
+        onClick={toggle}
+        icon={<I.Folder size={13} className="ah-nav-icon" />}
+        title={group.name}
+        line={[activeToday ? `${activeToday} active today` : null, plural(group.projects.length, 'project', 'projects')].filter(Boolean).join(' · ')}
+      />
+      {open && (
+        <div className="ah-side-children">
+          {active.map((project) => (
+            <FolderRow key={project.path} project={project} selected={selectedPath === project.path} />
+          ))}
+          {quiet.length > 0 && (
+            <button type="button" className="ah-side-more" onClick={() => toggleExpanded('quiet:' + group.root)}>
+              {quietOpen ? 'Hide' : 'Show'} {plural(quiet.length, 'folder', 'folders')} without sessions
+            </button>
+          )}
+          {quietOpen && quiet.map((project) => <FolderRow key={project.path} project={project} selected={selectedPath === project.path} />)}
+        </div>
+      )}
+    </>
+  )
+}
+
+function FolderRow({ project, selected }: { project: FolderProject; selected: boolean }) {
+  const open = useApp((s) => s.expanded.has('project:' + project.path))
+  const route = useApp((s) => s.route)
+  const last = project.sessions[0]
+  const running = project.sessions.some((s) => isRunning(s))
+  const openSession = route.name === 'folder' && route.path === project.path ? route.session : undefined
+  return (
+    <>
+      <TreeRow
+        depth={1}
+        open={open}
+        onToggle={project.sessions.length ? () => toggleExpanded('project:' + project.path) : undefined}
+        onClick={() => openFolder(project.path)}
+        selected={selected && !openSession}
+        live={running}
+        title={project.name}
+        line={last ? last.title : 'no sessions'}
+        meta={last ? shortRelative(last.ended) : undefined}
+      />
+      {open && (
+        <div className="ah-side-children" data-depth={2}>
+          {project.sessions.slice(0, 3).map((session) => (
+            <TreeRow
+              key={session.file}
+              depth={2}
+              onClick={() => openFolder(project.path, session.file)}
+              selected={openSession === session.file}
+              live={isRunning(session)}
+              title={session.title}
+              line={session.description || undefined}
+              meta={shortRelative(session.ended)}
+            />
+          ))}
+          {project.sessions.length > 3 && (
+            <button type="button" className="ah-side-more" onClick={() => openFolder(project.path)}>
+              All {project.sessions.length} sessions
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** "4 min ago" → "4m", "2 h ago" → "2h", "3 days ago" → "3d". */
+function shortRelative(iso: string): string {
+  return relative(iso)
+    .replace(/^just now$/, 'now')
+    .replace(/ min ago$/, 'm')
+    .replace(/ h ago$/, 'h')
+    .replace(/^yesterday$/, '1d')
+    .replace(/ days ago$/, 'd')
+}
+
+function HubProjectRow({ project, selected, active, onAppearance }: { project: Project; selected: boolean; active: boolean; onAppearance: (project: string) => void }) {
   const name = useApp((s) => displayName(s, project.name))
   const color = useApp((s) => colorOf(s, project.name))
   return (
@@ -157,21 +263,16 @@ function ProjectRow({
         active
           ? { label: 'Stop being the active project', icon: <Icon icon={I.Star} size="sm" />, onClick: () => void activate(null) }
           : { label: 'Make active project', icon: <Icon icon={I.Star} size="sm" />, onClick: () => void activate(project.name) },
-        {
-          label: 'Open folder',
-          icon: <Icon icon={I.FolderOpen} size="sm" />,
-          onClick: () => void window.hub.showInFolder(project.path),
-        },
+        { label: 'Open folder', icon: <Icon icon={I.FolderOpen} size="sm" />, onClick: () => void window.hub.showInFolder(project.path) },
       ]}
     >
       <button
         type="button"
-        className="ah-project-row"
+        className="ah-project-row ah-hub-row"
         data-selected={selected || undefined}
         style={{ ['--ah-project' as string]: color }}
         onClick={() => navigate({ name: 'project', project: project.name })}
       >
-        {selected && <span className="ah-row-mark" />}
         <ProjectCode project={project.name} />
         <span className="ah-project-name">{name}</span>
         {active && <I.Star size={11} fill="currentColor" aria-label="Active hub project" />}
@@ -179,41 +280,3 @@ function ProjectRow({
     </ContextMenu>
   )
 }
-
-function moveInFeed(event: React.KeyboardEvent<HTMLElement>): void {
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('.ah-feed-row')]
-  const index = rows.indexOf(document.activeElement as HTMLElement)
-  if (index < 0) return
-  rows[Math.min(Math.max(index + (event.key === 'ArrowDown' ? 1 : -1), 0), rows.length - 1)]?.focus()
-  event.preventDefault()
-  event.stopPropagation()
-}
-
-function FeedRow({ update, tabbable }: { update: FeedUpdate; tabbable: boolean }) {
-  const tag = useApp((s) => projectTag(s, update.project))
-  const color = useApp((s) => colorOf(s, update.project))
-  const today = todayKey()
-  const stamp = update.observedAt
-    ? formatTime(update.observedAt)
-    : update.day === today
-      ? update.time
-      : [formatDay(update.day).split(' ').slice(0, 2).join(' '), update.time].filter(Boolean).join(' · ')
-  return (
-    <button type="button" className="ah-feed-row" tabIndex={tabbable ? 0 : -1} onClick={() => openLocation(update.location)} title={update.title}>
-      <HStack gap={1} align="center">
-        <span className="ah-feed-tag" style={{ ['--ah-project' as string]: color }}>
-          {tag}
-        </span>
-        <span className="ah-grow" />
-        <Text size="xsm" color="secondary" hasTabularNumbers>
-          {stamp}
-        </Text>
-      </HStack>
-      <Text size="sm" className="ah-clamp-2">
-        <Inline>{update.title}</Inline>
-      </Text>
-    </button>
-  )
-}
-

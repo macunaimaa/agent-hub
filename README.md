@@ -79,6 +79,15 @@ npm run dist
 
 The app looks for the hub in `$HUB_DIR`, then in `~/hub`. It runs the CLI with `python3` (with `py -3` on Windows). You can change the hub folder and the Python command in **Settings**.
 
+## Follow your Claude Code sessions
+
+The desktop app also reads the Claude Code sessions on your computer (`~/.claude/projects`) and shows them by project, without any setup in the projects themselves.
+
+- **Folders of projects.** In Settings, add the folder where your projects live (for example `~/work`). Each folder inside it becomes a project in the sidebar. The app reads the session files and never writes to them.
+- **Activity.** The first screen shows the sessions running now, a heatmap of prompts per day, and a tree you open level by level: day, then project, then session, then prompt, then what the agent did (files edited, commands run, pages read).
+- **Pages inline.** An HTML page a session wrote inside the project shows inside the session, in a sandboxed frame, like an artifact in a chat.
+- **Daily report.** A project's page starts with a short report written by Claude Code (`claude -p`, no tools, no saved session) from the last seven days of sessions, commits and the hub's NOW note. The "Every day" switch writes one the first time you open an active project each day; the button writes one now, short, medium or long. The same call writes a one-line description of each recent session.
+
 ## Use the hub with agents
 
 In a working folder, ask the agent to run `hub info` and follow its instructions. The agent runs `hub adopt <project>`. That command writes a `.hub` file in the folder, creates the project folder in `~/hub/`, and adds one instruction block to the repository's `AGENTS.md`. `CLAUDE.md` only imports that file with `@AGENTS.md`. After that, every conversation in the folder starts with `[hub]` lines in the context. The lines include what was left pending in the previous session.

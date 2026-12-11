@@ -18,6 +18,11 @@ import { HubService } from './service'
 import { loadSettings, resolveHubDir, saveSettings } from './settings'
 import { Thumbnails } from './thumbnails'
 import { keepZoom, zoom } from './zoom'
+import { Reports } from './reports'
+import { SessionStore } from './sessions'
+import { buildWorkspace } from './workspace'
+import { detail } from './transcript'
+import type { ReportSize, WorkspaceSnapshot } from '@shared/workspace'
 
 if (process.env['AGENTHUB_USER_DATA']) app.setPath('userData', process.env['AGENTHUB_USER_DATA'])
 registerPageScheme()
@@ -29,6 +34,30 @@ const cli = new HubCli(resolveHubDir(settings), settings.pythonPath)
 const service = new HubService(cli, env['AGENTHUB_FIXTURE'] || null)
 let thumbnails: Thumbnails
 let mainWindow: BrowserWindow | null = null
+let sessions: SessionStore
+let reports: Reports
+let workspace: WorkspaceSnapshot = { generated: '', groups: [], ready: false, scanned: 0, total: 0 }
+let workspaceTimer: NodeJS.Timeout | null = null
+
+function broadcast(channel: string, payload: unknown): void {
+  for (const window of BrowserWindow.getAllWindows()) window.webContents.send(channel, payload)
+}
+
+function rebuildWorkspace(): void {
+  workspace = buildWorkspace(settings.workspaceRoots, cli.dir, sessions, reports.sessionDescriptions)
+  broadcast(CHANNEL.workspaceEvent, workspace)
+}
+
+/** Session files change many times a second while an agent works; the screen follows at most once a second. */
+function scheduleWorkspace(): void {
+  if (workspaceTimer) return
+  workspaceTimer = setTimeout(() => {
+    workspaceTimer = null
+    rebuildWorkspace()
+  }, 1000)
+}
+
+const folderProject = (path: string) => workspace.groups.flatMap((g) => g.projects).find((p) => p.path === path)
 
 async function guard<T>(work: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -38,8 +67,12 @@ async function guard<T>(work: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-/** Folders the app may serve or open from: the configured hub and the hub the CLI reports. */
+/** Folders the app may serve or open from: the configured hub, the hub the CLI reports and the workspace roots. */
 function hubRoots(): string[] {
+  return [...hubFolders(), ...settings.workspaceRoots]
+}
+
+function hubFolders(): string[] {
   const latest = service.current()
   return [cli.dir, ...(latest.kind === 'snapshot' ? [latest.snapshot.hub] : [])]
 }
@@ -136,8 +169,9 @@ function buildMenu(): void {
     {
       label: 'View',
       submenu: [
-        { label: 'Today', accelerator: 'CmdOrCtrl+1', click: () => sendCommand('today') },
-        { label: 'Overview', accelerator: 'CmdOrCtrl+2', click: () => sendCommand('overview') },
+        { label: 'Activity', accelerator: 'CmdOrCtrl+1', click: () => sendCommand('activity') },
+        { label: 'Today', accelerator: 'CmdOrCtrl+2', click: () => sendCommand('today') },
+        { label: 'Overview', accelerator: 'CmdOrCtrl+3', click: () => sendCommand('overview') },
         { label: 'Search the hub', accelerator: 'CmdOrCtrl+K', click: () => sendCommand('search') },
         { type: 'separator' },
         { role: 'reload' },
@@ -207,7 +241,9 @@ function registerIpc(): void {
   )
 
   ipcMain.handle(CHANNEL.openPath, async (_e, path: string) => {
-    if (isInsideHub(hubRoots(), path)) await shell.openPath(path)
+    // Inside project folders only pages open: shell.openPath would run a script or an app.
+    const allowed = isInsideHub(hubFolders(), path) || (/\.html?$/i.test(path) && isInsideHub(hubRoots(), path))
+    if (allowed) await shell.openPath(path)
   })
   ipcMain.handle(CHANNEL.showInFolder, (_e, path: string) => {
     if (isInsideHub(hubRoots(), path)) shell.showItemInFolder(path)
@@ -218,15 +254,51 @@ function registerIpc(): void {
   ipcMain.handle(CHANNEL.thumbnail, (_e, request: ThumbnailRequest) => thumbnails.get(request))
   ipcMain.handle(CHANNEL.getSettings, () => settings)
   ipcMain.handle(CHANNEL.setSettings, (_e, next: Settings) => {
+    const hubChanged = next.hubDir !== settings.hubDir || next.pythonPath !== settings.pythonPath
     settings = next
     saveSettings(settings)
-    cli.configure(resolveHubDir(settings), settings.pythonPath)
-    service.restart()
+    if (hubChanged) {
+      cli.configure(resolveHubDir(settings), settings.pythonPath)
+      service.restart()
+    }
+    rebuildWorkspace()
   })
 
-  service.subscribe((event: SnapshotEvent) => {
-    for (const window of BrowserWindow.getAllWindows()) window.webContents.send(CHANNEL.snapshot, event)
+  ipcMain.handle(CHANNEL.workspace, () => workspace)
+  ipcMain.handle(CHANNEL.session, (_e, file: string) => {
+    const state = sessions.get(file)
+    return state ? detail(state, reports.sessionDescriptions[state.id] ?? '') : null
   })
+  ipcMain.handle(CHANNEL.addWorkspaceRoot, () =>
+    guard(async () => {
+      const choice = await dialog.showOpenDialog({
+        title: 'Add a folder of projects',
+        message: 'Each folder inside the one you choose becomes a project.',
+        buttonLabel: 'Add',
+        properties: ['openDirectory'],
+      })
+      const root = choice.filePaths[0]
+      if (choice.canceled || !root) return null
+      if (!settings.workspaceRoots.includes(root)) {
+        settings = { ...settings, workspaceRoots: [...settings.workspaceRoots, root] }
+        saveSettings(settings)
+        rebuildWorkspace()
+      }
+      return root
+    }),
+  )
+  const reportOptions = () => ({ model: settings.reportModel, claudePath: settings.claudePath })
+  ipcMain.handle(CHANNEL.report, (_e, project: string) => reports.state(project))
+  ipcMain.handle(CHANNEL.generateReport, (_e, project: string, size: ReportSize) => {
+    const folder = folderProject(project)
+    if (folder) void reports.generate(folder, sessions, cli.dir, size, reportOptions())
+  })
+  ipcMain.handle(CHANNEL.ensureReport, (_e, project: string) => {
+    const folder = folderProject(project)
+    if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions())
+  })
+
+  service.subscribe((event: SnapshotEvent) => broadcast(CHANNEL.snapshot, event))
 }
 
 function applyContentSecurityPolicy(): void {
@@ -249,8 +321,16 @@ void app.whenReady().then(() => {
   handlePages(() => hubRoots())
   applyContentSecurityPolicy()
   buildMenu()
+  sessions = new SessionStore(join(app.getPath('userData'), 'sessions-cache.json'), scheduleWorkspace)
+  reports = new Reports(
+    join(app.getPath('userData'), 'reports'),
+    (project, state) => broadcast(CHANNEL.reportEvent, { project, state }),
+    scheduleWorkspace,
+  )
   registerIpc()
   service.start()
+  sessions.start()
+  rebuildWorkspace()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -259,5 +339,6 @@ void app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   service.stop()
+  sessions.stop()
   if (process.platform !== 'darwin') app.quit()
 })

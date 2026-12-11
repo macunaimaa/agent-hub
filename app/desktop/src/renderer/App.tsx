@@ -6,14 +6,17 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, routeProject, showActivity, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
+import { allProjects } from './domain/sessions'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
 import { AppearanceDialog, SettingsDialog } from './components/Dialogs'
 import { Inspector } from './components/Inspector'
 import { Sidebar } from './components/Sidebar'
 import { TopBar, type SearchScope } from './components/TopBar'
+import { ActivityView } from './views/ActivityView'
 import { ConversationsView } from './views/ConversationsView'
+import { FolderView } from './views/FolderView'
 import { HomeView } from './views/HomeView'
 import { LibraryView } from './views/LibraryView'
 import { ProjectView } from './views/ProjectView'
@@ -42,7 +45,8 @@ export function App() {
 
   useEffect(() => void init(), [])
 
-  const projectName = route.name === 'home' || route.name === 'conversations' ? null : route.project
+  const projectName = routeProject(route)
+  const workspace = useApp((s) => s.workspace)
   const colorOverride = useApp((s) => (projectName ? colorOf(s, projectName) : undefined))
   const theme = useMemo(() => projectTheme(searching ? null : projectName, searching ? undefined : colorOverride), [projectName, colorOverride, searching])
 
@@ -70,6 +74,7 @@ export function App() {
     if (command === 'search') beginSearch()
     else if (command === 'overview') (closeSearch(), showOverview())
     else if (command === 'today') (closeSearch(), showToday())
+    else if (command === 'activity') (closeSearch(), showActivity())
     else setSettingsOpen(true)
   }), [])
 
@@ -81,7 +86,7 @@ export function App() {
         toggleTodayOnly()
       } else if (event.key === 'Escape') {
         if (searching) closeSearch()
-        else if (route.name !== 'home' && history.length > 0 && !isEditable(event.target)) back()
+        else if (history.length > 0 && !isEditable(event.target)) back()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -127,6 +132,12 @@ export function App() {
       )
     }
     switch (route.name) {
+      case 'activity':
+        return <ActivityView day={route.day} />
+      case 'folder': {
+        const folder = allProjects(workspace).find((p) => p.path === route.path)
+        return folder ? <FolderView project={folder} session={route.session} /> : <ActivityView />
+      }
       case 'home':
         return <HomeView />
       case 'conversations':
@@ -213,6 +224,10 @@ function routeTitle(route: Route): string {
       return getApp().todayOnly ? 'Today' : 'Overview'
     case 'conversations':
       return 'Conversations'
+    case 'activity':
+      return 'Activity'
+    case 'folder':
+      return route.path.split(/[\\/]/).pop() ?? 'Folder'
     case 'library':
       return 'HTML files'
     case 'page':

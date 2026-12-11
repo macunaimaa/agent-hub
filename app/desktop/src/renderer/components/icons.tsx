@@ -56,4 +56,7 @@ export {
   ArrowLeftRight,
   CircleHelp,
   Sparkle,
+  Plus,
+  Activity,
+  Folder,
 } from 'lucide-react'
