@@ -26,6 +26,7 @@
     "@astryxdesign/cli": "^0.7.19",
     "@astryxdesign/core": "^0.7.19",
     "@astryxdesign/theme-neutral": "^0.7.19",
+    "@fontsource-variable/inter": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@stylexjs/stylex": "^0.19.2",
     "@types/node": "^26.6.11",

@@ -8,6 +8,7 @@ import { displayName, identityKey, navigate, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { DecidedNode, QuestionsNode } from '../components/Records'
 import { ReportCard } from '../components/ReportCard'
+import { ProjectCode } from '../components/Primitives'
 import { hubProjectOf, openQuestions, recordsByDay } from '../domain/decided'
 import { SessionNode } from '../components/SessionTree'
 import { Heatmap, Node } from '../components/Tree'
@@ -55,7 +56,7 @@ export function FolderView({
           <div className="ah-grow">
             <p className="ah-folder-group">{project.group}</p>
             <h1 className="ah-t-title ah-identity-title">
-              <span className="ah-identity-swatch ah-identity-swatch-lg" aria-hidden />
+              <ProjectCode project={key} size="lg" />
               {name}
             </h1>
             <p className="ah-t-sub">

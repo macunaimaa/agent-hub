@@ -52,3 +52,18 @@ export function tint(base: string, color: string, alpha: number): string {
 
 export const hexToRgbInt = (hex: string): number => parseInt(hex.replace('#', ''), 16)
 export const rgbIntToHex = (value: number): string => '#' + value.toString(16).padStart(6, '0')
+
+/**
+ * Two letters that stand for a project in a tag: the first letters of its first two words ("agent-hub" → "AH",
+ * "oficina_conectada" → "OC"), or the first and last letter of a one-word name ("startup" → "SP").
+ */
+export function monogram(name: string): string {
+  const words = name
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+  if (words.length === 0) return '?'
+  if (words.length >= 2) return (words[0]![0]! + words[1]![0]!).toUpperCase()
+  const word = words[0]!
+  return (word.length === 1 ? word : word[0]! + word[word.length - 1]!).toUpperCase()
+}

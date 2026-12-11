@@ -176,3 +176,13 @@ span.ah-tree-chevron { cursor: default; }
   background: var(--color-background-body); color: var(--color-text-primary); font: inherit; font-size: 13px;
 }
 .ah-answer-input:focus { outline: 2px solid var(--ah-accent); outline-offset: 1px; }
+
+/* ---- clarity: Inter with its clearer letterforms, a little more size and air in the trees ------------ */
+body { font-feature-settings: 'cv11', 'ss01'; text-rendering: optimizeLegibility; }
+.ah-node-title { font-size: 14.5px; }
+.ah-node-line { font-size: 13px; line-height: 1.55; }
+.ah-tree-title { font-size: 13.5px; }
+.ah-tree-line { font-size: 12px; }
+.ah-node-title, .ah-t-title, .ah-report-title { text-wrap: balance; }
+.ah-node-line, .ah-prompt-full, .ah-record-why { text-wrap: pretty; }
+.ah-node-meta, .ah-tree-meta, .ah-action-time { font-variant-numeric: tabular-nums; }

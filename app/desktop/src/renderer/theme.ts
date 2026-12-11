@@ -4,7 +4,8 @@ import { defineTheme } from '@astryxdesign/core/theme'
 import { neutralTheme } from '@astryxdesign/theme-neutral'
 import { MONITOR, WORKSPACE, projectColor, readableAccent, tint } from './domain/colors'
 
-const SANS = "system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Roboto, 'Noto Sans', sans-serif"
+// Inter ships with the app (local file, no network); the system font stands in if it ever fails to load.
+const SANS = "'Inter Variable', system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Roboto, 'Noto Sans', sans-serif"
 
 const MONO = "ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
 
@@ -31,8 +32,8 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
     extends: neutralTheme,
     typography: {
       scale: { base: 13, ratio: 1.16 },
-      body: { family: 'system-ui', fallbacks: SANS.replace('system-ui, ', '') },
-      heading: { family: 'system-ui', fallbacks: SANS.replace('system-ui, ', ''), weight: 'semibold' },
+      body: { family: 'Inter Variable', fallbacks: SANS.replace("'Inter Variable', ", '') },
+      heading: { family: 'Inter Variable', fallbacks: SANS.replace("'Inter Variable', ", ''), weight: 'semibold' },
       code: { family: 'ui-monospace', fallbacks: MONO.replace('ui-monospace, ', '') },
     },
     tokens: {
@@ -48,7 +49,8 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
       '--color-background-card': ['rgba(255, 255, 255, 0.78)', 'rgba(255, 255, 255, 0.045)'],
       '--color-background-popover': ['#FFFFFF', '#2A2C31'],
       '--color-text-primary': ['#221F1D', '#EDEBE9'],
-      '--color-text-secondary': ['#625C57', '#AAA49F'],
+      // Secondary text dark enough to read at a glance (about 8:1 light, 9:1 dark), not just to pass.
+      '--color-text-secondary': ['#4E4843', '#BBB5B0'],
       '--color-border': ['rgba(34, 31, 29, 0.10)', 'rgba(255, 255, 255, 0.11)'],
       '--color-border-emphasized': ['rgba(34, 31, 29, 0.22)', 'rgba(255, 255, 255, 0.24)'],
       '--radius-container': '8px',

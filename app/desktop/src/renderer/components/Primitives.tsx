@@ -8,6 +8,7 @@ import { Theme } from '@astryxdesign/core/theme'
 import type { ComponentType, ReactNode, SVGProps } from 'react'
 import type { Item, ItemKind, RecordState } from '@shared/model'
 import { colorOf, displayName, useApp } from '../state/store'
+import { monogram } from '../domain/colors'
 import { STATE_LABEL, isHighImpact, summaryMissing, summaryOf } from '../domain/records'
 import { explanationTheme } from '../theme'
 import { Inline } from './Inline'
@@ -82,12 +83,13 @@ export function KindMarker({ kind, size = 28 }: { kind: ItemKind | null; size?: 
 }
 
 /** "P1" tile in the project's color. */
-export function ProjectCode({ project }: { project: string }) {
-  const number = useApp((s) => s.appearances[project]?.number)
+/** A project's tag: two letters of its name on its color, the same everywhere the project appears. */
+export function ProjectCode({ project, size = 'sm' }: { project: string; size?: 'sm' | 'lg' }) {
+  const name = useApp((s) => displayName(s, project))
   const color = useApp((s) => colorOf(s, project))
   return (
-    <span className="ah-project-code" style={{ ['--ah-project' as string]: color }}>
-      {number ? `P${number}` : 'P'}
+    <span className="ah-project-code" data-size={size} style={{ ['--ah-project' as string]: color }} title={name} aria-hidden>
+      {monogram(name)}
     </span>
   )
 }

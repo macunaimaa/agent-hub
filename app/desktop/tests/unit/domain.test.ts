@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '@shared/model'
 import { parseSnapshotValue } from '@shared/parse'
 import { dayBars } from '@/domain/bars'
+import { monogram } from '@/domain/colors'
 import { dayBefore, dueLabel, dayHeader, greeting, leadAndRest, proseParts, relative } from '@/domain/format'
 import { outcomeOf, outcomesFor, dayIn } from '@/domain/outcomes'
 import { buildNeeds } from '@/domain/needs'
@@ -266,5 +267,15 @@ describe('record indicators', () => {
     expect(decisionBadges('accepted', 0).map((b) => b.label)).toEqual(['accepted', 'no result yet'])
     expect(decisionBadges('proposed', 2).map((b) => b.label)).toEqual(['proposed'])
     expect(decisionBadges('superseded by D-002', 0)).toEqual([{ label: 'superseded', tone: 'superseded' }])
+  })
+})
+
+describe('project tags', () => {
+  it('take two letters from the name', () => {
+    expect(monogram('agent-hub')).toBe('AH')
+    expect(monogram('oficina_conectada')).toBe('OC')
+    expect(monogram('startup')).toBe('SP')
+    expect(monogram('EvilCrowRF-V2')).toBe('EC')
+    expect(monogram('x')).toBe('X')
   })
 })

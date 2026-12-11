@@ -161,6 +161,7 @@ function TreeRow({
   selected,
   live,
   color,
+  tag,
   depth = 0,
 }: {
   open?: boolean
@@ -172,8 +173,10 @@ function TreeRow({
   meta?: string
   selected?: boolean
   live?: LiveState | undefined
-  /** The project's identity color: a small swatch before its name. */
+  /** The project's identity color, for the selected-row rule. */
   color?: string
+  /** Identity key whose letter tag shows before the name. */
+  tag?: string
   depth?: number
 }) {
   return (
@@ -188,7 +191,7 @@ function TreeRow({
       <button type="button" className="ah-tree-main" onClick={onClick} title={line ? `${title} — ${line}` : title}>
         <span className="ah-tree-title">
           {icon}
-          {color && !live && <span className="ah-identity-swatch" aria-hidden />}
+          {tag && <ProjectCode project={tag} />}
           {live && <LiveDot state={live} />}
           <span className="ah-ellipsis ah-grow">{title}</span>
           {meta && <span className="ah-tree-meta">{meta}</span>}
@@ -262,6 +265,7 @@ function FolderRow({ project, selected, onAppearance }: { project: FolderProject
         selected={selected && !openSession}
         live={running}
         color={color}
+        tag={key}
         title={name}
         line={last ? last.title : 'no sessions'}
         meta={last ? shortRelative(last.ended) : undefined}

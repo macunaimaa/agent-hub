@@ -13,6 +13,7 @@ import { findItem, findProject } from './domain/location'
 import { AppearanceDialog, SettingsDialog } from './components/Dialogs'
 import { Inspector } from './components/Inspector'
 import { Sidebar } from './components/Sidebar'
+import { ProjectCode } from './components/Primitives'
 import { TopBar, type SearchScope } from './components/TopBar'
 import { ActivityView } from './views/ActivityView'
 import { ConversationsView } from './views/ConversationsView'
@@ -191,7 +192,7 @@ export function App() {
             </Text>
             {identityName && !searching && (
               <span className="ah-titlebar-project">
-                <span className="ah-identity-dot" />
+                <ProjectCode project={identity!} />
                 {identityName}
               </span>
             )}

@@ -89,7 +89,13 @@ body { overflow: hidden; background: var(--color-background-body); color: var(--
 
 /* ---- primitives ------------------------------------------------------------------------------ */
 .ah-kind { display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid; flex: none; box-sizing: border-box; }
-.ah-project-code { display: inline-block; flex: none; font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; padding: 3px 4px; border-radius: 4px; background: color-mix(in srgb, var(--ah-project) 18%, transparent); color: var(--color-text-primary); }
+.ah-project-code {
+  display: inline-grid; place-items: center; flex: none; min-width: 20px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 5px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: 1;
+  background: color-mix(in srgb, var(--ah-project) 20%, transparent); color: color-mix(in srgb, var(--ah-project) 78%, var(--color-text-primary));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ah-project) 32%, transparent);
+}
+.ah-project-code[data-size='lg'] { min-width: 30px; height: 26px; border-radius: 7px; font-size: 13px; }
 .ah-gid { font-family: var(--font-family-code); font-weight: 600; white-space: nowrap; }
 .ah-gid-sm { font-size: 12px; } .ah-gid-xsm { font-size: 11px; }
 .ah-gid-project { color: var(--color-text-secondary); }

@@ -6,9 +6,10 @@ import { hubProjectOf, openQuestions, recordsByDay, type DayRecords } from '../d
 import { dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, allProjects, dayLine, describeSession, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
 import { money } from '../domain/usage'
-import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp } from '../state/store'
+import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp, identityKey } from '../state/store'
 import { DecidedNode, QuestionsNode } from '../components/Records'
 import { SessionNode } from '../components/SessionTree'
+import { ProjectCode } from '../components/Primitives'
 import { Heatmap, LiveDot, Node } from '../components/Tree'
 
 /** The first screen: what is open now, how busy each day was, and day → project → session → prompt → action. */
@@ -128,6 +129,7 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
           level={1}
           title={
             <>
+              <ProjectCode project={identityKey(entry.project)} />
               {entry.project.name}
               <WorkingDot sessions={entry.sessions} />
               <span className="ah-node-group">{entry.project.group}</span>
