@@ -1,10 +1,9 @@
-// Agent Hub's look on top of Astryx: warm paper, a project-colored accent, serif headings.
+// Agent Hub's look on top of Astryx: warm paper, one project-colored accent, compact sans type.
 // Everything is a token override on the neutral theme; nothing touches :root.
 import { defineTheme } from '@astryxdesign/core/theme'
 import { neutralTheme } from '@astryxdesign/theme-neutral'
 import { MONITOR, WORKSPACE, projectColor, readableAccent, tint } from './domain/colors'
 
-const SERIF = "ui-serif, 'New York', 'Iowan Old Style', 'Charter', Georgia, 'Times New Roman', serif"
 const SANS = "system-ui, -apple-system, 'Segoe UI', 'Helvetica Neue', Roboto, 'Noto Sans', sans-serif"
 
 const MONO = "ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
@@ -31,9 +30,9 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
     name: `agent-hub-${key.replace(/[^a-z0-9]/gi, '')}`,
     extends: neutralTheme,
     typography: {
-      scale: { base: 14, ratio: 1.2 },
+      scale: { base: 13, ratio: 1.16 },
       body: { family: 'system-ui', fallbacks: SANS.replace('system-ui, ', '') },
-      heading: { family: 'ui-serif', fallbacks: SERIF.replace('ui-serif, ', ''), weight: 'semibold' },
+      heading: { family: 'system-ui', fallbacks: SANS.replace('system-ui, ', ''), weight: 'semibold' },
       code: { family: 'ui-monospace', fallbacks: MONO.replace('ui-monospace, ', '') },
     },
     tokens: {
@@ -43,7 +42,7 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
       '--color-text-accent': [light, dark],
       '--color-icon-accent': [light, dark],
       '--color-background-body': page
-        ? [tint(WORKSPACE.light, accent, 0.065), tint(WORKSPACE.dark, accent, 0.08)]
+        ? [tint(WORKSPACE.light, accent, 0.018), tint(WORKSPACE.dark, accent, 0.025)]
         : [WORKSPACE.light, WORKSPACE.dark],
       '--color-background-surface': [WORKSPACE.light, WORKSPACE.dark],
       '--color-background-card': ['rgba(255, 255, 255, 0.78)', 'rgba(255, 255, 255, 0.045)'],
@@ -52,11 +51,11 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
       '--color-text-secondary': ['#625C57', '#AAA49F'],
       '--color-border': ['rgba(34, 31, 29, 0.10)', 'rgba(255, 255, 255, 0.11)'],
       '--color-border-emphasized': ['rgba(34, 31, 29, 0.22)', 'rgba(255, 255, 255, 0.24)'],
-      '--radius-container': '14px',
+      '--radius-container': '8px',
     },
     localTokens: {
       '--ah-sidebar': page
-        ? [tint(MONITOR.light, accent, 0.045), tint(MONITOR.dark, accent, 0.06)]
+        ? [tint(MONITOR.light, accent, 0.03), tint(MONITOR.dark, accent, 0.04)]
         : [MONITOR.light, MONITOR.dark],
       '--ah-accent': [light, dark],
       '--ah-row': ['rgba(255, 255, 255, 0.62)', 'rgba(255, 255, 255, 0.035)'],
@@ -77,7 +76,5 @@ export function accentTheme(accent: string, options: { tintPage?: boolean; fill?
 export const projectTheme = (name: string | null, override?: string) =>
   accentTheme(override ?? (name ? projectColor(name) : DEFAULT_ACCENT), { tintPage: true })
 
-/** Accept, resolved: green fill with white text in both modes. */
-export const acceptTheme = () => accentTheme('#1F7F46', { fill: true })
 /** "Open visual explanation": teal fill. */
 export const explanationTheme = () => accentTheme('#00707B', { fill: true })

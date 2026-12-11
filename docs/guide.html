@@ -25,19 +25,19 @@
 </header>
 <div class="layout">
 <nav aria-label="In this guide"><strong>In this guide</strong>
-<a href="#needs">Decide what waits</a><a href="#overview">Compare projects</a><a href="#window">Read the window</a><a href="#investigate">Investigate a decision</a><a href="#library">Reopen an HTML page</a><a href="#talk">Talk to the agent</a><a href="#setup">Set up the hub</a><a href="#cli">Use the CLI</a><a href="#files">Understand the files</a>
+<a href="#needs">Read what happened</a><a href="#overview">Compare projects</a><a href="#window">Read the window</a><a href="#investigate">Investigate a decision</a><a href="#library">Reopen an HTML page</a><a href="#talk">Talk to the agent</a><a href="#setup">Set up the hub</a><a href="#cli">Use the CLI</a><a href="#files">Understand the files</a>
 </nav>
 <main>
 <section id="needs">
-<h2>Decide what waits</h2>
-<p>The app opens on <strong>Needs you</strong>. Each card is a record that waits for your answer: a proposed or pending decision, an open question, or a need assigned to you. The card shows the summary, the context, the reason, the deadline, and what the agent does if you do not answer.</p>
-<figure><a href="screenshot.png"><img src="screenshot.png" alt="Agent Hub on the Needs you view. The sidebar lists the projects atlas and workshop above the activity feed. The main area shows the proposed decision atlas/D-003 with Accept and Leave pending buttons."></a><figcaption>Needs you with sample data. Open the image to enlarge it.</figcaption></figure>
+<h2>Read what happened</h2>
+<p>The app opens on <strong>Today</strong>. It lists what agents decided today and yesterday. Under each decision are the results that answer it, with the evidence each result cites. A decision without a result says <strong>No result recorded yet</strong>. When an older decision gets a new result, its first line says when it was decided and what is new.</p>
+<figure><a href="screenshot.png"><img src="screenshot.png" alt="Agent Hub on the Today view. The sidebar lists Today, Overview and the projects above the activity feed. The main area lists the decisions of today and yesterday, each with the results that answer it."></a><figcaption>Today with sample data. Open the image to enlarge it.</figcaption></figure>
 <ol class="flow">
-<li>Read the card. For a high-impact decision, click <strong>Open visual explanation</strong> to see the before and after, the flow, and how to undo it.</li>
-<li>Click <strong>Accept</strong> or <strong>Leave pending</strong>. With the keyboard, press <kbd>A</kbd> or <kbd>P</kbd>. Arrow keys move between cards, and <kbd>Enter</kbd> opens one.</li>
-<li>If you change your mind, click <strong>Undo</strong> in the notice, or press <kbd>Ctrl Z</kbd> (<kbd>⌘ Z</kbd> on a Mac) outside a text field. The record goes back to its previous state.</li>
+<li>Read a decision and its results. For a high-impact decision, open it and click <strong>Open visual explanation</strong> to see the before and after, the flow, and how to undo it.</li>
+<li>Above the days, one line counts the questions agents asked you. Open it and click a question, type your answer, and click <strong>Send answer</strong>. The agent applies it in its next conversation.</li>
+<li>Press <kbd>Escape</kbd> to close a record. Focus returns to the row you opened. Press <kbd>⌘ +</kbd> or <kbd>⌘ −</kbd> (<kbd>Ctrl</kbd> elsewhere) to change the interface size, and <kbd>⌘ 0</kbd> to reset it.</li>
 </ol>
-<p class="note">To set whose name <strong>Needs you</strong> matches, run <code>hub config owner &lt;your name&gt;</code>. Press <kbd>Ctrl 1</kbd> (<kbd>⌘ 1</kbd> on a Mac) to return to this view from anywhere.</p>
+<p class="note">To set whose needs count as yours, run <code>hub config owner &lt;your name&gt;</code>. Press <kbd>Ctrl 1</kbd> (<kbd>⌘ 1</kbd> on a Mac) to return to Today from anywhere.</p>
 </section>
 <section id="overview">
 <h2>Compare projects</h2>

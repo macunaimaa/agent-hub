@@ -45,6 +45,7 @@ export {
   MessageSquareText,
   Presentation,
   FileX,
+  X,
   Download,
   Target,
   PauseCircle,

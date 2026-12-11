@@ -2,7 +2,9 @@
 import type { Item, ItemKind, Project, Turn, UnloggedSession } from '@shared/model'
 import { clockTime, fold, formatTime } from './format'
 import type { Outcomes } from './outcomes'
+import { layersOf } from './layers'
 import { isPlaceholder } from './records'
+import { parseTurn } from './turn'
 
 export interface ActivityEntry {
   project: Project
@@ -23,17 +25,13 @@ const taskName = (value: string | undefined): string => {
 }
 
 /** First meaningful line of a turn: its "done" line, else the first non-metadata line. */
+/** A turn's outer layer: the headline of its first piece of work, and how many more it holds. */
 export function turnSummary(turn: Turn): string {
-  const lines = turn.text.split(/\r?\n/).map((l) => l.trim())
-  const metadata = /^- (files|records|tests|to verify|arquivos|registros|testes|falta verificar):/
-  const done = lines.find((l) => /^- (done|feito):/.test(l))
-  if (done) {
-    const value = done.replace(/^- [^:]+:/, '').trim()
-    if (value) return value
-  }
-  const line = lines.find((l) => l && !metadata.test(l))
-  if (!line) return ''
-  return line.startsWith('- ') ? line.slice(2) : line
+  const { entries, other } = parseTurn(turn.text)
+  const first = entries.find((e) => e.done)
+  if (!first) return other[0] ?? ''
+  const more = entries.filter((e) => e.done).length - 1
+  return layersOf(first.done).headline + (more > 0 ? ` (+${more} more)` : '')
 }
 
 export function entriesFor(project: Project): ActivityEntry[] {

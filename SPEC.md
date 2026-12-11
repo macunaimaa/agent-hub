@@ -30,7 +30,7 @@ The app uses only these CLI commands:
 
 | Action in the app | Command |
 |---|---|
-| Accept, leave pending, back to proposed, mark as unverified | `hub status <project>/<ID> <state>` |
+| Answer an open question | `hub answer <project>/<Q-ID> <text>` |
 | Comment on a record, a session, a page, or the project | `hub annotate <project> --type <type> [target] --text -` |
 | Reply in a thread | `hub reply <project> <A-id> --author owner --text -` |
 | Send a question for later to the agent | `hub promote <project> <A-id>` |
@@ -44,18 +44,16 @@ Before it calls `hub status`, the main process checks that the ID matches `<proj
 
 ## Views
 
-### Needs you
+### Today
 
-The home view. **Ctrl+1** or **Cmd+1** opens it from anywhere. It greets the owner and counts what waits for an answer.
+The home view. **Ctrl+1** or **Cmd+1** opens it from anywhere. It lists what agents decided today and yesterday; each decision folds its results into one line that opens a numbered timeline, oldest first.
 
-- Each card shows one record that waits for the owner: a proposed or pending decision, an open question, or a need whose owner is the configured owner. The card shows the global ID, the state, the impact, the summary, the context, the decision, the reason, the fallback, and the deadline.
-- **Accept** and **Leave pending** change the state in one click. **Details** opens the record. A high-impact decision also has **Open visual explanation**.
-- Keyboard: arrow keys move between cards, **A** accepts, **P** leaves pending, and **Enter** opens.
-- Below the cards, **Unlogged sessions** lists conversations that changed files and left no log. **Project activity** shows one bar per day for the last 30 days.
+- One folded line above the days counts the open questions and today's needs whose owner is the configured owner. Each row opens the question, where **Send answer** writes the answer after the `→`. Decisions never appear there: the app asks nothing about them.
+- Keyboard: **Escape** closes a record and returns focus to the row it came from. **T** switches between Today and the Overview.
 
 ### Overview
 
-The second tab of the home view. It shows the signals that `hub overview` derives for each project. The filters are **All**, **Review**, **Blockers**, **Pending**, and **Missing context**. A project card opens to show each signal with its sources. **Ask the agent…** writes an `ask_agent` comment for the next conversation of that project. The comment targets the record that the signal cites, when there is one.
+**Ctrl+2** or **Cmd+2** opens it from anywhere. It shows the signals that `hub overview` derives for each project. The filters are **All**, **Review**, **Blockers**, **Pending**, and **Missing context**. A project card opens to show each signal with its sources. **Ask the agent…** writes an `ask_agent` comment for the next conversation of that project. The comment targets the record that the signal cites, when there is one.
 
 ### Project timeline
 
@@ -74,7 +72,8 @@ A session log reads as a story. The header shows the agent, the date, the hours,
 
 The inspector opens on the right side when you select a record. A decision starts with its summary and a link to its explanation page. Then the inspector shows the context, your answer, and the labeled fields: **Why**, **Alternatives**, **Assumptions**, **Source**, **Deadline**, **If you don't answer**, **Accountable**, **Agent**, **Commits**, and **Mentions**. A section appears only when its field has a value.
 
-- **State changes are reversible.** **Accept**, **Leave pending**, and the **Change state** menu (**Back to proposed**, **Mark as unverified**) change the state. An unverified result has **Mark as verified**. After each change, a toast offers **Undo** for 8 seconds. **Ctrl+Z** or **Cmd+Z** also undoes the last change when no text field has focus. Undo sends the `previous` value that `hub status` returned.
+- **The app never changes a record's state.** Decisions are read, not approved. `hub status` stays available in the CLI.
+- **Interface size.** **Cmd/Ctrl +** and **Cmd/Ctrl −** step the zoom through fixed sizes, **Cmd/Ctrl 0** resets it, and the size is saved in `zoom.json` in the app's user data.
 - A record marked `sensitive` is blurred until you click **Show**.
 - A high-impact decision without a finished explanation page shows **Visual explanation missing**, or a draft note.
 
@@ -112,7 +111,7 @@ A page opens in a sandboxed `iframe` in the main area. The main process serves t
 
 ### Sidebar
 
-The sidebar has the **Needs you** entry with its count, the project list, the **All activity** feed of recent records from every project, a live status dot, a reload button, and **Conversations** with the number of unread replies. A star marks the active project. Each project has a code such as `P1` and a color. **Name and color…** changes how the project looks in this app. The CLI keeps the original project name.
+The sidebar has the **Today** and **Overview** entries, the project list, the **All activity** feed of recent records from every project, a live status dot, a reload button, and **Conversations** with the number of unread replies. A star marks the active project. Each project has a code such as `P1` and a color. **Name and color…** changes how the project looks in this app. The CLI keeps the original project name.
 
 ### Welcome
 

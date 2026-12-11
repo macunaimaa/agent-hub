@@ -19,7 +19,7 @@ import {
   openLocation,
   projectTag,
   reload,
-  showNeeds,
+  showOverview,
   showToday,
   useApp,
 } from '../state/store'
@@ -36,7 +36,6 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
   const error = useApp((s) => s.error)
   const readMarks = useApp((s) => s.readMarks)
   const todayOnly = useApp((s) => s.todayOnly)
-  const needs = snapshot?.needsYou.length ?? 0
   const mod = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl '
   const projects = [...(snapshot?.projects ?? [])].sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
   const inHome = route.name === 'home'
@@ -47,52 +46,32 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
       <nav aria-label="Home" className="ah-home-nav">
         <button
           type="button"
-          className="ah-needs-entry ah-today-entry"
+          className="ah-nav-row ah-today-entry"
           data-selected={(inHome && todayOnly) || undefined}
           aria-current={inHome && todayOnly ? 'page' : undefined}
           onClick={showToday}
+          title="Decisions and results from today and yesterday"
         >
-          <span className="ah-needs-icon">
-            <I.Calendar size={15} strokeWidth={2.4} />
-          </span>
-          <VStack gap={0} className="ah-needs-text">
-            <Text size="base" weight="bold">
-              Today
-            </Text>
-            <Text size="xsm" color="secondary">
-              Decided and done today
-            </Text>
-          </VStack>
+          <I.Calendar size={14} className="ah-nav-icon" />
+          <span className="ah-grow">Today</span>
           <span className="ah-shortcut">{mod}1</span>
         </button>
         <button
           type="button"
-          className="ah-needs-entry"
+          className="ah-nav-row ah-overview-entry"
           data-selected={(inHome && !todayOnly) || undefined}
           aria-current={inHome && !todayOnly ? 'page' : undefined}
-          data-clear={needs === 0 || undefined}
-          onClick={showNeeds}
-          aria-label={`Needs you, ${needs}`}
+          onClick={showOverview}
+          title="Every project, ranked by what asks for attention"
         >
-          <span className="ah-needs-icon">{needs > 0 ? <I.Hand size={15} strokeWidth={2.6} /> : <I.Check size={16} strokeWidth={3} />}</span>
-          <VStack gap={0} className="ah-needs-text">
-            <Text size="base" weight="bold">
-              Needs you
-            </Text>
-            <Text size="xsm" color="secondary">
-              {needs > 0 ? 'Waiting for your answer' : 'All caught up'}
-            </Text>
-          </VStack>
-          {needs > 0 && <span className="ah-count">{needs}</span>}
+          <I.LayoutGrid size={14} className="ah-nav-icon" />
+          <span className="ah-grow">Overview</span>
           <span className="ah-shortcut">{mod}2</span>
         </button>
       </nav>
 
       <HStack gap={2} align="center" className="ah-projects-header">
-        <img src="./icon.png" alt="" width={26} height={26} className="ah-app-icon" />
-        <Text as="h2" size="xl" weight="semibold" className="ah-serif ah-grow">
-          Projects
-        </Text>
+        <h2 className="ah-side-label ah-grow">Projects</h2>
         <IconButton variant="ghost" size="sm" label="Search the hub" tooltip="Search the hub" icon={<Icon icon={I.Search} size="sm" />} onClick={onSearch} />
         {route.name !== 'home' && route.name !== 'conversations' && (
           <IconButton
@@ -122,9 +101,7 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
 
       <Divider />
       <HStack gap={1.5} align="center" className="ah-activity-header">
-        <Text as="h2" size="base" weight="bold" className="ah-grow">
-          All activity
-        </Text>
+        <h2 className="ah-side-label ah-grow">All activity</h2>
         <StatusDot variant={error ? 'error' : 'success'} label={error ? 'Sync failed' : 'Live'} />
         <Text size="xsm" color="secondary">
           {error ? 'Update failed' : 'Live'}

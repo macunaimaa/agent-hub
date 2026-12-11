@@ -25,7 +25,6 @@ import { dayHeader, plural, todayKey } from '../domain/format'
 import { resolveRecord } from '../domain/location'
 import {
   contextOf,
-  effectiveState,
   isPlaceholder,
   KIND_LABEL,
   KIND_ORDER,
@@ -144,7 +143,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
               {activeDays === 0 ? 'no day with records' : `${activeDays} of ${bars.length} days with records`}
             </Text>
           </HStack>
-          <StatusBars bars={bars} height={30} today={today} />
+          <StatusBars bars={bars} height={16} today={today} />
           <StatusBarsLegend trailing={`last ${bars.length} days`} />
         </VStack>
 
@@ -234,7 +233,7 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
         <VStack gap={3}>
           {waiting > 0 && (
             <HStack>
-              <Button variant="primary" label={`${plural(waiting, 'item waits', 'items wait')} for you in this project`} icon={<Icon icon={I.ArrowRight} size="sm" />} onClick={() => goHome(project.name)} />
+              <Button variant="secondary" size="sm" label={`${plural(waiting, 'question waits', 'questions wait')} for you`} icon={<Icon icon={I.ArrowRight} size="sm" />} onClick={() => goHome(project.name)} />
             </HStack>
           )}
           {next && line(I.ArrowRight, 'Next step', next)}
@@ -311,9 +310,8 @@ function BlockRow({ block, project, outcomes, today, query, selectedId, selected
 
 function ItemRow({ entry, project, outcomes, today, query, selected }: { entry: ActivityEntry; project: Project; outcomes: Outcomes; today: string; query: string; selected: boolean }) {
   const { item } = entry
-  const optimistic = useApp((s) => s.optimistic)
   const readMarks = useApp((s) => s.readMarks)
-  const state = effectiveState(item, optimistic)
+  const state = item.state
   const threads = threadsFor(project, item).filter((t) => t.state !== 'archived')
   const unread = threads.some((t) => isUnread(t, readMarks))
   const attention = unread || threads.some((t) => t.state === 'queued')
@@ -372,7 +370,7 @@ function ItemRow({ entry, project, outcomes, today, query, selected }: { entry: 
           <RowDetail item={item} />
         </VStack>
       </button>
-      {decisionBlock && <Outcome project={project} block={decisionBlock} state={state} today={today} {...(query ? { highlight: (r: Item) => itemMatches(r, query) } : {})} />}
+      {decisionBlock && <Outcome project={project} block={decisionBlock} state={state} today={today} folded {...(query ? { highlight: (r: Item) => itemMatches(r, query) } : {})} />}
     </div>
   )
 }
@@ -392,7 +390,7 @@ function RowDetail({ item }: { item: Item }) {
     const context = contextOf(item)
     return (
       <VStack gap={1}>
-        <DecisionSummary item={item} size="lg" compact />
+        <DecisionSummary item={item} size="base" compact />
         {context && (
           <Text size="sm" className="ah-soft ah-clamp-2">
             <strong>Context: </strong>

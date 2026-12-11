@@ -1,5 +1,5 @@
 // Typed contract between the renderer and the main process. The preload exposes `HubApi` as `window.hub`.
-import type { AnnotationTarget, Snapshot, StatusReply } from './model'
+import type { AnnotationTarget, Snapshot } from './model'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -50,7 +50,6 @@ export interface HubApi {
   current(): Promise<SnapshotEvent>
   onSnapshot(listener: (event: SnapshotEvent) => void): () => void
   reload(): Promise<void>
-  setStatus(gid: string, state: string): Promise<Result<StatusReply>>
   annotate(input: AnnotateInput): Promise<Result<null>>
   /** The owner's answer to an open question (`hub answer`). */
   answer(gid: string, text: string): Promise<Result<null>>
@@ -70,14 +69,13 @@ export interface HubApi {
   onCommand(listener: (command: AppCommand) => void): () => void
 }
 
-export type AppCommand = 'search' | 'home' | 'today' | 'settings'
+export type AppCommand = 'search' | 'overview' | 'today' | 'settings'
 
 export const CHANNEL = {
   info: 'hub:info',
   current: 'hub:current',
   snapshot: 'hub:snapshot',
   reload: 'hub:reload',
-  setStatus: 'hub:set-status',
   annotate: 'hub:annotate',
   answer: 'hub:answer',
   reply: 'hub:reply',

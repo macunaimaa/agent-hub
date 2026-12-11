@@ -11,6 +11,14 @@ export function dayKey(date: Date): string {
 
 export const todayKey = (now = new Date()) => dayKey(now)
 
+/** The calendar day before "YYYY-MM-DD", in local time. */
+export function dayBefore(day: string): string {
+  const date = parseDay(day)
+  if (!date) return day
+  date.setDate(date.getDate() - 1)
+  return dayKey(date)
+}
+
 /** Local midnight for "YYYY-MM-DD" (never UTC, so day arithmetic matches the owner's calendar). */
 export function parseDay(day: string): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day)
@@ -185,7 +193,7 @@ function keepQuotesWhole(parts: string[], separator: string): string[] {
   return out
 }
 
-const SENTENCE_END = /(?<=[.!?])\s+(?=[A-Z0-9`"(])/y
+const SENTENCE_END = /(?<=[.!?])\s+(?=[\p{Lu}\p{N}`"(])/uy
 
 /**
  * A record field as readable pieces: "a; b; c" becomes a bullet list; a long run of sentences becomes short
@@ -207,3 +215,12 @@ function capitalizeProse(text: string): string {
   const word = text.split(/\s/, 1)[0] ?? ''
   return /[`()/._:=]/.test(word) ? text : sentenceCase(text)
 }
+
+/** The first sentence, to read as a headline, and what follows it. Code spans never split. */
+export function leadAndRest(text: string): { lead: string; rest: string } {
+  const sentences = splitOutsideCode(text.trim(), SENTENCE_END)
+  return { lead: capitalizeProse(sentences[0] ?? ''), rest: sentences.slice(1).join(' ') }
+}
+
+/** Sentences of prose; code spans never split. */
+export const sentenceSplit = (text: string): string[] => splitOutsideCode(text.trim(), SENTENCE_END)

@@ -3,8 +3,8 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AnnotateInput } from '@shared/ipc'
-import type { Snapshot, StatusReply } from '@shared/model'
-import { parseSnapshot, parseStatusReply } from '@shared/parse'
+import type { Snapshot } from '@shared/model'
+import { parseSnapshot } from '@shared/parse'
 
 interface PythonCommand {
   command: string
@@ -103,10 +103,6 @@ export class HubCli {
 
   async snapshot(): Promise<Snapshot> {
     return parseSnapshot(await this.run(['snapshot']))
-  }
-
-  async setStatus(gid: string, state: string): Promise<StatusReply> {
-    return parseStatusReply(await this.run(['status', gid, state]))
   }
 
   async answer(gid: string, text: string): Promise<void> {

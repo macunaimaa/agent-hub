@@ -1,4 +1,4 @@
-// Launches the built app against a temp demo hub driven by the real hub CLI: load, accept a proposal, undo.
+// Launches the built app against a temp demo hub driven by the real hub CLI: read the day, open a record, comment, search, zoom.
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -9,18 +9,10 @@ const root = resolve(__dirname, '../..')
 let app: ElectronApplication
 let page: Page
 let work: string
-let decisions: string
-
-const statusOf = (id: string): string => {
-  const text = readFileSync(decisions, 'utf8')
-  const block = text.split(/^## /m).find((b) => b.startsWith(id))
-  return /^- status: (.*)$/m.exec(block ?? '')?.[1] ?? ''
-}
 
 test.beforeAll(async () => {
   work = mkdtempSync(join(tmpdir(), 'agenthub-e2e-'))
   execFileSync('node', [join(root, 'scripts/make-demo.mjs'), work, '--cli'], { stdio: 'ignore' })
-  decisions = join(work, 'hub/atlas/decisions.md')
   app = await electron.launch({
     args: [root],
     env: { ...process.env, HUB_DIR: join(work, 'hub'), AGENTHUB_USER_DATA: join(work, 'userData') },
@@ -33,33 +25,34 @@ test.afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
-test('opens on Today, and Needs you greets the owner', async () => {
+test('opens on Today with each decision and its results, nothing to approve', async () => {
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
-  await page.locator('.ah-needs-entry:not(.ah-today-entry)').click()
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(/Good (morning|afternoon|evening|night), Ana\./)
-  await expect(page.getByText('things are waiting for you')).toBeVisible()
-  await expect(page.locator('[data-need="atlas/D-003"]')).toContainText('15-minute cache validity at peak hours')
+  const row = page.locator('[data-entry="atlas/D-003"]').first()
+  await expect(row).toContainText('15-minute cache validity at peak hours')
+  await expect(page.getByRole('button', { name: /^(Approve|Postpone)$/ })).toHaveCount(0)
 })
 
-test('accepts a proposal through the CLI, then undoes it', async () => {
-  expect(statusOf('D-003')).toBe('proposed')
-  const card = page.locator('[data-need="atlas/D-003"]')
-  await card.getByRole('button', { name: 'Approve', exact: true }).click()
-
-  await expect(page.getByText('atlas/D-003 approved', { exact: true }).first()).toBeVisible()
+test('Today folds the open questions into one line, never decisions', async () => {
+  await expect(page.locator('.ah-needs-entry')).toHaveCount(0)
+  const toggle = page.locator('.ah-t-asks-toggle')
+  await expect(toggle).toHaveText(/1 open question for you/)
+  await expect(page.locator('[data-need]')).toHaveCount(0)
+  await toggle.click()
+  await expect(page.locator('[data-need="atlas/Q-001"]')).toContainText('When do we revisit the cache?')
   await expect(page.locator('[data-need="atlas/D-003"]')).toHaveCount(0)
-  await expect.poll(() => statusOf('D-003')).toBe('accepted')
-
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByText('Undone', { exact: true }).first()).toBeVisible()
-  await expect.poll(() => statusOf('D-003')).toBe('proposed')
-  await expect(page.locator('[data-need="atlas/D-003"]')).toHaveCount(1)
+  await page.locator('[data-need="atlas/Q-001"]').click()
+  await expect(page.getByRole('button', { name: /Send answer/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Close details' }).click()
 })
 
-test('opens a record in the project timeline with its details', async () => {
-  await page.locator('[data-need="atlas/D-003"]').getByRole('button', { name: 'Details' }).click()
-  await expect(page.getByText('The agent proposed this decision')).toBeVisible()
+test('opens a decision from Today, and Escape puts focus back on it', async () => {
+  await page.locator('.ah-today-entry').click()
+  await page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first().focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('button', { name: 'Open visual explanation' }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first()).toBeFocused()
+  await page.locator('[data-entry="atlas/D-003"] .ah-t-heading').first().click()
 })
 
 test('writes a comment on the record through `hub annotate`', async () => {
@@ -78,7 +71,7 @@ test('searches the whole hub and opens a result', async () => {
   await expect(page.getByPlaceholder('Search the hub')).toHaveValue('')
 })
 
-test('Today shows only what was decided and done today, and T turns it off', async () => {
+test('T switches home from Today to the Overview', async () => {
   await page.keyboard.press('Escape')
   await page.locator('.ah-today-entry').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
@@ -86,5 +79,22 @@ test('Today shows only what was decided and done today, and T turns it off', asy
   await page.locator('body').click({ position: { x: 5, y: 5 } })
   await page.keyboard.press('t')
   await expect(page.locator('.ah-today-toggle')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.locator('.ah-needs-entry:not(.ah-today-entry)')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.ah-overview-entry')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible()
+})
+
+test('Cmd+= and Cmd+- step the interface size, and Actual Size resets it', async () => {
+  const press = (label: string) =>
+    app.evaluate(({ Menu }, name) => {
+      const view = Menu.getApplicationMenu()!.items.find((i) => i.label === 'View')!
+      view.submenu!.items.find((i) => i.label === name && i.visible)!.click()
+    }, label)
+  const factor = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor())
+  await press('Zoom In')
+  expect(await factor()).toBeCloseTo(1.1)
+  await press('Zoom Out')
+  await press('Zoom Out')
+  expect(await factor()).toBeCloseTo(0.9)
+  await press('Actual Size')
+  expect(await factor()).toBe(1)
 })

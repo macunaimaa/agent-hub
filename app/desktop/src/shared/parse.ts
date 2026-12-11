@@ -21,7 +21,6 @@ import {
   type Signal,
   type SignalKind,
   type Snapshot,
-  type StatusReply,
   type Thread,
   type ThreadMessage,
   type ThreadState,
@@ -317,8 +316,3 @@ export function parseJson(text: string): unknown {
 }
 
 export const parseSnapshot = (text: string): Snapshot => parseSnapshotValue(parseJson(text))
-
-export function parseStatusReply(text: string): StatusReply {
-  const r = obj(parseJson(text), 'status reply')
-  return { gid: str(r['gid']), state: str(r['state']), previous: str(r['previous']) }
-}

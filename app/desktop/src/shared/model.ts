@@ -205,10 +205,3 @@ export interface Snapshot {
   needsYou: Pending[]
   health: HealthIssue[]
 }
-
-export interface StatusReply {
-  gid: string
-  state: string
-  /** Raw status label written before the change, exactly as in the markdown. */
-  previous: string
-}

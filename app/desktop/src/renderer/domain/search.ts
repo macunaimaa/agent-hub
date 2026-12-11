@@ -20,7 +20,12 @@ interface Doc {
   /** [weight, text] */
   fields: Array<[number, string]>
   folded: Array<[number, string]>
+  /** "r-011" and "atlas/r-011" when the doc is the record itself (not a step that mentions it). */
+  ids: string[]
 }
+
+/** A query that names one record: "R-011" or "atlas/R-011". */
+const RECORD_ID = /^(?:[a-z0-9_.-]+\/)?[dnrq]-\d+$/
 
 export class SearchIndex {
   private docs: Doc[] = []
@@ -54,6 +59,7 @@ export class SearchIndex {
           },
           fields,
           folded: fields.map(([w, t]) => [w, fold(t)]),
+          ids: entry.turnIndex === null ? [fold(item.id), fold(item.gid)] : [],
         })
       }
     }
@@ -63,6 +69,8 @@ export class SearchIndex {
     const tokens = fold(query).split(/[^\p{L}\p{N}_/-]+/u).filter(Boolean)
     if (tokens.length === 0) return []
     const out: SearchResult[] = []
+    const asked = fold(query.trim())
+    const exactId = RECORD_ID.test(asked)
     for (const doc of this.docs) {
       if (project && doc.result.location.project !== project) continue
       let score = 0
@@ -87,6 +95,8 @@ export class SearchIndex {
         }
         score += tokenScore
       }
+      // The record a query names outranks every record that only mentions it.
+      if (exactId && doc.ids.includes(asked)) score += 1000
       if (allMatch) out.push({ ...doc.result, snippet, score })
     }
     return out.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date)).slice(0, limit)

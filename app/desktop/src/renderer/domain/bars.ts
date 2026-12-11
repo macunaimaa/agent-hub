@@ -1,6 +1,5 @@
 import type { Project } from '@shared/model'
 import { dayKey, plural } from './format'
-import { needsYou } from './records'
 
 export type BarStatus = 'none' | 'ok' | 'awaiting' | 'alert'
 
@@ -43,7 +42,7 @@ export function dayBars(project: Project, days = 30, now = new Date()): DayBar[]
     const items = byDay.get(id) ?? []
     const ghosts = ghostsByDay.get(id) ?? []
     const open = items.filter((i) =>
-      i.state ? needsYou(i.state) && i.kind !== 'result' : (i.kind === 'question' || i.kind === 'need') && i.done === false,
+      (i.kind === 'question' || i.kind === 'need') && i.done === false,
     )
     const base = {
       id,

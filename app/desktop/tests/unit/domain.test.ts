@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '@shared/model'
 import { parseSnapshotValue } from '@shared/parse'
 import { dayBars } from '@/domain/bars'
-import { dueLabel, dayHeader, greeting, proseParts, relative } from '@/domain/format'
-import { outcomeOf, outcomesFor, todayIn } from '@/domain/outcomes'
+import { dayBefore, dueLabel, dayHeader, greeting, leadAndRest, proseParts, relative } from '@/domain/format'
+import { outcomeOf, outcomesFor, dayIn } from '@/domain/outcomes'
 import { buildNeeds } from '@/domain/needs'
-import { stateFromStatusLabel, summaryOf } from '@/domain/records'
+import { SearchIndex } from '@/domain/search'
+import { summaryOf } from '@/domain/records'
+import { layersOf } from '@/domain/layers'
 import { parseTurn } from '@/domain/turn'
 import { projectColor, readableAccent } from '@/domain/colors'
 
@@ -32,24 +34,19 @@ const snapshot = (over: Record<string, unknown> = {}): Snapshot =>
   })
 
 describe('needs', () => {
-  it('keeps proposals and questions, drops pending decisions, proposals first', () => {
-    const needs = buildNeeds(snapshot(), new Map(), null, '2026-12-07')
-    expect(needs.map((n) => n.gid)).toEqual(['p/D-001', 'p/Q-001'])
-    expect(needs[0]!.isProposal).toBe(true)
-  })
-
-  it('removes a proposal as soon as it is optimistically accepted', () => {
-    const needs = buildNeeds(snapshot(), new Map([['p/D-001', 'accepted' as const]]), null, '2026-12-07')
+  it('asks the owner only questions and today\'s needs, never decisions', () => {
+    const needs = buildNeeds(snapshot(), null, '2026-12-07')
     expect(needs.map((n) => n.gid)).toEqual(['p/Q-001'])
   })
 })
 
 describe('day bars', () => {
-  it('marks today red when an unlogged session changed files, and awaiting when a proposal is open', () => {
+  it('marks today red when an unlogged session changed files, and awaiting when a question is open', () => {
     const bars = dayBars(snapshot().projects[0]!, 30, new Date(2026, 11, 7, 15))
     expect(bars).toHaveLength(30)
     expect(bars.at(-1)!.status).toBe('alert')
-    expect(bars.at(-2)!.status).toBe('awaiting') // D-002 pending, 12-06
+    expect(bars.at(-3)!.status).toBe('awaiting') // Q-001 still open, 12-05
+    expect(bars.at(-2)!.status).not.toBe('awaiting') // D-002 is a decision: observed, never awaited
     expect(bars[0]!.status).toBe('none')
   })
 })
@@ -57,8 +54,27 @@ describe('day bars', () => {
 describe('turns', () => {
   it('reads done, files and records (English and legacy Portuguese keys)', () => {
     const step = parseTurn('- done: fixed it\n- files: a.ts, b.{ts,js}\n- records: D-004, atlas/R-003, D-004')
-    expect(step).toMatchObject({ done: 'fixed it', files: ['a.ts', 'b.{ts,js}'], records: ['D-004', 'atlas/R-003'] })
-    expect(parseTurn('- feito: x\n- registros: N-001').records).toEqual(['N-001'])
+    expect(step.entries).toEqual([{ done: 'fixed it', files: ['a.ts', 'b.{ts,js}'], records: ['D-004', 'atlas/R-003'], tests: [], toVerify: [] }])
+    expect(parseTurn('- feito: x\n- registros: N-001').entries[0]!.records).toEqual(['N-001'])
+  })
+
+  it('keeps each piece of work in a turn apart, with its own files and checks', () => {
+    const step = parseTurn(
+      '- done: risk badge on 80 outputs. Cost US$ 0,017.\n- files: ui/review.js\n- verify: thresholds not calibrated\n' +
+        '- done: metrics per model.\n- files: jev_metrics.py\n- verify: n=6 scans overlap',
+    )
+    expect(step.entries.map((e) => [e.done, e.files, e.toVerify])).toEqual([
+      ['risk badge on 80 outputs. Cost US$ 0,017.', ['ui/review.js'], ['thresholds not calibrated']],
+      ['metrics per model.', ['jev_metrics.py'], ['n=6 scans overlap']],
+    ])
+    expect(step.other).toEqual([])
+  })
+
+  it('reads the first sentence as a headline, also before an accented capital', () => {
+    expect(leadAndRest('as 80 saídas têm um selo. É barato: US$ 0,017. O export inclui `a. B`.')).toEqual({
+      lead: 'As 80 saídas têm um selo.',
+      rest: 'É barato: US$ 0,017. O export inclui `a. B`.',
+    })
   })
 })
 
@@ -82,11 +98,6 @@ describe('format', () => {
 })
 
 describe('records and colors', () => {
-  it('reads state words written before an Undo, in both languages', () => {
-    expect(stateFromStatusLabel('accepted (Ana, 12/01: ok)')).toBe('accepted')
-    expect(stateFromStatusLabel('proposta')).toBe('proposed')
-    expect(stateFromStatusLabel('superseded by D-007')).toBe('superseded')
-  })
   it('ignores the "summary not recorded" sentinel', () => {
     const item = snapshot().projects[0]!.items[0]!
     expect(summaryOf(item)).toBe('In short')
@@ -134,10 +145,18 @@ describe('decisions and their results', () => {
   })
 
   it('today holds decisions made or answered today, loose results and only today\'s needs', () => {
-    const today = todayIn(project(), '2026-12-08')
+    const today = dayIn(project(), '2026-12-08')
     expect(today.blocks.map((b) => b.decision.id)).toEqual(['D-002', 'D-001'])
     expect(today.loose.map((r) => r.id)).toEqual(['R-003', 'R-002'])
     expect(today.needs.map((n) => n.id)).toEqual(['N-001'])
+  })
+})
+
+describe('dayBefore', () => {
+  it('steps back across month and year ends', () => {
+    expect(dayBefore('2026-12-09')).toBe('2026-12-08')
+    expect(dayBefore('2026-03-01')).toBe('2026-02-28')
+    expect(dayBefore('2027-01-01')).toBe('2026-12-31')
   })
 })
 
@@ -166,3 +185,70 @@ describe('prose', () => {
     expect(proseParts('Short. Text.')).toEqual({ kind: 'paragraphs', items: ['Short. Text.'] })
   })
 })
+
+describe('search', () => {
+  it('puts the record a query names before records that only mention it', () => {
+    const index = new SearchIndex(
+      snapshot({
+        projects: [
+          {
+            name: 'p',
+            items: [
+              { id: 'D-005', kind: 'decision', date: '2026-12-08', title: 'Follow up on R-011', state: 'accepted' },
+              { id: 'R-011', kind: 'result', date: '2026-12-01', title: 'The build passed', state: 'accepted' },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(index.search('R-011')[0]!.title).toBe('The build passed')
+    expect(index.search('p/r-011')[0]!.title).toBe('The build passed')
+  })
+})
+
+describe('layers', () => {
+  it('keeps a short first sentence as the headline and the next sentences as the gist', () => {
+    expect(layersOf('Metrics per model, no human answer key. Scans: 98.6% for Qwen. Digital: all above 98.7%. Cost US$ 0.03.')).toEqual({
+      headline: 'Metrics per model, no human answer key.',
+      gist: 'Scans: 98.6% for Qwen. Digital: all above 98.7%.',
+      detail: 'Cost US$ 0.03.',
+    })
+  })
+
+  it('cuts a long first sentence at a clause and moves the whole sentence into the gist', () => {
+    const long = 'The review UI now shows a risk badge on each of the 80 outputs: the chance of each error type sits next to its box.'
+    const { headline, gist } = layersOf(long)
+    expect(headline).toBe('The review UI now shows a risk badge on each of the 80 outputs')
+    expect(gist).toBe(long)
+  })
+
+  it('reads Markdown written by the agent: the first line is the headline, the bullets are the detail', () => {
+    const turn = parseTurn('- done: Risk badge on the review UI\n  - 80 outputs\n  - cost US$ 0.017\n- files: ui/review.js')
+    expect(turn.entries[0]!.files).toEqual(['ui/review.js'])
+    expect(layersOf(turn.entries[0]!.done)).toEqual({ headline: 'Risk badge on the review UI', gist: '', detail: '- 80 outputs\n- cost US$ 0.017' })
+  })
+})
+
+describe('layers in real logs', () => {
+  it('breaks a long headline before a joining word, not mid-phrase', () => {
+    expect(
+      layersOf('as 80 saídas da UI de revisão têm agora um selo de risco do Jev e a chance de cada tipo de erro ao lado da caixa.').headline,
+    ).toBe('As 80 saídas da UI de revisão têm agora um selo de risco do Jev')
+  })
+
+  it('keeps a file note with commas attached to its file', () => {
+    expect(parseTurn('- done: x\n- files: scripts/jev_metrics.py — per model, scan and digital, with CI; ui/review.js, build_ui.py').entries[0]!.files).toEqual([
+      'scripts/jev_metrics.py — per model, scan and digital, with CI',
+      'ui/review.js',
+      'build_ui.py',
+    ])
+  })
+})
+
+describe('layers from a commit-style entry', () => {
+  it('reads headline, gist line and bullets as the three layers', () => {
+    const done = parseTurn('- done: Risk badge on the review UI\n  Each output shows its risk.\n  - cost US$ 0.017\n- files: ui/review.js').entries[0]!.done
+    expect(layersOf(done)).toEqual({ headline: 'Risk badge on the review UI', gist: 'Each output shows its risk.', detail: '- cost US$ 0.017' })
+  })
+})
+

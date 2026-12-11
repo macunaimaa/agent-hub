@@ -2,20 +2,18 @@ import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { Divider } from '@astryxdesign/core/Divider'
-import { DropdownMenu } from '@astryxdesign/core/DropdownMenu'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Icon } from '@astryxdesign/core/Icon'
+import { IconButton } from '@astryxdesign/core/IconButton'
 import { Text } from '@astryxdesign/core/Text'
 import { TextArea } from '@astryxdesign/core/TextArea'
-import { Theme } from '@astryxdesign/core/theme'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useRef, useState } from 'react'
-import type { Item, Project, RecordState } from '@shared/model'
+import type { Item, Project } from '@shared/model'
 import { dueLabel, fieldLabel, formatDay, todayKey } from '../domain/format'
 import { findItem, type HubLocation } from '../domain/location'
 import {
   contextOf,
-  effectiveState,
   explanationPage,
   KIND_LABEL,
   leadsWithSummary,
@@ -23,9 +21,7 @@ import {
 } from '../domain/records'
 import { recordIds } from '../domain/turn'
 import { projectThreads, threadsFor } from '../domain/threads'
-import { useDecide } from '../state/hooks'
 import { answerQuestion, openLocation, useApp } from '../state/store'
-import { acceptTheme } from '../theme'
 import { Inline } from './Inline'
 import { Outcome } from './Outcome'
 import { Prose } from './Prose'
@@ -46,13 +42,18 @@ import {
   RecordChip,
   StateBadge,
 } from './Primitives'
-import { projectTag, colorOf } from '../state/store'
+import { back, colorOf, projectTag } from '../state/store'
 
 /** Right-hand panel: the selected record (or the project's notes) and its comments, with a fixed composer. */
 export function Inspector({ project, itemId, turn, onClose }: { project: Project; itemId: string | undefined; turn: number | undefined; onClose?: () => void }) {
   const item = findItem(project, itemId)
   const threads = item ? threadsFor(project, item) : projectThreads(project)
   const scroller = useRef<HTMLDivElement>(null)
+  // A record opened from another record of this project (a result from its decision) steps back to it here,
+  // inside the panel, instead of closing the panel.
+  const previous = useApp((s) => s.history.at(-1))
+  const parent =
+    previous?.name === 'project' && previous.project === project.name && previous.itemId && previous.itemId !== itemId ? previous.itemId : undefined
   const panel = useRef<HTMLDivElement>(null)
   // Opening a record moves keyboard focus into the panel; closing it returns focus to the record's row or card.
   useEffect(() => {
@@ -84,9 +85,13 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
 
   return (
     <VStack gap={0} className="ah-inspector" key={`${project.name}|${item?.id ?? ''}`} ref={panel} tabIndex={-1} aria-label={item ? `Details of ${item.gid}` : 'Project notes'}>
-      {close && (
-        <HStack hAlign="end" className="ah-inspector-close">
-          <Button variant="ghost" size="sm" label="Back to the list" icon={<Icon icon={I.ArrowLeft} size="sm" />} onClick={close} />
+      {(close || parent) && (
+        <HStack gap={1} align="center" className="ah-inspector-close">
+          {parent && (
+            <Button variant="ghost" size="sm" label={`Back to ${parent}`} icon={<Icon icon={I.ArrowLeft} size="sm" />} onClick={back} />
+          )}
+          <span className="ah-grow" />
+          {close && <IconButton variant="ghost" size="sm" label="Close details" tooltip="Close details" icon={<Icon icon={I.X} size="sm" />} onClick={close} />}
         </HStack>
       )}
       <div className="ah-inspector-scroll" ref={scroller}>
@@ -125,10 +130,9 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
 }
 
 function ItemHeader({ project, item }: { project: Project; item: Item }) {
-  const optimistic = useApp((s) => s.optimistic)
   const tag = useApp((s) => projectTag(s, project.name))
   const color = useApp((s) => colorOf(s, project.name))
-  const state = effectiveState(item, optimistic)
+  const state = item.state
   const demoted = leadsWithSummary(item) && !item.sensitive
   const isRecord = !item.id.startsWith('S:') && !item.id.startsWith('V:')
   const statusChip =
@@ -230,85 +234,6 @@ function AnswerBox({ item }: { item: Item }) {
   )
 }
 
-const STATE_OPTIONS: Array<{ state: RecordState; label: string; verb: string }> = [
-  { state: 'accepted', label: 'Approve', verb: 'approved' },
-  { state: 'pending', label: 'Postpone', verb: 'postponed' },
-  { state: 'proposed', label: 'Back to proposed', verb: 'back to proposed' },
-  { state: 'unverified', label: 'Mark as unverified', verb: 'marked unverified' },
-]
-
-/** The action strip on a proposed decision (or an unverified result), and the state menu once decided. */
-function DecisionActions({ project, item }: { project: Project; item: Item }) {
-  const optimistic = useApp((s) => s.optimistic)
-  const { decide } = useDecide()
-  const [busy, setBusy] = useState(false)
-  const state = effectiveState(item, optimistic)
-  const run = async (target: RecordState, verb: string) => {
-    setBusy(true)
-    await decide(item.gid, target, verb)
-    setBusy(false)
-  }
-  void project
-  if (item.kind === 'decision' && state === 'proposed') {
-    return (
-      <Card padding={4} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: 'var(--color-border-purple)' }}>
-        <VStack gap={3}>
-          <HStack gap={1.5} align="center" className="ah-kind-text-decision">
-            <Icon icon={I.Sparkle} size="sm" color="inherit" />
-            <Text size="base" weight="bold" color="inherit">
-              The agent proposed this decision
-            </Text>
-          </HStack>
-          <Text size="sm" className="ah-soft">
-            It only holds once you approve it. If you postpone it, it leaves your queue and stays recorded.
-          </Text>
-          {item.explain.fallback && (
-            <HStack gap={1.5} align="center">
-              <Icon icon={I.CornerDownRight} size="sm" color="secondary" />
-              <Text size="sm" weight="semibold" className="ah-soft">
-                If you don't answer: {item.explain.fallback}
-              </Text>
-            </HStack>
-          )}
-          <HStack gap={2} wrap="wrap">
-            <Theme theme={acceptTheme()}>
-              <Button variant="primary" label="Approve" icon={<Icon icon={I.Check} size="sm" />} isDisabled={busy} onClick={() => void run('accepted', 'approved')} />
-            </Theme>
-            <Button label="Postpone" icon={<Icon icon={I.Hourglass} size="sm" />} isDisabled={busy} onClick={() => void run('pending', 'postponed')} />
-          </HStack>
-        </VStack>
-      </Card>
-    )
-  }
-  if (item.kind === 'decision' && state) {
-    return (
-      <HStack gap={2} align="center">
-        <StateBadge state={state} />
-        <span className="ah-grow" />
-        <DropdownMenu
-          button={{ label: 'Change state', variant: 'ghost', size: 'sm', isDisabled: busy || state === 'superseded' }}
-          items={STATE_OPTIONS.filter((o) => o.state !== state).map((o) => ({ label: o.label, onClick: () => void run(o.state, o.verb) }))}
-        />
-      </HStack>
-    )
-  }
-  if (item.kind === 'result' && state === 'unverified') {
-    return (
-      <Card padding={3} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: 'var(--color-border-blue)' }}>
-        <HStack gap={2} align="center">
-          <Text size="base" weight="semibold" className="ah-grow">
-            This result has not been verified yet
-          </Text>
-          <Theme theme={acceptTheme()}>
-            <Button label="Mark as verified" icon={<Icon icon={I.Check} size="sm" />} isDisabled={busy} onClick={() => void run('accepted', 'verified')} />
-          </Theme>
-        </HStack>
-      </Card>
-    )
-  }
-  return null
-}
-
 const EXPLAINED = new Set(['alternatives', 'source', 'deadline', 'expires', 'fallback', 'accountable', 'agent', 'why', 'assumption', 'assumptions', 'status', 'project', 'decision', 'value', 'request'])
 const DECISION_LEAD = new Set(['context', 'summary', 'impact', 'explanation'])
 const ORDER = ['decision', 'context', 'source', 'evidence', 'revisit if', 'alternatives', 'supersedes', 'value', 'assumption', 'if wrong', 'owner', 'blocks', 'resolved', 'request', 'agent', 'task', 'conversation', 'session']
@@ -345,7 +270,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
     <VStack gap={4}>
       {item.kind === 'decision' && (
         <>
-          <DecisionSummary item={item} size="2xl" />
+          <DecisionSummary item={item} />
           {page ? (
             <Card padding={4} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: 'var(--color-border-cyan)' }}>
               <VStack gap={2}>
@@ -377,7 +302,7 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
       )}
       {lead?.[1] && (
         <LabeledSection glyph={I.BadgeCheck} title={lead[0]!}>
-          <Prose text={lead[1]} size={item.kind === 'decision' ? 'lg' : 'base'} weight={item.kind === 'decision' ? 'medium' : 'normal'} />
+          <Prose text={lead[1]} size="base" weight={item.kind === 'decision' ? 'medium' : 'normal'} />
         </LabeledSection>
       )}
       {item.kind === 'decision' && outcomeBlock && (
@@ -385,7 +310,6 @@ function ItemFields({ project, item, turn }: { project: Project; item: Item; tur
           <Outcome project={project} block={outcomeBlock} state={item.state} today={today} detailed />
         </LabeledSection>
       )}
-      <DecisionActions project={project} item={item} />
       {item.answer && (item.kind !== 'question' || item.done === true) && (
         <LabeledSection glyph={I.CornerUpLeft} title="Your answer">
           <Text size="base">

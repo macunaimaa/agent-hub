@@ -16,7 +16,7 @@ Each project gets a folder in `~/hub/<project>/`. Agents such as Claude Code and
 | Implement the record format in another tool | [Specification v0.2](spec/v0.2.md) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-![Agent Hub showing the Needs you view with a proposed decision](docs/screenshot.png)
+![Agent Hub showing the Today view: each decision with the results that answer it](docs/screenshot.png)
 
 The system has two parts:
 
@@ -50,7 +50,7 @@ After the install, do these steps:
 
 1. In Codex, run `/hooks` once and trust the two hub hooks. Codex ignores hooks that you have not trusted.
 2. If your shell cannot find `hub`, add `~/.local/bin` to `PATH`. On Windows, the install prints the PowerShell command that adds `%USERPROFILE%\.local\bin`. Run it and open a new terminal.
-3. Tell the hub who you are: `hub config owner <your name>`. The **Needs you** view shows the records whose owner is this name.
+3. Tell the hub who you are: `hub config owner <your name>`. Today lists the open questions, and the needs whose owner is this name, in one line above the days.
 
 ### Install the desktop app
 

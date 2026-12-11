@@ -1,127 +1,156 @@
 import { Button } from '@astryxdesign/core/Button'
-import { Card } from '@astryxdesign/core/Card'
-import { Collapsible } from '@astryxdesign/core/Collapsible'
-import { Heading } from '@astryxdesign/core/Heading'
-import { HStack } from '@astryxdesign/core/HStack'
-import { Icon } from '@astryxdesign/core/Icon'
-import { Text } from '@astryxdesign/core/Text'
-import { Theme } from '@astryxdesign/core/theme'
-import { VStack } from '@astryxdesign/core/VStack'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Item, Project } from '@shared/model'
-import { fold, formatDay, plural, todayKey } from '../domain/format'
-import { outcomeOf, todayIn, type DecisionBlock } from '../domain/outcomes'
-import { effectiveState, summaryOf, whyMissing } from '../domain/records'
-import { useDecide } from '../state/hooks'
-import { openLocation, showNeeds, useApp } from '../state/store'
-import { acceptTheme } from '../theme'
+import { dayBefore, fold, formatDay, plural, todayKey } from '../domain/format'
+import { buildNeeds } from '../domain/needs'
+import { dayIn, outcomeOf, type DayInProject, type DecisionBlock } from '../domain/outcomes'
+import { summaryOf, whyMissing } from '../domain/records'
+import { colorOf, displayName, openLocation, showOverview, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { Inline } from '../components/Inline'
 import { Outcome } from '../components/Outcome'
 import { Prose } from '../components/Prose'
-import {
-  DecisionBadges,
-  EmptyHint,
-  GapNote,
-  GlobalId,
-  KIND_COLOR,
-  KindMarker,
-  ProjectLabel,
-  SectionTitle,
-  StateBadge,
-} from '../components/Primitives'
+import { EmptyHint, StateBadge } from '../components/Primitives'
 
-/** Home with "Today" on: what was decided and done today, as decision → result blocks. */
+/** Home with "Today" on: what agents decided and did today and yesterday, each decision with its results. */
 export function TodayView() {
   const snapshot = useApp((s) => s.snapshot)!
   const homeProject = useApp((s) => s.homeProject)
-  const optimistic = useApp((s) => s.optimistic)
   const today = todayKey()
-  const days = useMemo(
-    () => snapshot.projects.filter((p) => !homeProject || p.name === homeProject).map((p) => todayIn(p, today)),
-    [snapshot, homeProject, today],
-  )
-  const blocks = days.flatMap((d) => d.blocks.map((block) => ({ project: d.project, block })))
-  const loose = days.flatMap((d) => d.loose.map((result) => ({ project: d.project, result })))
-  const needs = days.flatMap((d) => d.needs.map((need) => ({ project: d.project, need })))
-  const awaiting = blocks.filter(({ block }) => effectiveState(block.decision, optimistic) === 'proposed').length
-  const noResult = blocks.filter(({ block }) => outcomeOf(block, effectiveState(block.decision, optimistic)) === 'pending').length
-  const results = blocks.reduce((n, { block }) => n + block.results.filter((r) => r.date === today).length, 0) + loose.length
-  // What asks something of the owner first, then the rest.
-  const ordered = [...blocks].sort((a, b) => Number(effectiveState(b.block.decision, optimistic) === 'proposed') - Number(effectiveState(a.block.decision, optimistic) === 'proposed'))
+  const yesterday = dayBefore(today)
+  const projects = useMemo(() => snapshot.projects.filter((p) => !homeProject || p.name === homeProject), [snapshot, homeProject])
+  const { todays, yesterdays, continued } = useMemo(() => {
+    const todayDays = projects.map((p) => dayIn(p, today))
+    const shownToday = new Set(todayDays.flatMap((d) => d.blocks.map((b) => b.decision.gid)))
+    const yesterdayDays = projects.map((p) => dayIn(p, yesterday))
+    // A decision touched on both days gets its full row under Today; Yesterday keeps a one-line pointer to it.
+    const both = yesterdayDays.map((d) => ({ ...d, blocks: d.blocks.filter((b) => shownToday.has(b.decision.gid)) }))
+    const onlyYesterday = yesterdayDays.map((d) => ({ ...d, blocks: d.blocks.filter((b) => !shownToday.has(b.decision.gid)) }))
+    return { todays: flatten(todayDays), yesterdays: flatten(onlyYesterday), continued: flatten(both).blocks }
+  }, [projects, today, yesterday])
+  const all = [...todays.blocks, ...yesterdays.blocks]
+  const made = all.filter(({ block }) => block.decision.date >= yesterday).length
+  const withoutResult = all.filter(({ block }) => outcomeOf(block, block.decision.state) === 'pending').length
+  const nothing = all.length === 0 && todays.loose.length === 0 && yesterdays.loose.length === 0
 
   return (
     <div className="ah-scroll">
-      <VStack gap={0} className="ah-column ah-pb-11">
-        <VStack gap={2} className="ah-hero">
-          <Heading level={1} className="ah-greeting">
-            Today
-          </Heading>
-          <Text size="base" color="secondary">
-            {formatDay(today)} · {plural(blocks.length, 'decision', 'decisions')} · {plural(results, 'result', 'results')}
-          </Text>
-          {blocks.length > 0 && (
-            <HStack gap={2} wrap="wrap">
-              <span className="ah-today-stat" data-tone={awaiting > 0 ? 'ask' : undefined}>
-                <I.Hand size={14} />
-                {awaiting === 0 ? 'Nothing awaits your approval' : `${awaiting} ${awaiting === 1 ? 'awaits' : 'await'} your approval`}
-              </span>
-              <span className="ah-today-stat">
-                <I.Hourglass size={14} />
-                {noResult === 0 ? 'Every decision has a result' : `${plural(noResult, 'decision', 'decisions')} without a result`}
-              </span>
-            </HStack>
-          )}
-        </VStack>
+      <div className="ah-column ah-t-page">
+        <header className="ah-t-head">
+          <h1 className="ah-t-title">Today</h1>
+          <p className="ah-t-sub">
+            {formatDay(today)} · {plural(made, 'decision made', 'decisions made')} since yesterday
+            {withoutResult > 0 && <span className="ah-t-warn"> · {plural(withoutResult, 'decision', 'decisions')} without a result</span>}
+          </p>
+        </header>
 
-        {needs.length > 0 && (
-          <div className="ah-pt-4">
-            <div className="ah-needs-strip">
-              <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text size="sm" weight="semibold">{plural(needs.length, 'need today', 'needs today')}</Text>}>
-                <VStack gap={1} className="ah-pt-2">
-                  {needs.map(({ project, need }) => (
-                    <button key={need.gid} type="button" className="ah-outcome-row" onClick={() => openLocation({ project: project.name, itemId: need.id })}>
-                      <KindMarker kind="need" size={22} />
-                      <VStack gap={0} className="ah-grow ah-min0 ah-start">
-                        <Text size="base">
-                          <Inline>{need.title}</Inline>
-                        </Text>
-                        <Text size="xsm" color="secondary">
-                          {[need.owner && `Owner: ${need.owner}`, need.fields['blocks'] && `Blocks: ${need.fields['blocks']}`, project.name].filter(Boolean).join(' · ')}
-                        </Text>
-                      </VStack>
-                    </button>
-                  ))}
-                </VStack>
-              </Collapsible>
-            </div>
-          </div>
-        )}
+        <OpenQuestions />
 
-        {blocks.length === 0 && loose.length === 0 ? (
-          <EmptyHint glyph={I.Calendar} title="Nothing decided or done today yet" message="Decisions and the results that answer them show up here as agents record them.">
-            <Button label="See what needs you" onClick={showNeeds} />
+        {nothing ? (
+          <EmptyHint glyph={I.Calendar} title="Nothing recorded today or yesterday" message="Decisions and the results that answer them show up here as agents record them.">
+            <Button label="See the overview" onClick={showOverview} />
           </EmptyHint>
         ) : (
-          <VStack gap={3} className="ah-pt-5">
-            {ordered.map(({ project, block }, index) => (
-              <TodayBlock key={block.decision.gid} project={project} block={block} today={today} index={index} />
-            ))}
-          </VStack>
-        )}
-
-        {loose.length > 0 && (
           <>
-            <SectionTitle title="Results without a decision" subtitle="Recorded today without saying which decision they answer." />
-            <VStack gap={1.5} className="ah-pt-2">
-              {loose.map(({ project, result }) => (
-                <LooseResult key={result.gid} project={project} result={result} />
-              ))}
-            </VStack>
+            <DaySection title="Today" day={today} today={today} content={todays} empty="Nothing recorded yet today." />
+            <DaySection title="Yesterday" day={yesterday} today={today} content={yesterdays} continued={continued} empty="Nothing was recorded yesterday." />
           </>
         )}
-      </VStack>
+      </div>
     </div>
+  )
+}
+
+/**
+ * What only the owner can answer: open questions, and needs recorded today. One folded line; each row opens the
+ * question with its answer box.
+ */
+function OpenQuestions() {
+  const snapshot = useApp((s) => s.snapshot)!
+  const homeProject = useApp((s) => s.homeProject)
+  const [open, setOpen] = useState(false)
+  const asks = useMemo(() => buildNeeds(snapshot, homeProject, todayKey()), [snapshot, homeProject])
+  if (asks.length === 0) return null
+  const questions = asks.filter((a) => a.pending.kind === 'question').length
+  const label = [questions > 0 && plural(questions, 'open question', 'open questions'), asks.length > questions && plural(asks.length - questions, 'need today', 'needs today')]
+    .filter(Boolean)
+    .join(' · ')
+  return (
+    <div className="ah-t-asks">
+      <button type="button" className="ah-t-asks-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <I.ChevronRight size={12} className="ah-t-caret" />
+        <I.Hand size={13} />
+        <span className="ah-grow">{label} for you</span>
+      </button>
+      {open && (
+        <div className="ah-t-asks-list">
+          {asks.map((ask) => (
+            <button key={ask.gid} type="button" className="ah-t-ask" data-need={ask.gid} onClick={() => openLocation({ project: ask.project, itemId: ask.pending.id })}>
+              <ProjectTag project={ask.project} />
+              <span className="ah-t-id">{ask.pending.id}</span>
+              <span className="ah-t-ask-title">
+                <Inline>{ask.pending.title}</Inline>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface InProject<T> {
+  project: Project
+  item: T
+}
+
+interface Placed {
+  project: Project
+  block: DecisionBlock
+}
+
+interface DayContent {
+  blocks: Placed[]
+  loose: InProject<Item>[]
+  needs: InProject<Item>[]
+}
+
+function flatten(days: DayInProject[]): DayContent {
+  return {
+    blocks: days.flatMap((d) => d.blocks.map((block) => ({ project: d.project, block }))),
+    loose: days.flatMap((d) => d.loose.map((item) => ({ project: d.project, item }))),
+    needs: days.flatMap((d) => d.needs.map((item) => ({ project: d.project, item }))),
+  }
+}
+
+function DaySection({ title, day, today, content, continued = [], empty }: { title: string; day: string; today: string; content: DayContent; continued?: Placed[]; empty: string }) {
+  const results =
+    [...content.blocks, ...continued].reduce((n, { block }) => n + block.results.filter((r) => r.date === day).length, 0) + content.loose.length
+  const isEmpty = content.blocks.length === 0 && content.loose.length === 0 && continued.length === 0
+  return (
+    <section aria-label={title} className="ah-t-section">
+      <h2 className="ah-t-label">
+        <span>{title}</span>
+        <span className="ah-t-label-meta">
+          {formatDay(day)} · {plural(content.blocks.length + continued.length, 'decision', 'decisions')} · {plural(results, 'result', 'results')}
+        </span>
+      </h2>
+      {isEmpty ? (
+        <p className="ah-t-empty">{empty}</p>
+      ) : (
+        <div className="ah-t-list">
+          {content.blocks.map(({ project, block }) => (
+            <DecisionRow key={block.decision.gid} project={project} block={block} day={day} today={today} />
+          ))}
+          {continued.map(({ project, block }) => (
+            <ContinuedRow key={block.decision.gid} project={project} block={block} day={day} />
+          ))}
+          {content.loose.map(({ project, item }) => (
+            <LooseResult key={item.gid} project={project} result={item} today={today} />
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 
@@ -131,106 +160,128 @@ const sameText = (a: string, b: string): boolean => {
   return norm(a) === norm(b)
 }
 
-function TodayBlock({ project, block, today, index }: { project: Project; block: DecisionBlock; today: string; index: number }) {
-  const optimistic = useApp((s) => s.optimistic)
-  const { decide } = useDecide()
+/** States worth a badge here: the ones that change how to read the decision. */
+const NOTABLE = new Set(['superseded', 'pending', 'unverified'])
+
+/** Why an older decision shows on this day: its first line says when it was made and what is new. */
+function whenLine(block: DecisionBlock, day: string, today: string): string {
   const { decision } = block
-  const state = effectiveState(decision, optimistic)
+  const fresh = block.results.filter((r) => r.date === day).length
+  const label = (d: string) => (d === today ? 'today' : d === dayBefore(today) ? 'yesterday' : formatDay(d))
+  if (decision.date === day) return `Decided ${label(day)}`
+  return `Decided ${label(decision.date)} · ${plural(fresh, 'new result', 'new results')} ${label(day)}`
+}
+
+function ProjectTag({ project }: { project: string }) {
+  const name = useApp((s) => displayName(s, project))
+  const color = useApp((s) => colorOf(s, project))
+  return (
+    <span className="ah-t-project" style={{ ['--ah-project' as string]: color }}>
+      <span className="ah-t-project-dot" />
+      {name}
+    </span>
+  )
+}
+
+function DecisionRow({ project, block, day, today }: { project: Project; block: DecisionBlock; day: string; today: string }) {
+  const [more, setMore] = useState(false)
+  const { decision } = block
+  const state = decision.state
   const sensitive = decision.sensitive
   const what = decision.fields['decision'] ?? ''
   const summary = summaryOf(decision)
   const why = whyMissing(decision) ? '' : decision.explain.why
-  const answeredToday = block.results.some((r) => r.date === today)
+  const answeredThatDay = block.results.some((r) => r.date === day)
   const open = () => openLocation({ project: project.name, itemId: decision.id })
   return (
-    <div className="ah-enter ah-today-block" style={{ ['--i' as string]: Math.min(index, 8) }} data-entry={`${project.name}/${decision.id}`}>
-      <Card padding={5} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: `var(--color-border-${KIND_COLOR.decision})` }}>
-        <VStack gap={3}>
-          <HStack gap={2} align="center" wrap="wrap">
-            <ProjectLabel project={project.name} />
-            {state && <StateBadge state={state} />}
-            {!sensitive && <DecisionBadges item={decision} />}
-            <span className="ah-grow" />
-            <Text size="xsm" color="secondary">
-              {decision.date === today ? decision.id : `${decision.id} · decided ${decision.date}`}
-            </Text>
-          </HStack>
-          <button type="button" className="ah-card-head" onClick={open}>
-            <Text as="h3" size="xl" weight="semibold">
-              <Inline>{decision.title}</Inline>
-            </Text>
+    <article className="ah-t-row" data-entry={`${project.name}/${decision.id}`}>
+      <div className="ah-t-meta">
+        <ProjectTag project={project.name} />
+        <span className="ah-t-id">{decision.id}</span>
+        <span className="ah-t-when">{whenLine(block, day, today)}</span>
+        {state && NOTABLE.has(state) && <StateBadge state={state} />}
+      </div>
+      <button type="button" className="ah-t-heading" onClick={open}>
+        <Inline>{decision.title}</Inline>
+      </button>
+      {sensitive ? (
+        <p className="ah-t-summary">
+          <I.Lock size={12} /> Sensitive content. Open the record and click Show.
+        </p>
+      ) : (
+        summary && !sameText(summary, decision.title) && (
+          <p className="ah-t-summary">
+            <Inline>{summary}</Inline>
+          </p>
+        )
+      )}
+      <div className="ah-t-results">
+        <Outcome project={project} block={block} state={state} today={today} {...(answeredThatDay ? { day } : {})} detailed folded />
+      </div>
+      {!sensitive && (what || why || whyMissing(decision)) && (
+        <div className="ah-t-more">
+          <button type="button" className="ah-t-link" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+            <I.ChevronRight size={12} className="ah-t-caret" />
+            How and why
           </button>
-          {sensitive ? (
-            <HStack gap={1.5} align="center">
-              <Icon icon={I.Lock} size="sm" color="secondary" />
-              <Text size="base" color="secondary">
-                Sensitive content. Open the record and click Show.
-              </Text>
-            </HStack>
-          ) : (
-            summary &&
-            !sameText(summary, decision.title) && (
-              <Text size="base" className="ah-soft">
-                <Inline>{summary}</Inline>
-              </Text>
-            )
+          {more && (
+            <dl className="ah-t-fields">
+              {what && (
+                <>
+                  <dt>How</dt>
+                  <dd>
+                    <Prose text={what} size="sm" />
+                  </dd>
+                </>
+              )}
+              <dt>Why</dt>
+              <dd>{why ? <Prose text={why} size="sm" /> : <span className="ah-warning">why not recorded</span>}</dd>
+            </dl>
           )}
-          <VStack gap={1}>
-            <span className="ah-eyebrow">RESULT</span>
-            <Outcome project={project} block={block} state={state} today={today} {...(answeredToday ? { day: today } : {})} detailed />
-          </VStack>
-          <HStack gap={3} align="center" wrap="wrap" className="ah-card-actions">
-            {state === 'proposed' && (
-              <>
-                <Theme theme={acceptTheme()}>
-                  <Button variant="primary" label="Approve" icon={<Icon icon={I.Check} size="sm" />} onClick={() => void decide(decision.gid, 'accepted', 'approved')} />
-                </Theme>
-                <Button label="Postpone" icon={<Icon icon={I.Hourglass} size="sm" />} onClick={() => void decide(decision.gid, 'pending', 'postponed')} />
-              </>
-            )}
-            <Button variant="ghost" label="Details" onClick={open} />
-          </HStack>
-          {!sensitive && (what || why) && (
-            <Collapsible defaultIsOpen={false} chevronPosition="start" trigger={<Text size="sm" color="secondary">How and why</Text>}>
-              <VStack gap={3} className="ah-pt-2">
-                {what && <Field label="How" text={what} />}
-                {why && <Field label="Why" text={why} />}
-              </VStack>
-            </Collapsible>
-          )}
-          {!sensitive && whyMissing(decision) && <GapNote compact title="why not recorded" />}
-        </VStack>
-      </Card>
-    </div>
+        </div>
+      )}
+    </article>
   )
 }
 
-function Field({ label, text }: { label: string; text: string }) {
+/** Yesterday's side of a decision that was touched again today: what happened yesterday, and a pointer up. */
+function ContinuedRow({ project, block, day }: { project: Project; block: DecisionBlock; day: string }) {
+  const { decision } = block
+  const thatDay = block.results.filter((r) => r.date === day)
+  const what = decision.date === day ? 'Decided' : thatDay.length > 0 ? plural(thatDay.length, 'result', 'results') : 'Updated'
   return (
-    <VStack gap={1}>
-      <span className="ah-eyebrow">{label.toUpperCase()}</span>
-      <Prose text={text} />
-    </VStack>
+    <article className="ah-t-row ah-t-row-quiet" data-entry={`${project.name}/${decision.id}`}>
+      <div className="ah-t-meta">
+        <ProjectTag project={project.name} />
+        <span className="ah-t-id">{decision.id}</span>
+        <span className="ah-t-when">{what} yesterday · continued today, above</span>
+      </div>
+      <button type="button" className="ah-t-heading ah-t-heading-sm" onClick={() => openLocation({ project: project.name, itemId: decision.id })}>
+        <Inline>{decision.title}</Inline>
+      </button>
+      {thatDay.map((r) => (
+        <button key={r.gid} type="button" className="ah-t-quiet-result" onClick={() => openLocation({ project: project.name, itemId: r.id })}>
+          <span className="ah-t-id">{r.id}</span>
+          <Inline>{r.title}</Inline>
+        </button>
+      ))}
+    </article>
   )
 }
 
-function LooseResult({ project, result }: { project: Project; result: Item }) {
+function LooseResult({ project, result, today }: { project: Project; result: Item; today: string }) {
   const value = result.sensitive ? '' : (result.fields['value'] ?? '')
   return (
-    <button type="button" className="ah-need-row" onClick={() => openLocation({ project: project.name, itemId: result.id })}>
-      <KindMarker kind="result" size={28} />
-      <VStack gap={0.5} className="ah-grow ah-min0 ah-start">
-        <HStack gap={2} align="center">
-          <GlobalId gid={result.gid} kind="result" size="xsm" />
-          <span className="ah-grow" />
-          <ProjectLabel project={project.name} />
-        </HStack>
-        <Text size="base" weight="semibold">
-          <Inline>{result.title}</Inline>
-        </Text>
-        {value && <Prose text={value} size="sm" className="ah-soft" />}
-      </VStack>
-      <I.ChevronRight size={14} className="ah-chevron" />
-    </button>
+    <article className="ah-t-row">
+      <div className="ah-t-meta">
+        <ProjectTag project={project.name} />
+        <span className="ah-t-id">{result.id}</span>
+        <span className="ah-t-when">Recorded {result.date === today ? 'today' : result.date === dayBefore(today) ? 'yesterday' : formatDay(result.date)} · no decision</span>
+      </div>
+      <button type="button" className="ah-t-heading" onClick={() => openLocation({ project: project.name, itemId: result.id })}>
+        <Inline>{result.title}</Inline>
+      </button>
+      {value && <Prose text={value} size="sm" className="ah-soft" />}
+    </article>
   )
 }

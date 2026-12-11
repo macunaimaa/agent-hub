@@ -1,18 +1,16 @@
-// App state outside React: snapshot, navigation, optimistic status, owner preferences.
+// App state outside React: snapshot, navigation, owner preferences.
 // Components subscribe with `useApp(selector)`; every write goes through `window.hub` (the CLI).
 import { useSyncExternalStore } from 'react'
 import type { AnnotateInput, HubInfo, SnapshotEvent } from '@shared/ipc'
-import type { RecordState, Snapshot } from '@shared/model'
+import type { Snapshot } from '@shared/model'
 import { projectColor, rgbIntToHex } from '../domain/colors'
-import { stateFromStatusLabel } from '../domain/records'
 import type { HubLocation } from '../domain/location'
 import { collectUpdates, type FeedUpdate } from './feed'
 import { SearchIndex } from '../domain/search'
 
-export type HomeTab = 'needs' | 'overview'
 
 export type Route =
-  | { name: 'home'; tab: HomeTab }
+  | { name: 'home' }
   | { name: 'project'; project: string; itemId?: string; turn?: number; notes?: boolean }
   | { name: 'library'; project: string }
   | { name: 'page'; project: string; pageId: string; inspector: boolean }
@@ -24,12 +22,6 @@ export interface Appearance {
   rgb?: number
 }
 
-export interface StatusChange {
-  gid: string
-  previous: string
-  applied: RecordState
-}
-
 export type LibraryLayout = 'grid' | 'list'
 
 interface AppState {
@@ -38,8 +30,6 @@ interface AppState {
   loading: boolean
   /** Last CLI/read error (shown as a banner; the previous snapshot stays on screen). */
   error: string | null
-  optimistic: ReadonlyMap<string, RecordState>
-  lastChange: StatusChange | null
   updates: ReadonlyMap<string, FeedUpdate>
   feed: FeedUpdate[]
   searchIndex: SearchIndex
@@ -48,21 +38,18 @@ interface AppState {
   homeProject: string | null
   appearances: Record<string, Appearance>
   readMarks: Record<string, string>
-  welcomed: boolean
   layout: LibraryLayout
   /** Show only what was decided and done today. */
   todayOnly: boolean
 }
 
-const initialRoute: Route = { name: 'home', tab: 'needs' }
+const initialRoute: Route = { name: 'home' }
 
 let state: AppState = {
   info: null,
   snapshot: null,
   loading: true,
   error: null,
-  optimistic: new Map(),
-  lastChange: null,
   updates: new Map(),
   feed: [],
   searchIndex: new SearchIndex(null),
@@ -71,7 +58,6 @@ let state: AppState = {
   homeProject: null,
   appearances: {},
   readMarks: {},
-  welcomed: localStorage.getItem('hub.welcomed') === '1',
   layout: localStorage.getItem('hub.library.layout') === 'list' ? 'list' : 'grid',
   // Today is the first screen until the owner turns it off.
   todayOnly: localStorage.getItem('hub.todayOnly') !== '0',
@@ -103,13 +89,13 @@ export function setTodayOnly(todayOnly: boolean): void {
 
 export const toggleTodayOnly = (): void => setTodayOnly(!state.todayOnly)
 
-/** The two home destinations: what happened today, and everything that waits for the owner. */
+/** The two home destinations: what happened today and yesterday, and every project ranked by its signals. */
 export function showToday(): void {
   setTodayOnly(true)
   goHome()
 }
 
-export function showNeeds(): void {
+export function showOverview(): void {
   setTodayOnly(false)
   goHome()
 }
@@ -167,11 +153,6 @@ export function markThreadRead(threadId: string, stamp: string): void {
   set({ readMarks })
 }
 
-export function dismissWelcome(): void {
-  localStorage.setItem('hub.welcomed', '1')
-  set({ welcomed: true })
-}
-
 export function setLayout(layout: LibraryLayout): void {
   localStorage.setItem('hub.library.layout', layout)
   set({ layout })
@@ -223,7 +204,7 @@ function applyStartView(info: HubInfo): void {
   const project = snapshot.projects.find((p) => p.name === selProject) ?? snapshot.projects[0]
   switch (info.startView) {
     case 'overview':
-      return navigate({ name: 'home', tab: 'overview' })
+      return showOverview()
     case 'today':
       return set({ todayOnly: true })
     case 'today-timeline':
@@ -269,18 +250,30 @@ export function replaceRoute(route: Route): void {
   set({ route })
 }
 
+/** The row or card a record was opened from, so going back puts keyboard focus where the owner was reading. */
+let returnFocusTo: string | null = null
+
 export function back(): void {
   const history = [...state.history]
   const route = history.pop()
-  if (route) set({ route, history })
+  if (!route) return
+  set({ route, history })
+  const selector = returnFocusTo
+  if (selector) requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus()))
 }
 
-export const goHome = (project: string | null = null, tab: HomeTab = 'needs'): void => {
+export const goHome = (project: string | null = null): void => {
   set({ homeProject: project })
-  navigate({ name: 'home', tab })
+  navigate({ name: 'home' })
 }
 
 export function openLocation(location: HubLocation): void {
+  const host = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-entry], [data-need]')
+  if (host) {
+    const [attr, value] = host.dataset['entry'] !== undefined ? ['data-entry', host.dataset['entry']] : ['data-need', host.dataset['need'] ?? '']
+    const match = `[${attr}="${CSS.escape(value)}"]`
+    returnFocusTo = `${match} button, button${match}`
+  }
   const item = state.snapshot?.projects.find((p) => p.name === location.project)?.items.find((i) => i.id === location.itemId)
   if (item?.kind === 'viz') {
     navigate({ name: 'page', project: location.project, pageId: item.id, inspector: false })
@@ -300,20 +293,6 @@ export function setHomeProject(project: string | null): void {
 
 // ---- writes -----------------------------------------------------------------------------------------
 
-export async function setStatus(gid: string, target: RecordState, label: string): Promise<boolean> {
-  set({ optimistic: new Map(state.optimistic).set(gid, target) })
-  const result = await window.hub.setStatus(gid, label)
-  const optimistic = new Map(state.optimistic)
-  optimistic.delete(gid)
-  set({ optimistic })
-  if (!result.ok) {
-    set({ error: result.error })
-    return false
-  }
-  set({ error: null, lastChange: { gid, previous: result.value.previous, applied: target } })
-  return true
-}
-
 export async function answerQuestion(gid: string, text: string): Promise<boolean> {
   const result = await window.hub.answer(gid, text)
   if (!result.ok) {
@@ -321,23 +300,6 @@ export async function answerQuestion(gid: string, text: string): Promise<boolean
     return false
   }
   set({ error: null })
-  return true
-}
-
-export async function undoLastStatus(): Promise<boolean> {
-  const change = state.lastChange
-  if (!change?.previous) return false
-  const previous = stateFromStatusLabel(change.previous)
-  if (previous) set({ optimistic: new Map(state.optimistic).set(change.gid, previous) })
-  const result = await window.hub.setStatus(change.gid, change.previous)
-  const optimistic = new Map(state.optimistic)
-  optimistic.delete(change.gid)
-  set({ optimistic })
-  if (!result.ok) {
-    set({ error: result.error })
-    return false
-  }
-  set({ error: null, lastChange: null })
   return true
 }
 

@@ -14,24 +14,13 @@ export const KIND_LABEL: Record<ItemKind, { plural: string; singular: string; ch
 export const KIND_ORDER: ItemKind[] = ['decision', 'result', 'need', 'question', 'session', 'viz']
 
 export const STATE_LABEL: Record<RecordState, string> = {
-  proposed: 'Awaiting approval',
-  accepted: 'Approved',
+  proposed: 'Proposed',
+  accepted: 'Accepted',
   superseded: 'Superseded',
   pending: 'Postponed',
   unverified: 'Unverified',
   answered: 'Answered',
   resolved: 'Resolved',
-}
-
-/** States that still ask something of the owner. */
-export const needsYou = (state: RecordState | ''): boolean => state === 'proposed' || state === 'pending'
-
-/** Words `hub status` accepts for a decision or result. */
-export const STATUS_WORD: Partial<Record<RecordState, string>> = {
-  accepted: 'accepted',
-  proposed: 'proposed',
-  pending: 'pending',
-  unverified: 'unverified',
 }
 
 const SUMMARY_MISSING = ['summary not recorded', 'resumo não registrado']
@@ -88,21 +77,3 @@ export function decisionExplainedBy(project: Project, page: Item): { decision: I
   return decision ? { decision, isExplanation: false } : undefined
 }
 
-/** Display state: optimistic overrides first. */
-export const effectiveState = (item: Item, optimistic: ReadonlyMap<string, RecordState>): RecordState | '' =>
-  optimistic.get(item.gid) ?? item.state
-
-export function stateFromStatusLabel(label: string): RecordState | '' {
-  const word = label.trim().split(/\s+/)[0]?.toLowerCase() ?? ''
-  if (word.startsWith('supersed') || word.startsWith('substitu')) return 'superseded'
-  if (word === 'unverified' || word.startsWith('não') || word.startsWith('nao')) return 'unverified'
-  const map: Record<string, RecordState> = {
-    proposed: 'proposed',
-    proposta: 'proposed',
-    accepted: 'accepted',
-    aceita: 'accepted',
-    pending: 'pending',
-    pendente: 'pending',
-  }
-  return map[word] ?? ''
-}

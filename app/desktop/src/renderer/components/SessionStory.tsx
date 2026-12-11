@@ -1,16 +1,19 @@
+import { useState } from 'react'
 import { HStack } from '@astryxdesign/core/HStack'
 import { Icon } from '@astryxdesign/core/Icon'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
-import type { Item, Project, UnloggedSession } from '@shared/model'
+import type { Item, Project, Snapshot, UnloggedSession } from '@shared/model'
 import { fieldLabel, formatDay, formatTime, plural, relative } from '../domain/format'
+import { layersOf } from '../domain/layers'
 import { resolveRecord, type HubLocation } from '../domain/location'
 import { isPlaceholder } from '../domain/records'
-import { parseTurn } from '../domain/turn'
+import { parseTurn, type StepEntry } from '../domain/turn'
 import { displayName, getApp, useApp } from '../state/store'
 import { Inline } from './Inline'
 import * as I from './icons'
 import { FileChip, RecordChip } from './Primitives'
+import { Prose } from './Prose'
 
 function AgentAvatar({ size = 30 }: { size?: number }) {
   return (
@@ -117,11 +120,6 @@ function Step({
 }) {
   const step = parseTurn(text)
   const snapshot = getApp().snapshot
-  const label = (t: string) => (
-    <Text size="xsm" weight="bold" color="secondary">
-      {t}
-    </Text>
-  )
   return (
     <HStack gap={3} align="start" className="ah-step" data-selected={selected || undefined} data-turn={number - 1}>
       <VStack gap={0} align="center" className="ah-step-rail">
@@ -130,55 +128,83 @@ function Step({
         </span>
         {!isLast && <span className="ah-step-line" />}
       </VStack>
-      <VStack gap={2} className="ah-grow ah-step-body" data-last={isLast || undefined}>
-        <Text size="sm" weight="semibold" color="secondary" className="ah-mono">
-          {time}
-        </Text>
-        {step.done && (
-          <VStack gap={0.5}>
-            {label('Done')}
-            <Text size="base">
-              <Inline>{step.done}</Inline>
-            </Text>
-          </VStack>
-        )}
-        {step.other.map((line) => (
-          <Text key={line} size="sm" className="ah-soft">
-            <Inline>{line}</Inline>
-          </Text>
+      <div className="ah-grow ah-step-body" data-last={isLast || undefined}>
+        <span className="ah-step-clock">{time}</span>
+        {step.entries.map((entry, index) => (
+          <StepEntryView key={index} entry={entry} project={project} snapshot={snapshot} open={open} />
         ))}
-        {step.tests && (
-          <VStack gap={0.5}>
-            {label('Tests')}
-            <Text size="sm" className="ah-soft">
-              <Inline>{step.tests}</Inline>
-            </Text>
-          </VStack>
-        )}
-        {step.toVerify && (
-          <VStack gap={0.5}>
-            {label('Still to verify')}
-            <Text size="sm" className="ah-soft">
-              <Inline>{step.toVerify}</Inline>
-            </Text>
-          </VStack>
-        )}
-        {step.files.length > 0 && (
-          <VStack gap={1}>
-            {label('Files')}
-            <HStack gap={1} wrap="wrap">
-              {step.files.map((f) => (
-                <FileChip key={f} name={f} />
-              ))}
-            </HStack>
-          </VStack>
-        )}
-        {step.records.length > 0 && snapshot && (
-          <VStack gap={1}>
-            {label('Records created or cited')}
-            <HStack gap={1.5} wrap="wrap">
-              {step.records.map((ref) => {
-                const found = resolveRecord(snapshot, project, ref)
+        {step.other.map((line) => (
+          <p key={line} className="ah-entry-rest">
+            <Inline>{line}</Inline>
+          </p>
+        ))}
+      </div>
+    </HStack>
+  )
+}
+
+/**
+ * One piece of work, read in layers: the headline, then the gist, then the detail with what is left to check and
+ * the files and records it touched. Each click goes one layer deeper.
+ */
+function StepEntryView({
+  entry,
+  project,
+  snapshot,
+  open,
+}: {
+  entry: StepEntry
+  project: Project
+  snapshot: Snapshot | null
+  open: (location: HubLocation) => void
+}) {
+  const { headline, gist, detail } = layersOf(entry.done)
+  const deeper = Boolean(detail) || entry.tests.length > 0 || entry.toVerify.length > 0 || entry.files.length > 0 || entry.records.length > 0
+  const depth = gist ? (deeper ? 2 : 1) : deeper ? 1 : 0
+  const [level, setLevel] = useState(0)
+  const showGist = level >= 1 && Boolean(gist)
+  const showDetail = level >= (gist ? 2 : 1)
+  return (
+    <section className="ah-entry" data-level={level}>
+      <button
+        type="button"
+        className="ah-entry-head"
+        aria-expanded={depth > 0 ? level > 0 : undefined}
+        disabled={depth === 0}
+        onClick={() => setLevel((l) => (l > 0 ? 0 : 1))}
+      >
+        {depth > 0 && <I.ChevronRight size={12} className="ah-entry-caret" />}
+        <span className="ah-entry-lead">
+          <Inline>{headline || 'Step without a description'}</Inline>
+        </span>
+        {entry.toVerify.length > 0 && <span className="ah-entry-flag" title="Something is left to verify">to verify</span>}
+        {entry.files.length > 0 && <span className="ah-entry-count">{plural(entry.files.length, 'file', 'files')}</span>}
+      </button>
+      {showGist && <Prose text={gist} size="sm" className="ah-entry-rest" />}
+      {level >= 1 && !showDetail && deeper && (
+        <button type="button" className="ah-entry-more" onClick={() => setLevel(depth)}>
+          More detail
+        </button>
+      )}
+      {showDetail && (
+        <div className="ah-entry-detail">
+          {detail && <Prose text={detail} size="sm" className="ah-entry-rest" />}
+          {entry.tests.map((t) => (
+            <div key={t} className="ah-entry-note">
+              <span className="ah-entry-note-label">Tests</span>
+              <Prose text={t} size="sm" />
+            </div>
+          ))}
+          {entry.toVerify.map((t) => (
+            <div key={t} className="ah-entry-note" data-tone="verify">
+              <span className="ah-entry-note-label">To verify</span>
+              <Prose text={t} size="sm" />
+            </div>
+          ))}
+          {(entry.files.length > 0 || entry.records.length > 0) && (
+            <div className="ah-entry-refs">
+              {entry.records.map((ref) => {
+                const found = snapshot ? resolveRecord(snapshot, project, ref) : undefined
                 return (
                   <RecordChip
                     key={ref}
@@ -189,11 +215,14 @@ function Step({
                   />
                 )
               })}
-            </HStack>
-          </VStack>
-        )}
-      </VStack>
-    </HStack>
+              {entry.files.map((f) => (
+                <FileChip key={f} name={f} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 

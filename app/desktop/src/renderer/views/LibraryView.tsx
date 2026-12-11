@@ -10,7 +10,7 @@ import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useRef, useState } from 'react'
 import type { Item, Project } from '@shared/model'
 import { daysBetween, fold, formatDay, parseIso, plural } from '../domain/format'
-import { decisionExplainedBy, effectiveState, summaryOf } from '../domain/records'
+import { decisionExplainedBy, summaryOf } from '../domain/records'
 import { colorOf, navigate, openLocation, reportError, setLayout, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { EmptyHint, RecordChip, StateBadge } from '../components/Primitives'
@@ -164,14 +164,13 @@ function Thumbnail({ page }: { page: Item }) {
 
 function PageCard({ project, entry, grid }: { project: Project; entry: Entry; grid: boolean }) {
   const { page, link } = entry
-  const optimistic = useApp((s) => s.optimistic)
   const color = useApp((s) => colorOf(s, project.name))
   const isExplanation = link?.isExplanation === true
   const decision = link?.decision
   const title = isExplanation && decision?.title ? decision.title : page.title || page.file
   const summary = isExplanation && decision ? summaryOf(decision) : ''
   const date = formatDay((page.mtime || page.date).slice(0, 10))
-  const state = decision ? effectiveState(decision, optimistic) : ''
+  const state = decision ? decision.state : ''
   const open = () => openLocation({ project: project.name, itemId: page.id })
   const filePath = page.path || `${project.path}/${page.file}`
   const explanationTag = isExplanation && decision && (

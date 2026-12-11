@@ -44,7 +44,11 @@ const STATE_BADGE: Record<RecordState, { variant: 'purple' | 'green' | 'neutral'
   resolved: { variant: 'green', glyph: I.BadgeCheck },
 }
 
+/** States the owner reads past: the app shows decisions without asking for approval, so these carry no badge. */
+const QUIET_STATES = new Set<RecordState>(['proposed', 'accepted'])
+
 export function StateBadge({ state }: { state: RecordState }) {
+  if (QUIET_STATES.has(state)) return null
   const meta = STATE_BADGE[state]
   return <Badge variant={meta.variant} label={STATE_LABEL[state]} icon={<Icon icon={meta.glyph} size="xsm" />} />
 }
@@ -170,7 +174,7 @@ export function GapNote({ title, detail, compact }: { title: string; detail?: st
 }
 
 /** The one-sentence "In short", in headline size. A gap note takes its place when the agent skipped it. */
-export function DecisionSummary({ item, size = 'xl', compact }: { item: Item; size?: '2xl' | 'xl' | 'lg'; compact?: boolean }) {
+export function DecisionSummary({ item, size = 'lg', compact }: { item: Item; size?: 'lg' | 'base'; compact?: boolean }) {
   const summary = summaryOf(item)
   if (summary) {
     return (

@@ -6,8 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, showNeeds, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
-import { useDecide } from './state/hooks'
+import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
 import { AppearanceDialog, SettingsDialog } from './components/Dialogs'
@@ -40,7 +39,6 @@ export function App() {
   const [scope, setScope] = useState<SearchScope>('all')
   const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
-  const { undo } = useDecide()
 
   useEffect(() => void init(), [])
 
@@ -70,7 +68,7 @@ export function App() {
 
   useEffect(() => window.hub.onCommand((command) => {
     if (command === 'search') beginSearch()
-    else if (command === 'home') (closeSearch(), showNeeds())
+    else if (command === 'overview') (closeSearch(), showOverview())
     else if (command === 'today') (closeSearch(), showToday())
     else setSettingsOpen(true)
   }), [])
@@ -78,12 +76,7 @@ export function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey
-      if (mod && event.key.toLowerCase() === 'z' && !event.shiftKey && !isEditable(event.target)) {
-        if (getApp().lastChange) {
-          event.preventDefault()
-          void undo()
-        }
-      } else if (!mod && !event.altKey && event.key.toLowerCase() === 't' && !isEditable(event.target) && !searching) {
+      if (!mod && !event.altKey && event.key.toLowerCase() === 't' && !isEditable(event.target) && !searching) {
         event.preventDefault()
         toggleTodayOnly()
       } else if (event.key === 'Escape') {
@@ -135,7 +128,7 @@ export function App() {
     }
     switch (route.name) {
       case 'home':
-        return <HomeView tab={route.tab} />
+        return <HomeView />
       case 'conversations':
         return <ConversationsView />
       case 'library':
@@ -217,7 +210,7 @@ export function App() {
 function routeTitle(route: Route): string {
   switch (route.name) {
     case 'home':
-      return route.tab === 'overview' ? 'Overview' : getApp().todayOnly ? 'Today' : 'Needs you'
+      return getApp().todayOnly ? 'Today' : 'Overview'
     case 'conversations':
       return 'Conversations'
     case 'library':

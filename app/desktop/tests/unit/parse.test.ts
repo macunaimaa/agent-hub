@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseSnapshot, parseStatusReply } from '@shared/parse'
+import { parseSnapshot } from '@shared/parse'
 
 const repoFixture = resolve(__dirname, '../../../../fixtures/snapshot.json')
 
@@ -29,10 +29,6 @@ describe('parseSnapshot', () => {
   it('maps unknown kinds and states to safe values instead of trusting them', () => {
     const snapshot = parseSnapshot(JSON.stringify({ version: 3, projects: [{ name: 'p', items: [{ id: 'X', kind: 'weird', state: 'nonsense' }] }] }))
     expect(snapshot.projects[0]!.items[0]).toMatchObject({ kind: 'result', state: '' })
-  })
-
-  it('reads the status reply used for Undo', () => {
-    expect(parseStatusReply('{"gid":"a/D-001","state":"accepted","previous":"proposed"}')).toEqual({ gid: 'a/D-001', state: 'accepted', previous: 'proposed' })
   })
 
   it.skipIf(!existsSync(repoFixture) || JSON.parse(readFileSync(repoFixture, 'utf8')).version !== 3)('parses the repository fixture', () => {

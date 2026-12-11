@@ -57,17 +57,17 @@ export function outcomeOf(block: DecisionBlock, state: string): Outcome {
   return state === 'superseded' ? 'closed' : 'pending'
 }
 
-export interface TodayInProject {
+export interface DayInProject {
   project: Project
   blocks: DecisionBlock[]
-  /** Results from today that answer no decision. */
+  /** Results from that day that answer no decision. */
   loose: Item[]
-  /** Needs recorded today and still open. */
+  /** Needs recorded that day and still open. */
   needs: Item[]
 }
 
-/** What was decided and done today: decision blocks touched today, loose results and today's needs. */
-export function todayIn(project: Project, today: string): TodayInProject {
+/** What was decided and done on a day: decision blocks touched that day, loose results and that day's needs. */
+export function dayIn(project: Project, today: string): DayInProject {
   const { blocks, attached } = outcomesFor(project)
   return {
     project,

@@ -17,6 +17,7 @@ import { handlePages, registerPageScheme } from './protocol'
 import { HubService } from './service'
 import { loadSettings, resolveHubDir, saveSettings } from './settings'
 import { Thumbnails } from './thumbnails'
+import { keepZoom, zoom } from './zoom'
 
 if (process.env['AGENTHUB_USER_DATA']) app.setPath('userData', process.env['AGENTHUB_USER_DATA'])
 registerPageScheme()
@@ -70,6 +71,7 @@ function createWindow(): void {
     },
   })
   mainWindow = window
+  keepZoom(window)
   window.on('closed', () => (mainWindow = null))
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/i.test(url)) void shell.openExternal(url)
@@ -127,24 +129,26 @@ function buildMenu(): void {
         mac ? { role: 'close' as const } : { role: 'quit' as const },
       ],
     },
-    // No "undo" role here: Ctrl/Cmd+Z undoes the last Accept / Leave pending when no text field has focus.
     {
       label: 'Edit',
-      submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }],
+      submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }],
     },
     {
       label: 'View',
       submenu: [
         { label: 'Today', accelerator: 'CmdOrCtrl+1', click: () => sendCommand('today') },
-        { label: 'Needs you', accelerator: 'CmdOrCtrl+2', click: () => sendCommand('home') },
+        { label: 'Overview', accelerator: 'CmdOrCtrl+2', click: () => sendCommand('overview') },
         { label: 'Search the hub', accelerator: 'CmdOrCtrl+K', click: () => sendCommand('search') },
         { type: 'separator' },
         { role: 'reload' },
         { role: 'toggleDevTools' },
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => zoom(mainWindow, 0) },
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => zoom(mainWindow, 1) },
+        // ⌘+ and ⌘⇧= reach the same item on keyboards where + needs Shift.
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+Plus', visible: false, acceleratorWorksWhenHidden: true, click: () => zoom(mainWindow, 1) },
+        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoom(mainWindow, -1) },
+        { type: 'separator' },
         { role: 'togglefullscreen' },
       ],
     },
@@ -167,14 +171,6 @@ function registerIpc(): void {
   ipcMain.handle(CHANNEL.info, info)
   ipcMain.handle(CHANNEL.current, () => service.current())
   ipcMain.handle(CHANNEL.reload, () => service.refresh())
-  ipcMain.handle(CHANNEL.setStatus, (_e, gid: string, state: string) =>
-    guard(async () => {
-      // Record ids only: a value starting with "-" must never reach the CLI as an option.
-      if (!/^[\w.][\w.-]*\/[DRNQ]-\d+$/.test(gid)) throw new Error(`Not a record id: ${gid}`)
-      return service.setStatus(gid, state)
-    }),
-  )
-
   const write = (work: () => Promise<void>): Promise<Result<null>> =>
     guard(async () => {
       await work()

@@ -15,7 +15,8 @@ The start hook injects `[hub]` lines into the context: project, path of this con
 Rules:
 - Write with `hub record <project> D|N|R --title "…" [--summary --context --decision --why --alternatives --assumptions --source --deadline --fallback --accountable --agent --task --expires --impact --sensitive --refers-to …]`. Agents without hooks use the MCP server (`hub mcp`, tools `record_decision`, `record_result` and `list_pending`). The command picks the ID and writes `project:`.
 - The app is built around decisions and their results. A result names the decision it answers with `--refers-to D-004`. A decision with no result yet shows as pending. A result that answers no decision shows on its own.
-- Something only the owner can settle is a proposed decision with `--assumptions`, `--deadline` and `--fallback`, not a question. Old `questions.md` entries still work.
+- Something only the owner can answer is a question (`Q`) with `--assumptions`, `--deadline` and `--fallback`. The app lists only questions and today's needs as asks for the owner; decisions are shown with their results, never queued for approval.
+- When later work makes a decision's title or summary untrue, record a new decision with `--supersedes D-0xx` so the screen never shows a stale choice.
 - Needs last one day. A need shows only on the day it was recorded; if it is still missing the next day, record it again. Nobody has to close old needs.
 - Keep each field to one or two short sentences. Separate list items with `; ` so the app shows them as bullets.
 - Each part of a record has one job, so the owner reads it once:
@@ -25,6 +26,30 @@ Rules:
   - **why**: the reason someone gave, not a repeat of the decision.
   - **Result title and value**: first what someone saw happen ("Each result appeared under its decision; the one without a result showed Pending"), then the evidence (counts, commands) in `source`.
   - **Owner action**: when the owner must do something, say it in full in `fallback` or `assumptions` ("Approve D-026 or say which part to drop").
+- **What counts as one decision.** A decision is one choice someone could undo on its own, for its own reason.
+  Test: could the owner keep this and drop the rest? If yes, it is its own decision. How a choice was carried out
+  (the files, the fixes, the follow-up tweaks inside it, the tests) is not a new decision: record it as results
+  with `--refers-to`, which the app shows as numbered steps under the decision. A `decision` field that lists more
+  than three changes usually hides several decisions; `hub record` and `hub check` warn about it.
+- **Repositories with pull requests.** One pull request carries one decision by default: the PR title is the
+  decision title, the PR link goes in `--source`, and what happens while it is open (review fixes, CI results,
+  measurements) is results that refer to it. A PR that mixes independent choices is split, or each choice gets its
+  own decision citing the same PR. A choice bigger than one PR (a migration, a redesign) stays one decision, and
+  each PR that carries part of it is a result.
+- **HTML pages.** The explanation page has a fixed structure (before/after, a numbered flow with the changed steps
+  marked, tagged effects, a verification table with pass/pending/fail): fill it, do not flatten it into paragraphs.
+  For any other page in `viz/`, start from the `<style>` block of `explanation-template.html` so pages share the
+  palette, the light and dark themes and the components; if your agent has a design skill (for example
+  `artifact-design` in Claude Code), load it first. Show sequences as numbered steps, comparisons side by side and
+  numbers in tables or charts, never as one long paragraph.
+- **Writing for a feed** (skill `readable-records`, installed by `hub install`). The owner skims records as a list,
+  so sibling items must be predictable. Open a decision title with the verb of the choice, in the imperative
+  ("Show open questions as one line"); open a result title with what was observed and a past verb ("Today showed
+  each result under its decision"); open a log headline or commit with an imperative verb. Put the words that tell
+  an item apart first: never "Decided to", "The agent" or the project name. Keep titles under 80 characters. Give
+  sibling results one shape and use one word per concept. Vary length or detail only where the data differs. Let
+  the verb carry the verdict (passed, failed, broke, fixed). `hub record` and `hub check` flag titles that open
+  with filler or run past 80 characters.
 - A question asks one thing. "Which project is the pilot, and with which agent?" is two questions.
 - Every record has `project: <slug>`. Outside the project, cite the global ID: `atlas/D-004`.
 - If nobody gave a reason, write `why: why not recorded`. Never invent a reason or a source.
@@ -63,12 +88,18 @@ Created on the first turn with work. Each later turn appends a `###` block at th
 - request: what the owner asked for, in 1 line
 
 ### 14:32
-- done: the concrete change and its effect on the next step
-- files: path — what
-- records: D-004, R-003
+- done: Risk badge on every OCR output in the review UI
+  Each output now shows how likely the Jev judge thinks it is wrong, so review starts with the riskiest ones.
+  - 99% risk on outputs that hit the generation limit
+  - the run cost US$ 0.017
+- files: ui/review.js — badge; scripts/jev_check.py — cached judge calls
+- records: D-014
+- verify: thresholds (25%, 60%) not yet calibrated against the manual grades   (optional)
 - tests: command — result            (optional)
-- to verify: what is still unchecked  (optional)
 ```
+The app reads each `- done:` in layers: the first line is the headline shown in lists and the sidebar, the next
+sentences are the gist one click away, and the indented lines are the detail. Start a new `- done:` for each
+separate piece of work; its `- files:`, `- records:` and `- verify:` lines stay with it.
 
 ### decisions.md
 ```
@@ -100,7 +131,7 @@ Created on the first turn with work. Each later turn appends a `###` block at th
   - project: atlas
   - expires: 2026-12-01
 ```
-A need whose `owner:` is the configured owner (`hub config owner Ana`) shows in "Needs you" on the day it was recorded, and only then. When it is resolved, you may mark `[x]` and append ` — resolved YYYY-MM-DD` to the line.
+A need whose `owner:` is the configured owner (`hub config owner Ana`) shows as an ask on Today on the day it was recorded, and only then. When it is resolved, you may mark `[x]` and append ` — resolved YYYY-MM-DD` to the line.
 
 ### results.md
 ```
@@ -113,7 +144,7 @@ A need whose `owner:` is the configured owner (`hub config owner Ana`) shows in 
 - session: sessions/2026-11-19_claude-1a2b3c4d.md
 ```
 
-### questions.md (legacy: record a proposed decision instead)
+### questions.md
 ```
 - [ ] Q-005 · 2026-11-19 · Normalize spelled-out numbers in the target text?
   - project: atlas

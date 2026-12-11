@@ -665,6 +665,13 @@ def add_record(proj, kind, title, fields: dict, status_ok: bool = False) -> dict
     ident = locked_append(path, kind, render)
     out = {"gid": gid(proj, ident), "id": ident, "project": proj, "file": path.name,
            "state": state(KIND[kind], {"fields": fields})}
+    warnings = []
+    if kind == "D" and bundled(fields):
+        warnings.append(f"the decision field lists {bundled(fields)} changes: {BUNDLE_HINT}")
+    if title_issue(kind, title):
+        warnings.append(title_issue(kind, title))
+    if warnings:
+        out["warning"] = "; ".join(warnings)
     if needs_page:
         page = HUB / proj / fields["explanation"]
         page.parent.mkdir(parents=True, exist_ok=True)
@@ -675,6 +682,39 @@ def add_record(proj, kind, title, fields: dict, status_ok: bool = False) -> dict
                        f"diagram, the effect on the system, the tests and how to undo it; then delete the line "
                        f"'{DRAFT_LINE}'")
     return out
+
+
+BUNDLE_LIMIT = 3
+
+
+def bundled(fields: dict) -> int:
+    """How many separate changes a decision field lists, when it lists more than one decision should carry."""
+    items = [i for i in re.split(r";\s+", fields.get("decision", "")) if i.strip()]
+    return len(items) if len(items) > BUNDLE_LIMIT else 0
+
+
+BUNDLE_HINT = ("record each choice that could be undone on its own as its own decision; keep how one choice was "
+               "carried out as results with --refers-to")
+
+TITLE_MAX = 80  # the app folds a longer title at a clause, so the rest lands one layer down
+FILLER_OPENERS = re.compile(r"^(decided|decision|update|the agent|we|i|this (change|commit|pr)|implement(ed|ing)?|"
+                            r"removal|addition|result|resultado|decidi|decidimos)\b[\s:,-]*", re.I)
+WRITING_GUIDANCE = ("Records are read as a feed, so make sibling items predictable: open a decision title with the "
+                    "verb of the choice (imperative: \"Show open questions as one line\"), a result title with what "
+                    "was observed and a past verb (\"Today showed each result under its decision\"), a log headline "
+                    "with an imperative verb; put the words that tell an item apart first, never \"Decided to\", "
+                    "\"The agent\" or the project name; keep titles under 80 characters; give sibling results the "
+                    "same shape and one word per concept; vary length or detail only where the data differs; let "
+                    "the verb carry the verdict (passed, failed, broke, fixed). Skill: readable-records.")
+
+
+def title_issue(kind: str, title: str) -> str:
+    """Why a title will read badly in a list, or '' when it reads fine."""
+    if FILLER_OPENERS.match(title):
+        return f"the title opens with \"{FILLER_OPENERS.match(title)[0].strip()}\": open with the words that tell this {KIND[kind]} apart"
+    if len(title) > TITLE_MAX and kind in ("D", "R"):
+        return f"the title has {len(title)} characters: keep it under {TITLE_MAX} and move detail to the summary"
+    return ""
 
 
 def explanation_page(ident: str, today: str, title: str, fields: dict) -> str:
@@ -805,7 +845,7 @@ def pending(proj=None) -> list:
                             "accountable": f.get("accountable", f.get("owner", "")),
                             "overdue": overdue(rec, today), "expired": is_expired(rec, today),
                             "answer": "" if hidden else rec["answer"], "sensitive": hidden,
-                            "assumption": "" if hidden else f.get("assumption", "")})
+                            "assumption": "" if hidden else (f.get("assumption") or f.get("assumptions", ""))})
     return out
 
 # ================================================================ sessions without a log
@@ -1005,9 +1045,11 @@ def active_project():
 # ================================================================ context (what the agent sees at start)
 
 
-LOG_GUIDANCE = ("In the log, use one or two sentences: say what changed and which step, decision or person "
-                "depends on it. When there is one, cite the ID or test that confirms the result. "
-                "If the effect is still expected, say what remains to verify.")
+LOG_GUIDANCE = ("In the log, write each `- done:` like a commit message: a headline of at most 12 words that "
+                "says what changed, then one or two sentences on what it means and which step, decision or person "
+                "depends on it; numbers and other details go below as indented `  - ` bullets. One `- done:` per "
+                "piece of work, each with its own `- files:` and `- verify:` lines. Cite the ID or test that "
+                "confirms the result; if the effect is still expected, say what remains to verify.")
 
 
 def quote(path) -> str:
@@ -1027,12 +1069,13 @@ def context_text(proj: str, session_file=None, sid: str = "") -> str:
              f"`project: {proj}`; outside the project, cite IDs as `{proj}/D-004`.",
              f"[hub] Record decisions with `hub record {proj} D --title … --summary … --why …` and the results that answer "
              f"them with `hub record {proj} R --title … --value … --refers-to D-0xx` (MCP: record_decision, "
-             f"record_result). Something only the owner can settle is a proposed decision with --assumptions and "
-             f"--fallback. Needs (N) last one day. Keep each field to one or two short sentences; separate list "
-             f"items with \"; \". A decision title is the choice the owner approves; a result opens with what "
+             f"record_result). Something only the owner can answer is a question: `hub record {proj} Q --title … "
+             f"--assumptions … --fallback …`; the app asks the owner only questions. Needs (N) last one day. Keep each field to one or two short sentences; separate list "
+             f"items with \"; \". A decision title is the choice that was made; a result opens with what "
              f"someone saw happen, evidence goes in --source. "
              f"If nobody stated a reason, the field stays \"{WHY_NONE}\"; never invent a reason or a source. "
              f"Rules: {HUB / 'PROTOCOL.md'}.",
+             f"[hub] {WRITING_GUIDANCE}",
              f"[hub] {LOG_GUIDANCE}"]
     if session_file:
         exists = (HUB / proj / session_file).exists()
@@ -1310,7 +1353,13 @@ def check_issues() -> list:
                 issues.append((name, "warning", f"{d['id']} has no status"))
             if not d["fields"].get("decision"):
                 issues.append((name, "warning", f"{d['id']} has no decision field"))
+            elif bundled(d["fields"]):
+                issues.append((name, "info", f"{d['id']} lists {bundled(d['fields'])} changes in one decision: {BUNDLE_HINT}"))
+            if title_issue("D", d["title"]):
+                issues.append((name, "info", f"{d['id']}: {title_issue('D', d['title'])}"))
         for r in p["records"]["R"]:
+            if title_issue("R", r["title"]):
+                issues.append((name, "info", f"{r['id']}: {title_issue('R', r['title'])}"))
             if not r["fields"].get("source"):
                 issues.append((name, "warning", f"{r['id']} has no source"))
         for d in (rec for recs in p["records"].values() for rec in recs):
@@ -1905,7 +1954,8 @@ def snapshot() -> dict:
     ps = [project_snapshot(path) for path in projects()]
     ps.sort(key=lambda x: x["activity"] or "", reverse=True)
     me = owner().casefold()
-    waiting = [r for r in pending() if r["state"] != "answered"
+    # The owner observes decisions; only a question or the owner's own need asks something of them.
+    waiting = [r for r in pending() if r["kind"] != "decision" and r["state"] != "answered"
                and (r["kind"] != "need" or me in r["accountable"].casefold())]
     return {
         "version": 3, "generated": dt.datetime.now().isoformat(timespec="seconds"), "hub": str(HUB),
@@ -2056,10 +2106,12 @@ MCP_TOOLS = [
      "description": ("Writes a decision to the hub project. It starts as 'proposed' until the owner accepts it. "
                      "Always give the why; if you do not know it, leave it empty and the hub writes "
                      f"'{WHY_NONE}'. Source is a link (commit, task, email), never the content. Set sensitive "
-                     "when it touches personal data, a client or money."),
+                     "when it touches personal data, a client or money. One choice the owner could undo on its own per "
+                     "decision; how it was carried out goes in record_result. " + WRITING_GUIDANCE),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["project", "title", "decision"],
                      "properties": {"project": {**MCP_STR, "description": "project slug in the hub"},
-                                    "title": MCP_STR, "decision": {**MCP_STR, "description": "what was decided"},
+                                    "title": {**MCP_STR, "description": "the choice, opening with its verb, under 80 characters"},
+                                    "decision": {**MCP_STR, "description": "how it is done; separate items with '; '"},
                                     "summary": {**MCP_STR, "description": "one jargon-free sentence: what changes for the people who use it"},
                                     "impact": {"type": "string", "enum": list(IMPACTS),
                                                "description": "high = architecture, user flow, data or API; creates an HTML page to fill in"},
@@ -2073,15 +2125,16 @@ MCP_TOOLS = [
                                     "sensitive": {"type": "boolean"}}},
      "outputSchema": {"type": "object", "required": ["gid", "state"],
                       "properties": {"gid": MCP_STR, "id": MCP_STR, "project": MCP_STR, "file": MCP_STR, "state": MCP_STR,
-                                     "explanation": MCP_STR, "next": MCP_STR}},
+                                     "explanation": MCP_STR, "next": MCP_STR, "warning": MCP_STR}},
      "annotations": {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}},
     {"name": "record_result", "title": "Record result",
      "description": ("Writes a result (a number, a finding, a generated file) and links it to the decision it "
                      "answers. A decision with no result shows as pending. Open the value with what someone saw "
-                     "happen; put counts and commands in source, as a link, never the content."),
+                     "happen; put counts and commands in source, as a link, never the content. " + WRITING_GUIDANCE),
      "inputSchema": {"type": "object", "additionalProperties": False, "required": ["project", "title", "value"],
                      "properties": {"project": {**MCP_STR, "description": "project slug in the hub"},
-                                    "title": MCP_STR, "value": {**MCP_STR, "description": "what was obtained"},
+                                    "title": {**MCP_STR, "description": "what was observed, with a past verb that says how it went"},
+                                    "value": {**MCP_STR, "description": "what was obtained"},
                                     "refers_to": {**MCP_STR, "description": "the decision this result answers, as D-004"},
                                     "source": {**MCP_STR, "description": "command, commit or file that produced it"},
                                     "summary": MCP_STR, "agent": MCP_STR, "task": MCP_STR,
@@ -2179,18 +2232,31 @@ decided, what is missing, what was obtained and what only the owner can answer.
   `hub record {proj} R --title "…" --value "…" --refers-to D-004` (MCP tools `record_decision`, `record_result`).
   A decision with no result yet shows as pending. The command picks the ID and writes `project: {proj}` in the
   record. Outside this project, cite IDs as `{proj}/D-004`.
-- Something only the owner can settle is a proposed decision with `--assumptions` and `--fallback`, not a question.
+- Something only the owner can answer is a question (`Q`) with `--assumptions` and `--fallback`. The app lists only
+  questions as asks for the owner; decisions are shown, never queued for approval.
   Something missing (access, data, a person) is a need (`N`); needs show only on the day they are recorded.
 - Keep each field to one or two short sentences. Separate list items with "; " so the app shows them as bullets.
-- A decision title is the choice the owner approves, one choice per decision. A result opens with what someone saw
+- A decision title is the choice that was made, one choice per decision. A result opens with what someone saw
   happen; counts and commands go in `--source`. Leave `--summary` out when it only repeats the title.
+- When later work makes a decision's title or summary untrue, record a new decision with `--supersedes D-0xx`
+  so the screen never shows a stale choice.
 - Write for someone who has not read the code: start with the effect on the people who use it, explain each
   technical term and say where the problem came from. In a decision, `--summary` is one such sentence; then come
   `--decision` and `--why`, and when there are any, `--alternatives`, `--assumptions`, `--source` (link to a commit,
   task or email), `--deadline`, `--fallback` and `--accountable`.
+- A decision is one choice someone could undo on its own: could the owner keep it and drop the rest? How it was
+  carried out (files, fixes, tweaks, tests) is results with `--refers-to`, not new decisions. In repos with pull
+  requests, one PR carries one decision by default (PR link in `--source`); a choice bigger than one PR stays one
+  decision with each PR as a result.
 - A big decision (architecture, user flow, data, API, migration) takes `--impact high`. The hub creates a page in
   `viz/` with before/after for the people who use it, the flow as a diagram, the effect on the system, the tests and
-  how to undo it. Fill in every section and delete the draft line before you finish.
+  how to undo it. Fill in every section and delete the draft line before you finish. Keep its structure (numbered
+  flow, before/after, pass/pending pills); other pages in `viz/` reuse its `<style>`, and a design skill if you have one.
+- Records are read as a list, so sibling items must be predictable (skill `readable-records`): a decision title
+  opens with the verb of the choice ("Show open questions as one line"), a result title with what was observed and
+  a past verb ("Today showed each result under its decision"); the words that tell an item apart come first, never
+  "Decided to", "The agent" or the project name; titles stay under 80 characters; sibling results share one shape
+  and one word per concept; detail varies only where the data does; the verb carries the verdict (passed, failed).
 - If nobody stated the reason, write literally "{WHY_NONE}". Never invent a reason or a source.
 - An agent's decision starts as `proposed`. Only the owner changes it to `accepted`. The other statuses are
   `pending`, `unverified` and `superseded by D-0xx`.
@@ -2293,6 +2359,7 @@ def block() -> str:
     return f"""{MARK} (managed by `hub install`; edit {HUB / 'PROTOCOL.md'}, not this block) -->
 ## Traceability hub
 When the conversation context has `[hub]` lines, this conversation belongs to a hub project: record in it what is decided, needed, obtained or asked, when it happens, following {HUB / 'PROTOCOL.md'}. HTML visualizations go only in `{HUB / '<project>' / 'viz'}/`. Without `[hub]` lines, ignore the hub.
+In every conversation, with or without the hub, write anything people skim as a list (hub records, log lines, commit messages, PR titles, session titles, summaries, dashboard cards) with the skill `readable-records`: verb first, the words that tell items apart first, one shape per kind, the verdict in the verb.
 {MARK_END}"""
 
 
@@ -2441,6 +2508,30 @@ def install_command(dry: bool) -> list:
 OWN_FILES = ("hub.py", "PROTOCOL.md", "README.md", "architecture.html", "explanation-template.html")
 
 
+def install_skills(dry: bool) -> list:
+    """The hub's skills, global for every agent: a copy in ~/.agents/skills, linked from Claude Code and Codex."""
+    log = []
+    for skill in sorted((SRC / "skills").glob("*/SKILL.md")):
+        name = skill.parent.name
+        shared = Path.home() / ".agents" / "skills" / name
+        if not dry:
+            if shared.exists() and not shared.is_symlink():
+                shutil.rmtree(shared)
+            shared.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(skill.parent, shared, dirs_exist_ok=True)
+        for agent in (".claude", ".codex"):
+            link = Path.home() / agent / "skills" / name
+            if not dry and not (link.is_symlink() and link.resolve() == shared.resolve()):
+                if link.is_symlink() or link.is_file():
+                    link.unlink()
+                elif link.exists():
+                    shutil.rmtree(link)
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(shared, target_is_directory=True)
+        log.append(f"skill {name}: {shared} (linked in ~/.claude/skills and ~/.codex/skills)")
+    return log
+
+
 def cmd_install(dry: bool) -> None:
     log = []
     same_dir = HUB.exists() and SRC == HUB.resolve()
@@ -2453,6 +2544,8 @@ def cmd_install(dry: bool) -> None:
             if (HUB / "_template").exists():
                 shutil.rmtree(HUB / "_template")
             shutil.copytree(SRC / "_template", HUB / "_template")
+            if (SRC / "skills").exists():
+                shutil.copytree(SRC / "skills", HUB / "skills", dirs_exist_ok=True)
             for p in SRC.iterdir():
                 if p.is_dir() and not p.name.startswith((".", "_")) and is_project(p) and not (HUB / p.name).exists():
                     shutil.copytree(p, HUB / p.name)
@@ -2464,6 +2557,7 @@ def cmd_install(dry: bool) -> None:
                 old.unlink()
             log.append(f"removed {old.name} (replaced by {name})")
     log += install_command(dry)
+    log += install_skills(dry)
     home = Path.home()
     log.append(upsert_block(home / ".claude" / "CLAUDE.md", dry))
     log.append(upsert_block(home / ".codex" / "AGENTS.md", dry))
@@ -2477,7 +2571,7 @@ def cmd_install(dry: bool) -> None:
     print(("[dry-run] nothing was written\n" if dry else "") + "\n".join(f"• {l}" for l in log))
     print("\nCodex: open codex and run /hooks to review and trust the 2 new hooks (untrusted hooks are ignored).")
     if "owner" not in config():
-        print("\nSet who answers for the hub: hub config owner <your name>  (shows up in 'Needs you')")
+        print("\nSet who answers for the hub: hub config owner <your name>  (their questions and needs show up on Today)")
     steps, _ = migration_plan()
     if steps:
         print(f"\nThis hub still uses v0.1 (Portuguese) names in {len(steps)} place(s). They keep working.\n"

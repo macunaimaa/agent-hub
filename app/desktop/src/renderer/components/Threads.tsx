@@ -159,6 +159,9 @@ export function Composer({ project, target, placeholder }: { project: string; ta
   const [text, setText] = useState('')
   const [type, setType] = useState<CommentType>('comment')
   const [sending, setSending] = useState(false)
+  // One line until the owner starts a comment, so the record above keeps the room.
+  const [active, setActive] = useState(false)
+  const open = active || text.length > 0
   const send = async () => {
     if (!text.trim()) return
     setSending(true)
@@ -175,10 +178,14 @@ export function Composer({ project, target, placeholder }: { project: string; ta
         value={text}
         onChange={setText}
         placeholder={placeholder}
+        rows={open ? 3 : 1}
+        onFocus={() => setActive(true)}
+        onBlur={() => setActive(false)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send()
         }}
       />
+      {open && (
       <HStack gap={1.5} align="center">
         <DropdownMenu
           button={{ label: COMMENT_LABEL[type], variant: 'ghost', size: 'sm', icon: <Icon icon={TypeIcon} size="sm" /> }}
@@ -191,6 +198,7 @@ export function Composer({ project, target, placeholder }: { project: string; ta
         <span className="ah-grow" />
         <Button variant="primary" size="sm" label="Send" icon={<Icon icon={I.Send} size="sm" />} isLoading={sending} isDisabled={!text.trim()} onClick={() => void send()} />
       </HStack>
+      )}
     </VStack>
   )
 }

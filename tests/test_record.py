@@ -36,10 +36,9 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(item["explain"]["why"], "why not recorded")
         snap = self.snapshot()
         self.assertEqual(snap["owner"], "Ana")
-        self.assertIn("atlas/D-001", [r["gid"] for r in snap["needs_you"]])
+        self.assertNotIn("atlas/D-001", [r["gid"] for r in snap["needs_you"]])  # decisions are observed, not queued
         self.cli("status", "atlas/D-001", "accepted")
         self.assertEqual(self.item("D-001")["state"], "accepted")
-        self.assertNotIn("atlas/D-001", [r["gid"] for r in self.snapshot()["needs_you"]])
 
     def test_ids_ignore_template_example_and_work_across_projects(self):
         self.assertEqual(self.cli("id", "atlas", "N").strip(), "atlas/N-001")
@@ -316,6 +315,22 @@ class RecordTest(unittest.TestCase):
                                       "--refers-to", "D-001"], cwd=self.root, env=self.env, capture_output=True, text=True)
         self.assertNotEqual(on_decision.returncode, 0)
 
+    def test_a_decision_that_bundles_several_changes_is_flagged(self):
+        one = json.loads(self.cli("record", "atlas", "D", "--title", "Cache routes for 15 minutes", "--decision", "cache key per route; 15 min TTL"))
+        self.assertNotIn("warning", one)
+        many = json.loads(self.cli("record", "atlas", "D", "--title", "Redo the app", "--decision", "remove approval; new layout; zoom keys; ask with questions"))
+        self.assertIn("4 changes", many["warning"])
+        self.assertIn("D-002 lists 4 changes", self.cli("check"))
+
+    def test_a_title_that_opens_with_filler_or_runs_long_is_flagged(self):
+        filler = json.loads(self.cli("record", "atlas", "D", "--title", "Decided to keep the Today view", "--decision", "keep it"))
+        self.assertIn("opens with", filler["warning"])
+        long = json.loads(self.cli("record", "atlas", "R", "--title", "Today " + "x" * 90, "--value", "v"))
+        self.assertIn("characters", long["warning"])
+        fine = json.loads(self.cli("record", "atlas", "R", "--title", "Today showed each result under its decision", "--value", "v"))
+        self.assertNotIn("warning", fine)
+        self.assertIn("D-001: the title opens with", self.cli("check"))
+
     def test_needs_last_one_day(self):
         self.cli("record", "atlas", "N", "--title", "Access today", "--owner", "Ana")
         needs = self.root / "atlas" / "needs.md"
@@ -357,3 +372,4 @@ class RecordTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
