@@ -2,7 +2,7 @@
 // Components subscribe with `useApp(selector)`; every write goes through `window.hub` (the CLI).
 import { useSyncExternalStore } from 'react'
 import type { AnnotateInput, HubInfo, ReportEvent, Settings, SnapshotEvent } from '@shared/ipc'
-import type { ReportSize, ReportState, WorkspaceSnapshot } from '@shared/workspace'
+import type { ReportSize, ReportState, UsageSummary, WorkspaceSnapshot } from '@shared/workspace'
 import type { Snapshot } from '@shared/model'
 import { projectColor, rgbIntToHex } from '../domain/colors'
 import type { HubLocation } from '../domain/location'
@@ -49,6 +49,8 @@ interface AppState {
   expanded: ReadonlySet<string>
   /** Grows when Claude writes new prompt descriptions; open sessions reload on it. */
   descriptions: number
+  /** What the app spent on Claude on its own. */
+  usage: UsageSummary | null
 }
 
 const initialRoute: Route = { name: 'activity' }
@@ -72,6 +74,7 @@ let state: AppState = {
   settings: null,
   expanded: new Set(loadJsonArray('hub.sidebar.expanded')),
   descriptions: 0,
+  usage: null,
 }
 
 function loadJsonArray(key: string): string[] {
@@ -215,6 +218,8 @@ export async function init(): Promise<void> {
   window.hub.onSnapshot(applyEvent)
   window.hub.onWorkspace((workspace) => set({ workspace }))
   window.hub.onReport(applyReport)
+  window.hub.onUsage((usage) => set({ usage }))
+  void window.hub.usage().then((usage) => set({ usage }))
   window.hub.onDescriptions(() => set({ descriptions: state.descriptions + 1 }))
   const settings = await window.hub.getSettings()
   // Without folders there is no session activity to show yet: start on the hub's Today instead.

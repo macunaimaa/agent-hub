@@ -1,6 +1,6 @@
 // Typed contract between the renderer and the main process. The preload exposes `HubApi` as `window.hub`.
 import type { AnnotationTarget, Snapshot } from './model'
-import type { ReportSize, ReportState, SessionDetail, WorkspaceSnapshot } from './workspace'
+import type { ReportSize, ReportState, SessionDetail, UsageSummary, WorkspaceSnapshot } from './workspace'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -32,6 +32,8 @@ export interface Settings {
   reportModel: string
   /** Empty finds `claude` on the login shell's PATH. */
   claudePath: string
+  /** US dollars a day the app may spend on its own (daily reports, prompt titles); 0 means no cap. */
+  dailyCapUsd: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -42,6 +44,7 @@ export const DEFAULT_SETTINGS: Settings = {
   reportSize: 'medium',
   reportModel: 'sonnet',
   claudePath: '',
+  dailyCapUsd: 0.5,
 }
 
 export interface ReportEvent {
@@ -107,6 +110,9 @@ export interface HubApi {
   onReport(listener: (event: ReportEvent) => void): () => void
   /** Fires when new prompt descriptions arrive, so open sessions load again. */
   onDescriptions(listener: () => void): () => void
+  /** Tokens and dollars the app spent on Claude, today, this week and in all. */
+  usage(): Promise<UsageSummary>
+  onUsage(listener: (summary: UsageSummary) => void): () => void
 }
 
 export type AppCommand = 'search' | 'activity' | 'overview' | 'today' | 'settings'
@@ -139,6 +145,8 @@ export const CHANNEL = {
   ensureReport: 'hub:ensure-report',
   reportEvent: 'hub:report-event',
   descriptionsEvent: 'hub:descriptions-event',
+  usage: 'hub:usage',
+  usageEvent: 'hub:usage-event',
 } as const
 
 /** Scheme served by the main process: HTML pages from the hub dir, read-only, inside a sandboxed iframe. */

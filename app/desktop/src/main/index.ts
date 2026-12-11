@@ -20,6 +20,7 @@ import { Thumbnails } from './thumbnails'
 import { keepZoom, zoom } from './zoom'
 import { PromptDescriptions } from './describe'
 import { Reports } from './reports'
+import { UsageLedger } from './usage'
 import { SessionStore } from './sessions'
 import { buildWorkspace } from './workspace'
 import { detail } from './transcript'
@@ -38,6 +39,7 @@ let mainWindow: BrowserWindow | null = null
 let sessions: SessionStore
 let reports: Reports
 let briefs: PromptDescriptions
+let ledger: UsageLedger
 const brief = (prompt: string) => briefs.get(prompt)
 let workspace: WorkspaceSnapshot = { generated: '', groups: [], ready: false, scanned: 0, total: 0 }
 let workspaceTimer: NodeJS.Timeout | null = null
@@ -298,8 +300,9 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNEL.ensureReport, (_e, project: string) => {
     const folder = folderProject(project)
-    if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions())
+    if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions(), settings.dailyCapUsd)
   })
+  ipcMain.handle(CHANNEL.usage, () => ledger.summary(settings.dailyCapUsd))
 
   service.subscribe((event: SnapshotEvent) => broadcast(CHANNEL.snapshot, event))
 }
@@ -325,15 +328,23 @@ void app.whenReady().then(() => {
   applyContentSecurityPolicy()
   buildMenu()
   sessions = new SessionStore(join(app.getPath('userData'), 'sessions-cache.json'), scheduleWorkspace)
+  ledger = new UsageLedger(join(app.getPath('userData'), 'usage.jsonl'), () => broadcast(CHANNEL.usageEvent, ledger.summary(settings.dailyCapUsd)))
   reports = new Reports(
+    ledger,
     join(app.getPath('userData'), 'reports'),
     (project, state) => broadcast(CHANNEL.reportEvent, { project, state }),
     scheduleWorkspace,
   )
-  briefs = new PromptDescriptions(join(app.getPath('userData'), 'prompt-descriptions.json'), () => settings.claudePath, () => {
-    broadcast(CHANNEL.descriptionsEvent, null)
-    scheduleWorkspace()
-  })
+  briefs = new PromptDescriptions(
+    join(app.getPath('userData'), 'prompt-descriptions.json'),
+    () => settings.claudePath,
+    () => {
+      broadcast(CHANNEL.descriptionsEvent, null)
+      scheduleWorkspace()
+    },
+    ledger,
+    () => ledger.allowsAutomatic(settings.dailyCapUsd),
+  )
   registerIpc()
   service.start()
   sessions.start()

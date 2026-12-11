@@ -92,6 +92,41 @@ export interface Report {
   generated: string
   text: string
   model: string
+  /** What writing it cost (absent on reports written before costs were kept). */
+  usage?: UsageEntry
+}
+
+/** One Claude call the app made on its own behalf. */
+export interface UsageEntry {
+  time: string
+  kind: 'report' | 'titles'
+  model: string
+  project: string
+  /** New input tokens, cache writes included. */
+  inputTokens: number
+  outputTokens: number
+  /** Input tokens read from the prompt cache (about a tenth of the price). */
+  cacheTokens: number
+  costUsd: number
+  ms: number
+}
+
+export interface UsageTotals {
+  calls: number
+  inputTokens: number
+  outputTokens: number
+  cacheTokens: number
+  costUsd: number
+}
+
+export interface UsageSummary {
+  today: UsageTotals
+  week: UsageTotals
+  all: UsageTotals
+  byKind: Partial<Record<UsageEntry['kind'], UsageTotals>>
+  /** Daily cap on automatic calls in US dollars; 0 means none. */
+  capUsd: number
+  recent: UsageEntry[]
 }
 
 export type ReportState =

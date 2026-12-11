@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { FolderProject, Report, ReportSize, ReportState } from '@shared/workspace'
 import { askClaude, run } from './claude'
 import type { SessionStore } from './sessions'
+import type { UsageLedger } from './usage'
 import { localDay } from './transcript'
 
 const SIZE_GUIDE: Record<ReportSize, string> = {
@@ -26,41 +27,50 @@ const today = () => localDay(new Date().toISOString())
 
 const clip = (text: string, limit: number) => (text.length > limit ? text.slice(0, limit) + '…' : text)
 
-function sessionsContext(project: FolderProject, store: SessionStore): string {
-  const since = new Date(Date.now() - 7 * 86400_000).toISOString()
-  const recent = project.sessions.filter((s) => s.ended >= since)
-  const chosen = (recent.length >= 3 ? recent : project.sessions.slice(0, 5)).slice(0, 14)
-  let budget = 70_000
+/** Characters of session text each size may send (about 4 per token). */
+const CONTEXT_BUDGET: Record<ReportSize, number> = { short: 14_000, medium: 28_000, long: 56_000 }
+
+/**
+ * The sessions a report reads. After a recent report, only what happened since it: the previous report carries
+ * the rest, so a daily report reads one day of work instead of seven.
+ */
+function sessionsContext(project: FolderProject, store: SessionStore, size: ReportSize, since: string): string {
+  const chosen = project.sessions.filter((s) => s.ended > since).slice(0, 14)
+  let budget = CONTEXT_BUDGET[size]
   const parts: string[] = []
   for (const summary of chosen) {
     const state = store.get(summary.file)
     if (!state) continue
-    const turns = state.turns.length > 12 ? [...state.turns.slice(0, 3), ...state.turns.slice(-9)] : state.turns
+    const fresh = state.turns.filter((t) => t.end > since)
+    const turns = fresh.length > 10 ? [...fresh.slice(0, 2), ...fresh.slice(-8)] : fresh
     const lines = [
       `### Session ${summary.id}`,
       `title: ${summary.title}`,
-      `when: ${summary.started} → ${summary.ended} · ${summary.prompts} prompts · ${summary.actions} actions · branch ${summary.branch || '-'}`,
-      `files changed: ${summary.files.slice(0, 15).join(', ') || 'none'}`,
-      ...turns.map((t) => `- [${t.time.slice(0, 16)}] owner: ${clip(t.prompt.replace(/\s+/g, ' '), 400)}\n  agent: ${clip(t.reply.replace(/\s+/g, ' '), 500)}`),
+      `when: ${summary.started.slice(0, 16)} → ${summary.ended.slice(0, 16)} · ${summary.prompts} prompts · branch ${summary.branch || '-'}`,
+      `files changed: ${summary.files.slice(0, 12).join(', ') || 'none'}`,
+      ...turns.map((t) => `- [${t.time.slice(0, 16)}] owner: ${clip(t.prompt.replace(/\s+/g, ' '), 300)}\n  agent: ${clip(t.reply.replace(/\s+/g, ' '), 400)}`),
     ]
     const block = lines.join('\n')
-    if (block.length > budget) break
+    if (block.length > budget) {
+      if (parts.length === 0) parts.push(block.slice(0, budget))
+      break
+    }
     budget -= block.length
     parts.push(block)
   }
   return parts.join('\n\n')
 }
 
-async function gitLog(path: string): Promise<string> {
+async function gitLog(path: string, since: string): Promise<string> {
   if (!existsSync(join(path, '.git'))) return ''
   try {
-    return clip(await run('git', ['log', '--since=7 days ago', '--date=short', '--pretty=%ad %h %s', '-n', '40'], { cwd: path, timeout: 8000 }), 6000)
+    return clip(await run('git', ['log', `--since=${since}`, '--date=short', '--pretty=%ad %h %s', '-n', '40'], { cwd: path, timeout: 8000 }), 4000)
   } catch {
     return ''
   }
 }
 
-function buildPrompt(project: FolderProject, size: ReportSize, sessions: string, git: string, now: string): string {
+function buildPrompt(project: FolderProject, size: ReportSize, sessions: string, git: string, now: string, previous: Report | null): string {
   return `You write the daily status report of one software project for its owner, who opens a dashboard and wants to know, in plain text, what is happening.
 
 Project: ${project.name} (${project.path})
@@ -79,10 +89,13 @@ Also write one line (at most 14 words, verb first, in the same language) describ
 
 Answer with JSON only, no code fence: {"report": "<markdown>", "sessions": {"<session id>": "<one line>"}}
 
+## Previous report${previous ? ` (${previous.day}; the sessions below are only those since it — carry forward what is still true)` : ''}
+${previous ? previous.text : '(none)'}
+
 ## Hub NOW (the agents' own status note)
 ${now || '(none)'}
 
-## Commits, last 7 days
+## Commits since the previous report (or the last 7 days)
 ${git || '(none)'}
 
 ## Claude Code sessions
@@ -112,11 +125,15 @@ export interface ReportOptions {
   claudePath: string
 }
 
+/** A report older than this is not built on: the next one reads the full week again. */
+const CARRY_DAYS = 7
+
 export class Reports {
   private states = new Map<string, ReportState>()
   private descriptions: Record<string, string>
 
   constructor(
+    private readonly ledger: UsageLedger,
     private readonly dir: string,
     private readonly onChange: (project: string, state: ReportState) => void,
     private readonly onDescriptions: () => void,
@@ -156,11 +173,16 @@ export class Reports {
     this.onChange(project, state)
   }
 
-  /** The first opening of an active project on a new day writes that day's report. */
-  ensureToday(project: FolderProject, store: SessionStore, hubDir: string, size: ReportSize, options: ReportOptions): void {
+  /**
+   * The first opening of an active project on a new day writes that day's report, unless nothing happened since
+   * the last one (it would say the same thing) or today's cap on automatic spending is reached.
+   */
+  ensureToday(project: FolderProject, store: SessionStore, hubDir: string, size: ReportSize, options: ReportOptions, capUsd: number): void {
     const state = this.state(project.path)
     if (state.kind === 'running' || state.kind === 'error' || state.report?.day === today()) return
-    if (project.sessions.length === 0) return
+    const last = project.sessions[0]
+    if (!last || (state.report && last.ended <= state.report.generated)) return
+    if (!this.ledger.allowsAutomatic(capUsd)) return
     void this.generate(project, store, hubDir, size, options)
   }
 
@@ -169,12 +191,24 @@ export class Reports {
     if (previous.kind === 'running') return
     this.set(project.path, { kind: 'running', report: previous.report, size })
     try {
-      const sessions = sessionsContext(project, store)
-      const now = project.hubProject ? clip(readText(join(hubDir, project.hubProject, 'NOW.md')), 3000) : ''
-      const prompt = buildPrompt(project, size, sessions, await gitLog(project.path), now)
-      const raw = await askClaude(prompt, options.model || 'sonnet', options.claudePath)
+      const weekAgo = new Date(Date.now() - CARRY_DAYS * 86400_000).toISOString()
+      const base = previous.report && previous.report.generated > weekAgo ? previous.report : null
+      const since = base?.generated ?? weekAgo
+      const sessions = sessionsContext(project, store, size, since)
+      const now = project.hubProject ? clip(readText(join(hubDir, project.hubProject, 'NOW.md')), 2000) : ''
+      const prompt = buildPrompt(project, size, sessions, await gitLog(project.path, since), now, base)
+      const model = options.model || 'sonnet'
+      const { text: raw, usage } = await askClaude(prompt, { model, claudePath: options.claudePath, kind: 'report', project: project.path }, this.ledger)
       const answer = parseAnswer(raw)
-      const report: Report = { project: project.path, day: today(), size, generated: new Date().toISOString(), text: answer.report, model: options.model || 'sonnet' }
+      const report: Report = {
+        project: project.path,
+        day: today(),
+        size,
+        generated: new Date().toISOString(),
+        text: answer.report,
+        model,
+        usage,
+      }
       const folder = this.folder(project.path)
       mkdirSync(folder, { recursive: true })
       writeFileSync(join(folder, `${report.day}.json`), JSON.stringify(report, null, 2))

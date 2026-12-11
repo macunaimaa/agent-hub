@@ -9,7 +9,7 @@ const file = () => join(app.getPath('userData'), 'settings.json')
 export function loadSettings(): Settings {
   try {
     const raw = JSON.parse(readFileSync(file(), 'utf8')) as Partial<Settings>
-    return { ...DEFAULT_SETTINGS, ...raw, workspaceRoots: Array.isArray(raw.workspaceRoots) ? raw.workspaceRoots.filter((r) => typeof r === 'string') : [] }
+    return { ...DEFAULT_SETTINGS, ...raw, workspaceRoots: Array.isArray(raw.workspaceRoots) ? raw.workspaceRoots.filter((r) => typeof r === 'string') : [], dailyCapUsd: typeof raw.dailyCapUsd === 'number' ? raw.dailyCapUsd : DEFAULT_SETTINGS.dailyCapUsd }
   } catch {
     return { ...DEFAULT_SETTINGS }
   }

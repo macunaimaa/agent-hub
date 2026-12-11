@@ -10,6 +10,7 @@ import type { FolderProject, WorkspaceGroup } from '@shared/workspace'
 import { allThreads, isUnread } from '../domain/threads'
 import { plural, relative, todayKey } from '../domain/format'
 import { isRunning } from '../domain/sessions'
+import { money, totalsLine } from '../domain/usage'
 import {
   activate,
   addWorkspaceRoot,
@@ -93,6 +94,7 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
         </VStack>
       </ScrollableArea>
 
+      <UsageMeter />
       <Divider />
       <HStack gap={1} align="center" className="ah-side-foot">
         <button type="button" className="ah-utility ah-grow" onClick={() => navigate({ name: 'conversations' })}>
@@ -103,6 +105,36 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
         <IconButton variant="ghost" size="sm" label="Reload" tooltip="Reload" isLoading={loading} icon={<Icon icon={I.RefreshCw} size="sm" />} onClick={() => void reload()} />
       </HStack>
     </VStack>
+  )
+}
+
+/** What the app itself spent on Claude today, against the daily cap that pauses its automatic calls. */
+function UsageMeter() {
+  const usage = useApp((s) => s.usage)
+  if (!usage || usage.all.calls === 0) return null
+  const spent = usage.today.costUsd
+  const cap = usage.capUsd
+  const capped = cap > 0 && spent >= cap
+  return (
+    <div
+      className="ah-usage"
+      data-capped={capped || undefined}
+      title={`Today: ${totalsLine(usage.today)}\nThis week: ${totalsLine(usage.week)}\nSettings has the details and the cap.`}
+    >
+      <div className="ah-usage-line">
+        <span className="ah-grow">App spend today</span>
+        <span>
+          {money(spent)}
+          {cap > 0 && ` of ${money(cap)}`}
+        </span>
+      </div>
+      {cap > 0 && (
+        <div className="ah-usage-bar">
+          <span style={{ width: `${Math.min(100, (spent / cap) * 100)}%` }} />
+        </div>
+      )}
+      {capped && <div className="ah-usage-note">Automatic reports and titles paused until tomorrow</div>}
+    </div>
   )
 }
 

@@ -9,6 +9,7 @@ import type { Settings } from '@shared/ipc'
 import type { ReportSize } from '@shared/workspace'
 import { Selector } from '@astryxdesign/core/Selector'
 import { Switch } from '@astryxdesign/core/Switch'
+import { totalsLine } from '../domain/usage'
 import { PROJECT_PALETTE, hexToRgbInt, projectColor, rgbIntToHex } from '../domain/colors'
 import { addWorkspaceRoot, reload, saveSettings, setAppearance, useApp } from '../state/store'
 
@@ -64,6 +65,44 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
         </HStack>
       </VStack>
     </Dialog>
+  )
+}
+
+/** What the app spent on Claude by itself, and the cap that stops its automatic calls for the day. */
+function UsageSection({ settings, onChange }: { settings: Settings; onChange: (settings: Settings) => void }) {
+  const usage = useApp((s) => s.usage)
+  const [cap, setCap] = useState(String(settings.dailyCapUsd))
+  return (
+    <VStack gap={2}>
+      <Text size="sm" weight="semibold">
+        Claude spending by this app
+      </Text>
+      <Text size="sm" color="secondary">
+        Daily reports and prompt titles call Claude Code on your plan. Your own sessions are not counted here.
+      </Text>
+      {usage && (
+        <dl className="ah-usage-table">
+          <dt>Today</dt>
+          <dd>{totalsLine(usage.today)}</dd>
+          <dt>Last 7 days</dt>
+          <dd>{totalsLine(usage.week)}</dd>
+          <dt>Reports</dt>
+          <dd>{usage.byKind.report ? totalsLine(usage.byKind.report) : 'no calls'}</dd>
+          <dt>Prompt titles</dt>
+          <dd>{usage.byKind.titles ? totalsLine(usage.byKind.titles) : 'no calls'}</dd>
+        </dl>
+      )}
+      <TextInput
+        label="Daily cap in US dollars"
+        description="Once reached, automatic reports and titles wait until tomorrow; the Write report button still works. 0 means no cap."
+        value={cap}
+        onChange={(value) => {
+          setCap(value)
+          const number = Number(value.replace(',', '.'))
+          if (Number.isFinite(number) && number >= 0) onChange({ ...settings, dailyCapUsd: number })
+        }}
+      />
+    </VStack>
   )
 }
 
@@ -139,6 +178,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             onChange={(claudePath) => setSettings({ ...settings, claudePath })}
           />
         </VStack>
+
+        <UsageSection settings={settings} onChange={setSettings} />
 
         <VStack gap={3}>
           <Text size="sm" weight="semibold">

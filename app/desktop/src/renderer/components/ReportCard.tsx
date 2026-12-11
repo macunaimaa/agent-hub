@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { ReportSize } from '@shared/workspace'
 import { dayHeader, formatTime, todayKey } from '../domain/format'
 import { generateReport, loadReport, saveSettings, useApp } from '../state/store'
+import { money, tokens } from '../domain/usage'
 import { Prose } from './Prose'
 
 const SIZES: { value: ReportSize; label: string }[] = [
@@ -32,7 +33,14 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
             {running
               ? `Claude is writing a ${state.size} report…`
               : report
-                ? `${report.day === today ? 'Today' : dayHeader(report.day, today)} at ${formatTime(report.generated)} · ${report.size} · ${report.model}`
+                ? [
+                    `${report.day === today ? 'Today' : dayHeader(report.day, today)} at ${formatTime(report.generated)}`,
+                    report.size,
+                    report.model,
+                    report.usage && `${tokens(report.usage.inputTokens + report.usage.outputTokens)} tokens · ${money(report.usage.costUsd)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : hasSessions
                   ? 'No report yet.'
                   : 'No Claude sessions in this folder yet.'}

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { CHANNEL, type AppCommand, type HubApi, type ReportEvent, type SnapshotEvent } from '@shared/ipc'
-import type { WorkspaceSnapshot } from '@shared/workspace'
+import type { UsageSummary, WorkspaceSnapshot } from '@shared/workspace'
 
 const invoke = <T>(channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args) as Promise<T>
 
@@ -37,6 +37,8 @@ const api: HubApi = {
   generateReport: (project, size) => invoke(CHANNEL.generateReport, project, size),
   ensureReport: (project) => invoke(CHANNEL.ensureReport, project),
   onReport: (listener) => subscribe<ReportEvent>(CHANNEL.reportEvent, listener),
+  usage: () => invoke(CHANNEL.usage),
+  onUsage: (listener) => subscribe<UsageSummary>(CHANNEL.usageEvent, listener),
   onDescriptions: (listener) => subscribe<null>(CHANNEL.descriptionsEvent, () => listener()),
 }
 
