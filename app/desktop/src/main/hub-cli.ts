@@ -105,11 +105,6 @@ export class HubCli {
     return parseSnapshot(await this.run(['snapshot']))
   }
 
-  async answer(gid: string, text: string): Promise<void> {
-    // `hub answer` joins its arguments as plain text; it never parses options after the id.
-    await this.run(['answer', gid, text])
-  }
-
   async annotate(input: AnnotateInput): Promise<void> {
     const { project, type, text, target } = input
     const args = ['annotate', project, '--type', type]

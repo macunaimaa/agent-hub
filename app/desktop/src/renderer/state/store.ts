@@ -351,16 +351,6 @@ export function openLocation(location: HubLocation): void {
 
 // ---- writes -----------------------------------------------------------------------------------------
 
-export async function answerQuestion(gid: string, text: string): Promise<boolean> {
-  const result = await window.hub.answer(gid, text)
-  if (!result.ok) {
-    set({ error: result.error })
-    return false
-  }
-  set({ error: null })
-  return true
-}
-
 async function write(work: () => Promise<{ ok: true; value: unknown } | { ok: false; error: string }>): Promise<boolean> {
   const result = await work()
   set({ error: result.ok ? null : result.error })

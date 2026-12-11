@@ -79,8 +79,6 @@ export interface HubApi {
   onSnapshot(listener: (event: SnapshotEvent) => void): () => void
   reload(): Promise<void>
   annotate(input: AnnotateInput): Promise<Result<null>>
-  /** The owner's answer to an open question (`hub answer`). */
-  answer(gid: string, text: string): Promise<Result<null>>
   reply(project: string, threadId: string, text: string): Promise<Result<null>>
   promote(project: string, threadId: string): Promise<Result<null>>
   archive(project: string, threadId: string): Promise<Result<null>>
@@ -125,7 +123,6 @@ export const CHANNEL = {
   snapshot: 'hub:snapshot',
   reload: 'hub:reload',
   annotate: 'hub:annotate',
-  answer: 'hub:answer',
   reply: 'hub:reply',
   promote: 'hub:promote',
   archive: 'hub:archive',

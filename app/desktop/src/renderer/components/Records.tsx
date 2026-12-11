@@ -1,11 +1,10 @@
-import { Button } from '@astryxdesign/core/Button'
 import { useState } from 'react'
-import type { Item, Pending, Project } from '@shared/model'
+import type { Item, Project } from '@shared/model'
 import { newestDecisions, resultsOn, splitRecent, type DayRecords } from '../domain/decided'
 import { plural } from '../domain/format'
 import { decisionBadges, newestFirst, type DecisionBlock } from '../domain/outcomes'
 import { summaryOf, whyMissing } from '../domain/records'
-import { answerQuestion, navigate, useApp } from '../state/store'
+import { navigate } from '../state/store'
 import { Prose } from './Prose'
 import { Node } from './Tree'
 
@@ -108,56 +107,5 @@ function ResultNode({ project, result, level, step }: { project: Project; result
       </button>
       {value && <Prose text={value} size="sm" className="ah-record-result-value" />}
     </div>
-  )
-}
-
-/** The questions only the owner can answer, answered right here. */
-export function QuestionsNode({ questions }: { questions: Pending[] }) {
-  if (questions.length === 0) return null
-  return (
-    <section className="ah-section">
-      <Node title={`${plural(questions.length, 'question waits', 'questions wait')} for your answer`} line={questions.map((q) => q.title).slice(0, 2).join('; ')} defaultOpen>
-        {questions.map((question) => (
-          <QuestionNode key={question.gid} question={question} />
-        ))}
-      </Node>
-    </section>
-  )
-}
-
-function QuestionNode({ question }: { question: Pending }) {
-  const [text, setText] = useState('')
-  const [sending, setSending] = useState(false)
-  const name = useApp((s) => s.appearances[question.project]?.name ?? question.project)
-  return (
-    <Node level={1} title={question.title} line={[name, question.deadline && `answer by ${question.deadline}`].filter(Boolean).join(' · ')}>
-      {question.assumption && (
-        <p className="ah-record-why">
-          <span className="ah-reply-label">Until you answer, the agent assumes</span>
-          {question.assumption}
-        </p>
-      )}
-      {question.fallback && (
-        <p className="ah-record-why">
-          <span className="ah-reply-label">If nobody answers</span>
-          {question.fallback}
-        </p>
-      )}
-      <form
-        className="ah-answer"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (!text.trim()) return
-          setSending(true)
-          void answerQuestion(question.gid, text.trim()).then((ok) => {
-            setSending(false)
-            if (ok) setText('')
-          })
-        }}
-      >
-        <textarea className="ah-answer-input" aria-label={`Answer to ${question.title}`} placeholder="Your answer" value={text} onChange={(e) => setText(e.target.value)} rows={2} />
-        <Button type="submit" size="sm" variant="primary" label="Send answer" isLoading={sending} isDisabled={!text.trim()} />
-      </form>
-    </Node>
   )
 }

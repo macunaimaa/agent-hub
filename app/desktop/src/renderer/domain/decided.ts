@@ -36,8 +36,6 @@ export function resultsOn(block: DecisionBlock, day: string): Item[] {
   return dayOf(block.decision) === day ? block.results : block.results.filter((r) => dayOf(r) === day)
 }
 
-/** Open questions the owner has to answer, newest first. */
-export const openQuestions = (snapshot: Snapshot | null) => (snapshot?.needsYou ?? []).filter((p) => p.kind === 'question' && !p.answer)
 
 /** Decisions newest first (by date, then by number). */
 export const newestDecisions = (blocks: DecisionBlock[]): DecisionBlock[] => [...blocks].sort((a, b) => newestFirst(a.decision, b.decision))

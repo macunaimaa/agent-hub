@@ -34,7 +34,7 @@ import {
 } from '../domain/records'
 import { recordIds } from '../domain/turn'
 import { threadsFor, isUnread } from '../domain/threads'
-import { activate, colorOf, displayName, navigate, openLocation, showActivity, useApp } from '../state/store'
+import { activate, colorOf, displayName, navigate, openLocation, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { Inline } from '../components/Inline'
 import { Outcome } from '../components/Outcome'
@@ -58,7 +58,6 @@ import {
 export function ProjectView({ project, selectedId, selectedTurn, onAppearance }: { project: Project; selectedId: string | undefined; selectedTurn: number | undefined; onAppearance: (project: string) => void }) {
   const name = useApp((s) => displayName(s, project.name))
   const active = useApp((s) => s.snapshot?.active === project.name)
-  const waiting = useApp((s) => s.snapshot?.needsYou.filter((p) => p.project === project.name).length ?? 0)
   const [kind, setKind] = useState<ItemKind | null>(null)
   const [query, setQuery] = useState('')
   const today = todayKey()
@@ -146,7 +145,7 @@ export function ProjectView({ project, selectedId, selectedTurn, onAppearance }:
           <StatusBarsLegend trailing={`last ${bars.length} days`} />
         </VStack>
 
-        <NowCard project={project} waiting={waiting} />
+        <NowCard project={project} />
 
         <VStack gap={3} className="ah-pt-7">
           <HStack gap={3} align="center">
@@ -204,7 +203,7 @@ function KindChip({ kind, title, count, selected, onClick }: { kind?: ItemKind; 
   )
 }
 
-function NowCard({ project, waiting }: { project: Project; waiting: number }) {
+function NowCard({ project }: { project: Project }) {
   const color = useApp((s) => colorOf(s, project.name))
   const [open, setOpen] = useState(false)
   const value = (key: string) => {
@@ -214,7 +213,7 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
   const next = value('next step')
   const blockerRaw = value('blocked by')
   const blocker = blockerRaw.toLowerCase() === 'nothing' || blockerRaw.toLowerCase() === 'nada' ? '' : blockerRaw
-  if (!next && !blocker && waiting === 0 && !value('goal')) return null
+  if (!next && !blocker && !value('goal')) return null
   const line = (glyph: React.ComponentType<React.SVGProps<SVGSVGElement>>, label: string, text: string, danger = false) => (
     <HStack gap={2} align="start" className={danger ? 'ah-expired' : undefined}>
       <Icon icon={glyph} size="sm" color={danger ? 'inherit' : 'secondary'} />
@@ -228,11 +227,6 @@ function NowCard({ project, waiting }: { project: Project; waiting: number }) {
     <div className="ah-pt-4">
       <Card padding={4} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: color }}>
         <VStack gap={3}>
-          {waiting > 0 && (
-            <HStack>
-              <Button variant="secondary" size="sm" label={`${plural(waiting, 'question waits', 'questions wait')} for you`} icon={<Icon icon={I.ArrowRight} size="sm" />} onClick={() => showActivity()} />
-            </HStack>
-          )}
           {next && line(I.ArrowRight, 'Next step', next)}
           {blocker && line(I.Hand, 'Blocked by', blocker, true)}
           <Collapsible isOpen={open} onOpenChange={setOpen} defaultIsOpen={false} chevronPosition="start" trigger={<Text size="sm">See full state</Text>}>

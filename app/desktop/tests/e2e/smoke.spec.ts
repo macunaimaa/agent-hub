@@ -30,15 +30,6 @@ test('opens on Activity, which asks for the projects folder first', async () => 
   await expect(page.getByRole('button', { name: 'Add a folder of projects…' })).toBeVisible()
 })
 
-test('Activity lists the open question, and the answer goes through `hub answer`', async () => {
-  const questions = page.locator('.ah-node', { hasText: 'question waits for your answer' }).first()
-  await expect(questions).toContainText('When do we revisit the cache?')
-  await page.locator('.ah-node[data-level="1"] .ah-node-head', { hasText: 'When do we revisit the cache?' }).click()
-  await page.getByLabel('Answer to When do we revisit the cache?').fill('After the March traffic study.')
-  await page.getByRole('button', { name: 'Send answer' }).click()
-  await expect.poll(() => readFileSync(join(work, 'hub/atlas/questions.md'), 'utf8')).toContain('After the March traffic study.')
-})
-
 test('a hub project without a folder opens its decisions, and Escape puts focus back', async () => {
   await page.locator('.ah-tree-main', { hasText: 'Other hub projects' }).click()
   await page.locator('.ah-hub-row', { hasText: 'atlas' }).first().click()

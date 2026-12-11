@@ -172,7 +172,7 @@ export interface HeatCell {
 }
 
 /** Weeks of days (Sunday first), ending with the week of `today`; levels split the busy days in quarters. */
-export function heatmap(counts: Map<string, number>, today: string, weeks = 26): HeatCell[][] {
+export function heatmap(counts: Map<string, number>, today: string, weeks = 52): HeatCell[][] {
   const end = parseDay(today) ?? new Date()
   const start = new Date(end)
   start.setDate(end.getDate() - end.getDay() - (weeks - 1) * 7)

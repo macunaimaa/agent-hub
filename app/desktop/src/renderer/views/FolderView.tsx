@@ -6,10 +6,10 @@ import { dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, dayLine, heatmap, promptCounts } from '../domain/sessions'
 import { displayName, identityKey, navigate, useApp } from '../state/store'
 import * as I from '../components/icons'
-import { DecidedNode, QuestionsNode } from '../components/Records'
+import { DecidedNode } from '../components/Records'
 import { ReportCard } from '../components/ReportCard'
 import { ProjectCode } from '../components/Primitives'
-import { hubProjectOf, openQuestions, recordsByDay } from '../domain/decided'
+import { hubProjectOf, recordsByDay } from '../domain/decided'
 import { SessionNode } from '../components/SessionTree'
 import { Heatmap, Node } from '../components/Tree'
 
@@ -30,7 +30,6 @@ export function FolderView({
   const snapshot = useApp((s) => s.snapshot)
   const hub = hubProjectOf(snapshot, project)
   const records = useMemo(() => (hub ? recordsByDay(hub) : undefined), [hub])
-  const questions = openQuestions(snapshot).filter((q) => q.project === hub?.name)
   const today = todayKey()
   const [day, setDay] = useState<string | undefined>()
   const days = useMemo(() => activityDays([project], () => records), [project, records])
@@ -78,8 +77,6 @@ export function FolderView({
           <Button size="sm" variant="ghost" label="Name and color" isIconOnly tooltip="Name and color" icon={<Icon icon={I.Palette} size="sm" />} onClick={() => onAppearance(key)} />
           <Button size="sm" variant="ghost" label="Open folder" icon={<Icon icon={I.FolderOpen} size="sm" />} onClick={() => void window.hub.showInFolder(project.path)} />
         </header>
-
-        <QuestionsNode questions={questions} />
 
         <ReportCard project={project.path} hasSessions={project.sessions.length > 0} />
 

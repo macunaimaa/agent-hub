@@ -16,7 +16,6 @@ const api: HubApi = {
   onSnapshot: (listener) => subscribe<SnapshotEvent>(CHANNEL.snapshot, listener),
   reload: () => invoke(CHANNEL.reload),
   annotate: (input) => invoke(CHANNEL.annotate, input),
-  answer: (gid, text) => invoke(CHANNEL.answer, gid, text),
   reply: (project, threadId, text) => invoke(CHANNEL.reply, project, threadId, text),
   promote: (project, threadId) => invoke(CHANNEL.promote, project, threadId),
   archive: (project, threadId) => invoke(CHANNEL.archive, project, threadId),

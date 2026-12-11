@@ -6,7 +6,6 @@ import { HStack } from '@astryxdesign/core/HStack'
 import { Icon } from '@astryxdesign/core/Icon'
 import { IconButton } from '@astryxdesign/core/IconButton'
 import { Text } from '@astryxdesign/core/Text'
-import { TextArea } from '@astryxdesign/core/TextArea'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useRef, useState } from 'react'
 import type { Item, Project } from '@shared/model'
@@ -21,7 +20,7 @@ import {
 } from '../domain/records'
 import { recordIds } from '../domain/turn'
 import { projectThreads, threadsFor } from '../domain/threads'
-import { answerQuestion, openLocation, useApp } from '../state/store'
+import { openLocation, useApp } from '../state/store'
 import { Inline } from './Inline'
 import { Outcome } from './Outcome'
 import { Prose } from './Prose'
@@ -99,7 +98,6 @@ export function Inspector({ project, itemId, turn, onClose }: { project: Project
           {item ? (
             <>
               <ItemHeader project={project} item={item} />
-              {item.kind === 'question' && item.done !== true && <AnswerBox item={item} />}
               {item.kind !== 'viz' && <ItemFields project={project} item={item} turn={turn} />}
             </>
           ) : (
@@ -192,45 +190,6 @@ function LabeledSection({ glyph, title, children }: { glyph: React.ComponentType
       </HStack>
       {children}
     </VStack>
-  )
-}
-
-/** An open question: the owner answers here, and the agent applies the answer and closes it next session. */
-function AnswerBox({ item }: { item: Item }) {
-  const [text, setText] = useState(item.answer)
-  const [sending, setSending] = useState(false)
-  const send = async () => {
-    if (!text.trim()) return
-    setSending(true)
-    await answerQuestion(item.gid, text.trim())
-    setSending(false)
-  }
-  return (
-    <Card padding={4} className="ah-card ah-card-bar" style={{ ['--ah-bar' as string]: 'var(--color-border-pink)' }}>
-      <VStack gap={2}>
-        <Text size="base" weight="bold">
-          Your answer
-        </Text>
-        <Text size="sm" className="ah-soft">
-          {item.answer
-            ? 'The agent applies it in the next conversation and closes the question. You can change it until then.'
-            : 'Answer here. The agent applies it in the next conversation and closes the question.'}
-        </Text>
-        <TextArea
-          label="Your answer"
-          isLabelHidden
-          value={text}
-          onChange={setText}
-          placeholder="Write your answer"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send()
-          }}
-        />
-        <HStack>
-          <Button variant="primary" label={item.answer ? 'Update answer' : 'Send answer'} icon={<Icon icon={I.Send} size="sm" />} isLoading={sending} isDisabled={!text.trim() || text.trim() === item.answer} onClick={() => void send()} />
-        </HStack>
-      </VStack>
-    </Card>
   )
 }
 

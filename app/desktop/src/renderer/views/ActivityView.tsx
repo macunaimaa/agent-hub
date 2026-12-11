@@ -2,12 +2,12 @@ import { Button } from '@astryxdesign/core/Button'
 import { useMemo } from 'react'
 import type { Project, Snapshot } from '@shared/model'
 import type { FolderProject } from '@shared/workspace'
-import { hubProjectOf, openQuestions, recordsByDay, type DayRecords } from '../domain/decided'
+import { hubProjectOf, recordsByDay, type DayRecords } from '../domain/decided'
 import { dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, allProjects, dayLine, describeSession, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
 import { money } from '../domain/usage'
 import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp, identityKey } from '../state/store'
-import { DecidedNode, QuestionsNode } from '../components/Records'
+import { DecidedNode } from '../components/Records'
 import { SessionNode } from '../components/SessionTree'
 import { ProjectCode } from '../components/Primitives'
 import { Heatmap, LiveDot, Node } from '../components/Tree'
@@ -28,7 +28,7 @@ export function ActivityView({ day }: { day?: string | undefined }) {
   const shown = day ? days.filter((d) => d.day === day) : days.slice(0, 14)
   const todayDay = byDay.get(today)
 
-  if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0} questions={<QuestionsNode questions={openQuestions(snapshot)} />} />
+  if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0}  />
 
   return (
     <div className="ah-scroll">
@@ -43,8 +43,6 @@ export function ActivityView({ day }: { day?: string | undefined }) {
         </header>
 
         <JustAdded projects={projects} />
-
-        <QuestionsNode questions={openQuestions(snapshot)} />
 
         {open.length > 0 && (
           <section className="ah-section">
@@ -159,7 +157,7 @@ function WorkingDot({ sessions }: { sessions: FolderProject['sessions'] }) {
 }
 
 /** The first screen of a new install: one folder to choose, and what the app will do with it. */
-function FirstFolder({ capUsd, questions }: { capUsd: number; questions: React.ReactNode }) {
+function FirstFolder({ capUsd }: { capUsd: number }) {
   return (
     <div className="ah-scroll">
       <div className="ah-column ah-t-page">
@@ -170,7 +168,6 @@ function FirstFolder({ capUsd, questions }: { capUsd: number; questions: React.R
         <div className="ah-pt-4">
           <Button variant="primary" label="Add a folder of projects…" onClick={() => void addWorkspaceRoot()} />
         </div>
-        {questions}
         <section className="ah-section">
           <h2 className="ah-section-title">What the app does with it</h2>
           <ul className="ah-onboard-list">

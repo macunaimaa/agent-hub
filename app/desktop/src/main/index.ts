@@ -218,12 +218,6 @@ function registerIpc(): void {
       return null
     })
   ipcMain.handle(CHANNEL.annotate, (_e, input: AnnotateInput) => write(() => cli.annotate(input)))
-  ipcMain.handle(CHANNEL.answer, (_e, gid: string, text: string) =>
-    write(async () => {
-      if (!/^[\w.][\w.-]*\/Q-\d+$/.test(gid)) throw new Error(`Not a question id: ${gid}`)
-      await cli.answer(gid, text)
-    }),
-  )
   ipcMain.handle(CHANNEL.reply, (_e, project: string, id: string, text: string) => write(() => cli.reply(project, id, text)))
   ipcMain.handle(CHANNEL.promote, (_e, project: string, id: string) => write(() => cli.promote(project, id)))
   ipcMain.handle(CHANNEL.archive, (_e, project: string, id: string) => write(() => cli.archive(project, id)))
