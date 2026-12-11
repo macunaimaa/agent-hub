@@ -7,7 +7,7 @@ import { ACTION_LABEL, describeActions, describeSession, groupActions, LIVE_LABE
 import * as I from './icons'
 import { useApp } from '../state/store'
 import { Prose } from './Prose'
-import { Node } from './Tree'
+import { Node, StepMarker } from './Tree'
 
 const details = new Map<string, SessionDetail>()
 
@@ -75,7 +75,7 @@ export function SessionNode({
       <p className="ah-session-facts">
         {[timeRange(session), session.branch && `branch ${session.branch}`, session.description && describeSession(session)].filter(Boolean).join(' · ')}
       </p>
-      {detail ? <Prompts detail={detail} level={level + 1} focusTurn={focusTurn} /> : <Spinner size="sm" label="Reading the session" />}
+      {detail ? <Prompts detail={detail} level={level + 1} focusTurn={focusTurn} working={live === 'working'} /> : <Spinner size="sm" label="Reading the session" />}
       {session.pages.length > 0 && <Pages pages={session.pages} base={session.cwd} level={level + 1} />}
     </Node>
   )
@@ -93,7 +93,7 @@ function Pages({ pages, base, level }: { pages: string[]; base: string; level: n
   )
 }
 
-function Prompts({ detail, level, focusTurn }: { detail: SessionDetail; level: number; focusTurn?: number | undefined }) {
+function Prompts({ detail, level, focusTurn, working }: { detail: SessionDetail; level: number; focusTurn?: number | undefined; working: boolean }) {
   const [all, setAll] = useState(false)
   const hidden = all || (focusTurn !== undefined && focusTurn < detail.turns.length - 12) ? 0 : Math.max(0, detail.turns.length - 12)
   const turns = detail.turns.slice(hidden)
@@ -112,7 +112,7 @@ function Prompts({ detail, level, focusTurn }: { detail: SessionDetail; level: n
         </button>
       )}
       {turns.map((turn, i) => (
-        <PromptNode key={`${hidden + i}:${focusTurn}`} id={`turn:${detail.file}:${hidden + i}`} turn={turn} base={detail.cwd} level={level} open={hidden + i === target} last={hidden + i === detail.turns.length - 1} />
+        <PromptNode key={`${hidden + i}:${focusTurn}`} id={`turn:${detail.file}:${hidden + i}`} turn={turn} base={detail.cwd} level={level} open={hidden + i === target} last={hidden + i === detail.turns.length - 1} step={hidden + i + 1} working={working} />
       ))}
     </div>
   )
@@ -122,7 +122,7 @@ function Prompts({ detail, level, focusTurn }: { detail: SessionDetail; level: n
  * One prompt, read the way the owner thinks of it: what they asked, what Claude answered, which files changed.
  * Commands, reads and other tool calls wait one level down, under Details.
  */
-function PromptNode({ id, turn, base, level, open, last }: { id: string; turn: DescribedTurn; base: string; level: number; open: boolean; last: boolean }) {
+function PromptNode({ id, turn, base, level, open, last, step, working }: { id: string; turn: DescribedTurn; base: string; level: number; open: boolean; last: boolean; step: number; working: boolean }) {
   // The few words Claude wrote about the prompt; its first line only until they arrive.
   const title = turn.brief || firstLine(turn.prompt)
   const files = turn.files.map((f) => shortPath(f, base))
@@ -133,7 +133,7 @@ function PromptNode({ id, turn, base, level, open, last }: { id: string; turn: D
     files.length ? `changed ${plural(files.length, 'file', 'files')}` : turn.reply ? 'answered' : last ? 'no answer yet' : 'no written answer',
   ]
   return (
-    <Node id={id} level={level} title={title || '(empty prompt)'} line={line.filter(Boolean).join(' · ')} defaultOpen={open}>
+    <Node id={id} level={level} kind="step" lead={<StepMarker n={step} current={last} live={last && working} />} title={title || '(empty prompt)'} line={line.filter(Boolean).join(' · ')} defaultOpen={open}>
       {(turn.brief || turn.prompt.length > title.length) && (
         <div className="ah-prompt">
           <span className="ah-reply-label">{turn.handoff ? 'You asked (in a handoff from another agent)' : 'You asked'}</span>

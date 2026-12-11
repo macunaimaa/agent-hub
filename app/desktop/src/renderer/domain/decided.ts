@@ -2,7 +2,7 @@
 // that answer no decision. Activity and the folder page show these beside the sessions of the same day.
 import type { Item, Project, Snapshot } from '@shared/model'
 import type { FolderProject } from '@shared/workspace'
-import { outcomesFor, type DecisionBlock } from './outcomes'
+import { newestFirst, outcomesFor, type DecisionBlock } from './outcomes'
 
 export interface DayRecords {
   /** Decisions made or answered that day. */
@@ -38,3 +38,12 @@ export function resultsOn(block: DecisionBlock, day: string): Item[] {
 
 /** Open questions the owner has to answer, newest first. */
 export const openQuestions = (snapshot: Snapshot | null) => (snapshot?.needsYou ?? []).filter((p) => p.kind === 'question' && !p.answer)
+
+/** Decisions newest first (by date, then by number). */
+export const newestDecisions = (blocks: DecisionBlock[]): DecisionBlock[] => [...blocks].sort((a, b) => newestFirst(a.decision, b.decision))
+
+/** The first `limit` of a newest-first list, and how many stay behind "View more" until `all` is set. */
+export function splitRecent<T>(items: T[], limit: number, all: boolean): { shown: T[]; hidden: number } {
+  if (all || items.length <= limit) return { shown: items, hidden: 0 }
+  return { shown: items.slice(0, limit), hidden: items.length - limit }
+}

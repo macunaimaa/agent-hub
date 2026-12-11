@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FolderProject } from '@shared/workspace'
 import { dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, dayLine, heatmap, promptCounts } from '../domain/sessions'
-import { navigate, useApp } from '../state/store'
+import { displayName, identityKey, navigate, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { DecidedNode, QuestionsNode } from '../components/Records'
 import { ReportCard } from '../components/ReportCard'
@@ -13,7 +13,19 @@ import { SessionNode } from '../components/SessionTree'
 import { Heatmap, Node } from '../components/Tree'
 
 /** One folder project: its report, how busy each day was, then day → session → prompt → action. */
-export function FolderView({ project, session, turn }: { project: FolderProject; session?: string | undefined; turn?: number | undefined }) {
+export function FolderView({
+  project,
+  session,
+  turn,
+  onAppearance,
+}: {
+  project: FolderProject
+  session?: string | undefined
+  turn?: number | undefined
+  onAppearance: (key: string) => void
+}) {
+  const key = identityKey(project)
+  const name = useApp((s) => displayName(s, key))
   const snapshot = useApp((s) => s.snapshot)
   const hub = hubProjectOf(snapshot, project)
   const records = useMemo(() => (hub ? recordsByDay(hub) : undefined), [hub])
@@ -42,7 +54,10 @@ export function FolderView({ project, session, turn }: { project: FolderProject;
         <header className="ah-t-head ah-folder-head">
           <div className="ah-grow">
             <p className="ah-folder-group">{project.group}</p>
-            <h1 className="ah-t-title">{project.name}</h1>
+            <h1 className="ah-t-title ah-identity-title">
+              <span className="ah-identity-swatch ah-identity-swatch-lg" aria-hidden />
+              {name}
+            </h1>
             <p className="ah-t-sub">
               {last
                 ? `${plural(project.sessions.length, 'session', 'sessions')} · last activity ${relative(last.ended)}${last.branch ? ` on ${last.branch}` : ''}`
@@ -59,6 +74,7 @@ export function FolderView({ project, session, turn }: { project: FolderProject;
               onClick={() => navigate({ name: 'project', project: hub.name })}
             />
           )}
+          <Button size="sm" variant="ghost" label="Name and color" isIconOnly tooltip="Name and color" icon={<Icon icon={I.Palette} size="sm" />} onClick={() => onAppearance(key)} />
           <Button size="sm" variant="ghost" label="Open folder" icon={<Icon icon={I.FolderOpen} size="sm" />} onClick={() => void window.hub.showInFolder(project.path)} />
         </header>
 

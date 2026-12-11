@@ -132,23 +132,28 @@ function assignNumbers(snapshot: Snapshot): void {
 }
 
 export function setAppearance(project: string, name: string, rgb: number | undefined): void {
-  const current = state.appearances[project]
-  if (!current) return
+  // Folder projects have no P-number; they get 0 the first time their look is set.
+  const current = state.appearances[project] ?? { number: 0 }
   const label = name.trim()
   const next: Appearance = { number: current.number }
-  if (label && label !== project) next.name = label
+  if (label && label !== defaultName(project)) next.name = label
   if (rgb !== undefined) next.rgb = rgb
   const appearances = { ...state.appearances, [project]: next }
   localStorage.setItem(appearanceKey(), JSON.stringify(appearances))
   set({ appearances })
 }
 
-export const nameIn = (appearances: Record<string, Appearance>, project: string): string => appearances[project]?.name ?? project
+/** A key is a hub project name, or a folder's path for folders with no hub project: its name is the last part. */
+export const defaultName = (key: string): string => (/[\\/]/.test(key) ? key.split(/[\\/]/).filter(Boolean).pop()! : key)
+export const nameIn = (appearances: Record<string, Appearance>, project: string): string => appearances[project]?.name ?? defaultName(project)
 export const displayName = (s: AppState, project: string): string => nameIn(s.appearances, project)
 export const colorOf = (s: AppState, project: string): string => {
   const rgb = s.appearances[project]?.rgb
-  return rgb === undefined ? projectColor(project) : rgbIntToHex(rgb)
+  return rgb === undefined ? projectColor(defaultName(project)) : rgbIntToHex(rgb)
 }
+
+/** The key a folder's name and color live under: its hub project's, so both pages share one identity. */
+export const identityKey = (folder: { path: string; hubProject: string | null }): string => folder.hubProject ?? folder.path
 export const projectTag = (s: AppState, project: string): string => {
   const a = s.appearances[project]
   return a ? `P${a.number} · ${a.name ?? project}` : project

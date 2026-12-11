@@ -6,7 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, init, openLocation, openFolder, replaceRoute, routeProject, showActivity, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, displayName, identityKey, init, openLocation, openFolder, replaceRoute, routeProject, showActivity, useApp, type Route } from './state/store'
 import { allProjects } from './domain/sessions'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
@@ -47,8 +47,12 @@ export function App() {
 
   const projectName = routeProject(route)
   const workspace = useApp((s) => s.workspace)
-  const colorOverride = useApp((s) => (projectName ? colorOf(s, projectName) : undefined))
-  const theme = useMemo(() => projectTheme(searching ? null : projectName, searching ? undefined : colorOverride), [projectName, colorOverride, searching])
+  // The open project's identity: a hub project's name, or a folder's (its hub project's when linked).
+  const folder = route.name === 'folder' ? allProjects(workspace).find((p) => p.path === route.path) : undefined
+  const identity = folder ? identityKey(folder) : projectName
+  const identityName = useApp((s) => (identity ? displayName(s, identity) : null))
+  const colorOverride = useApp((s) => (identity ? colorOf(s, identity) : undefined))
+  const theme = useMemo(() => projectTheme(searching ? null : identity, searching ? undefined : colorOverride), [identity, colorOverride, searching])
 
   const folderPath = route.name === 'folder' ? route.path : null
   const results = useMemo(
@@ -150,7 +154,7 @@ export function App() {
     if (route.name === 'activity') return <ActivityView day={route.day} />
     if (route.name === 'folder') {
       const folder = allProjects(workspace).find((p) => p.path === route.path)
-      return folder ? <FolderView project={folder} session={route.session} turn={route.turn} /> : <ActivityView />
+      return folder ? <FolderView project={folder} session={route.session} turn={route.turn} onAppearance={setAppearanceFor} /> : <ActivityView />
     }
     if (!snapshot) {
       if (error || (info && !info.installed)) return <WelcomeView info={info} error={error} />
@@ -185,6 +189,12 @@ export function App() {
             <Text size="lg" weight="semibold" color="secondary" className="ah-titlebar-text">
               Agent Hub
             </Text>
+            {identityName && !searching && (
+              <span className="ah-titlebar-project">
+                <span className="ah-identity-dot" />
+                {identityName}
+              </span>
+            )}
           </div>
           <div className="ah-shell" data-inspector={inspector ? '' : undefined}>
             <Sidebar onAppearance={setAppearanceFor} onSearch={beginSearch} />

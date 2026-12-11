@@ -11,12 +11,12 @@ import { Selector } from '@astryxdesign/core/Selector'
 import { Switch } from '@astryxdesign/core/Switch'
 import { totalsLine } from '../domain/usage'
 import { PROJECT_PALETTE, hexToRgbInt, projectColor, rgbIntToHex } from '../domain/colors'
-import { addWorkspaceRoot, reload, saveSettings, setAppearance, useApp } from '../state/store'
+import { addWorkspaceRoot, defaultName, reload, saveSettings, setAppearance, useApp } from '../state/store'
 
 export function AppearanceDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const appearance = useApp((s) => s.appearances[project])
-  const [name, setName] = useState(appearance?.name ?? project)
-  const [color, setColor] = useState(appearance?.rgb === undefined ? projectColor(project) : rgbIntToHex(appearance.rgb))
+  const [name, setName] = useState(appearance?.name ?? defaultName(project))
+  const [color, setColor] = useState(appearance?.rgb === undefined ? projectColor(defaultName(project)) : rgbIntToHex(appearance.rgb))
   const [custom, setCustom] = useState(appearance?.rgb !== undefined)
   return (
     <Dialog isOpen onOpenChange={(open) => !open && onClose()} width={440} purpose="form">
@@ -47,8 +47,8 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
             variant="ghost"
             label="Restore default"
             onClick={() => {
-              setName(project)
-              setColor(projectColor(project))
+              setName(defaultName(project))
+              setColor(projectColor(defaultName(project)))
               setCustom(false)
             }}
           />

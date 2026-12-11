@@ -1,0 +1,32 @@
+/* Decisions, results and the order things happened: the indicators that guide the eye in the activity tree. */
+
+/* ---- decisions: kind chip, state pills, node accent ------------------------------------------- */
+.ah-node[data-kind='decisions'] > .ah-node-head { border-left: 2px solid var(--ah-accent); border-radius: 0 6px 6px 0; padding-left: 8px; background: color-mix(in srgb, var(--ah-accent) 5%, transparent); }
+.ah-node[data-kind='decisions'] > .ah-node-head .ah-node-title { color: var(--ah-accent); }
+.ah-chip { flex: none; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 18px; font-variant-numeric: tabular-nums; color: var(--ah-accent); background: color-mix(in srgb, var(--ah-accent) 12%, transparent); }
+.ah-pills { display: inline-flex; gap: 4px; }
+.ah-pill { padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 500; line-height: 18px; border: 1px solid var(--ah-hairline); color: var(--color-text-secondary); }
+.ah-pill[data-tone='accepted'] { color: var(--ah-green); border-color: color-mix(in srgb, var(--ah-green) 40%, transparent); background: color-mix(in srgb, var(--ah-green) 8%, transparent); }
+.ah-pill[data-tone='proposed'] { color: var(--ah-accent); border-color: color-mix(in srgb, var(--ah-accent) 40%, transparent); background: color-mix(in srgb, var(--ah-accent) 8%, transparent); }
+.ah-pill[data-tone='open'] { color: var(--ah-amber); border-color: color-mix(in srgb, var(--ah-amber) 45%, transparent); background: color-mix(in srgb, var(--ah-amber) 8%, transparent); }
+.ah-pill[data-tone='superseded'] { text-decoration: line-through; }
+.ah-view-more { align-self: flex-start; margin: 2px 0 4px 2px; }
+
+/* ---- sequence: numbered steps on a thin rail ---------------------------------------------------- */
+.ah-step { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1px solid var(--ah-hairline); background: var(--color-background-body); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); position: relative; z-index: 1; }
+.ah-step[data-current] { background: var(--ah-accent); border-color: var(--ah-accent); color: #fff; }
+.ah-step[data-live] { animation: ah-step-pulse 2s ease-out infinite; }
+@keyframes ah-step-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ah-accent) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+.ah-step-small { width: 16px; height: 16px; margin-top: 0; font-size: 10px; }
+.ah-node[data-kind='step'] > .ah-node-head .ah-node-chevron { order: 5; }
+.ah-node[data-kind='step'] > .ah-node-head .ah-node-meta { order: 6; }
+.ah-node[data-kind='step']::before { content: ''; position: absolute; left: 10px; top: 0; bottom: 0; width: 1px; background: var(--ah-hairline); }
+.ah-node[data-kind='step']:first-child::before, .ah-prompts > .ah-more + .ah-node[data-kind='step']::before { top: 17px; }
+.ah-node[data-kind='step']:last-child::before { bottom: auto; height: 17px; }
+.ah-node[data-kind='step']:only-child::before { display: none; }
+.ah-node[data-kind='step'] > .ah-node-body { margin-left: 24px; border-left: 0; }
+.ah-record-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.ah-record-result .ah-step { align-self: flex-start; }
+.ah-record-result-value { flex-basis: 100%; }
+
+@media (prefers-reduced-motion: reduce) { .ah-step[data-live] { animation: none; } }

@@ -28,7 +28,7 @@ export interface Outcomes {
   attached: Set<string>
 }
 
-const newestFirst = (a: Item, b: Item) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id, undefined, { numeric: true })
+export const newestFirst = (a: Item, b: Item) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id, undefined, { numeric: true })
 
 export function outcomesFor(project: Project): Outcomes {
   const blocks = new Map<string, DecisionBlock>()
@@ -77,4 +77,14 @@ export function dayIn(project: Project, today: string): DayInProject {
     loose: project.items.filter((i) => i.kind === 'result' && i.date === today && !attached.has(i.id)).sort(newestFirst),
     needs: project.items.filter((i) => i.kind === 'need' && i.date === today && i.done !== true),
   }
+}
+
+export type BadgeTone = 'proposed' | 'accepted' | 'superseded' | 'open' | 'neutral'
+
+/** The pills shown on a decision: its own state, plus "no result yet" while nothing answers it (a superseded one expects none). */
+export function decisionBadges(state: string, results: number): { label: string; tone: BadgeTone }[] {
+  const tone: BadgeTone = state.startsWith('superseded') ? 'superseded' : state === 'proposed' ? 'proposed' : state === 'accepted' ? 'accepted' : 'neutral'
+  const badges: { label: string; tone: BadgeTone }[] = [{ label: state.startsWith('superseded') ? 'superseded' : state, tone }]
+  if (results === 0 && tone !== 'superseded') badges.push({ label: 'no result yet', tone: 'open' })
+  return badges
 }

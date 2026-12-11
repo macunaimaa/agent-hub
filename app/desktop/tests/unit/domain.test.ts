@@ -252,3 +252,19 @@ describe('layers from a commit-style entry', () => {
   })
 })
 
+
+import { splitRecent } from '@/domain/decided'
+import { decisionBadges } from '@/domain/outcomes'
+
+describe('record indicators', () => {
+  it('keeps the newest three and counts the rest', () => {
+    expect(splitRecent([1, 2, 3, 4, 5], 3, false)).toEqual({ shown: [1, 2, 3], hidden: 2 })
+    expect(splitRecent([1, 2, 3, 4, 5], 3, true)).toEqual({ shown: [1, 2, 3, 4, 5], hidden: 0 })
+    expect(splitRecent([1, 2], 3, false).hidden).toBe(0)
+  })
+  it('adds "no result yet" only to decisions that expect a result', () => {
+    expect(decisionBadges('accepted', 0).map((b) => b.label)).toEqual(['accepted', 'no result yet'])
+    expect(decisionBadges('proposed', 2).map((b) => b.label)).toEqual(['proposed'])
+    expect(decisionBadges('superseded by D-002', 0)).toEqual([{ label: 'superseded', tone: 'superseded' }])
+  })
+})

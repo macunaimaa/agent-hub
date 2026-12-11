@@ -17,6 +17,7 @@ import {
   addWorkspaceRoot,
   colorOf,
   displayName,
+  identityKey,
   navigate,
   openFolder,
   reload,
@@ -65,7 +66,7 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
       <ScrollableArea label="Folders and projects" axis="block" paddingInline={2} className="ah-projects-scroll">
         <VStack gap={0.5}>
           {workspace?.groups.map((group) => (
-            <GroupRow key={group.root} group={group} open={expanded.has('group:' + group.root)} selectedPath={route.name === 'folder' ? route.path : null} />
+            <GroupRow key={group.root} group={group} open={expanded.has('group:' + group.root)} selectedPath={route.name === 'folder' ? route.path : null} onAppearance={onAppearance} />
           ))}
           {workspace && workspace.groups.length === 0 && (
             <button type="button" className="ah-side-empty" onClick={() => void addWorkspaceRoot()}>
@@ -159,6 +160,7 @@ function TreeRow({
   meta,
   selected,
   live,
+  color,
   depth = 0,
 }: {
   open?: boolean
@@ -170,10 +172,12 @@ function TreeRow({
   meta?: string
   selected?: boolean
   live?: LiveState | undefined
+  /** The project's identity color: a small swatch before its name. */
+  color?: string
   depth?: number
 }) {
   return (
-    <div className="ah-tree-row" data-selected={selected || undefined} data-depth={depth}>
+    <div className="ah-tree-row" data-selected={selected || undefined} data-depth={depth} style={color ? { ['--ah-project' as string]: color } : undefined}>
       {onToggle ? (
         <button type="button" className="ah-tree-chevron" aria-expanded={open} aria-label={open ? `Close ${title}` : `Open ${title}`} onClick={onToggle}>
           <I.ChevronRight size={12} />
@@ -184,6 +188,7 @@ function TreeRow({
       <button type="button" className="ah-tree-main" onClick={onClick} title={line ? `${title} — ${line}` : title}>
         <span className="ah-tree-title">
           {icon}
+          {color && !live && <span className="ah-identity-swatch" aria-hidden />}
           {live && <LiveDot state={live} />}
           <span className="ah-ellipsis ah-grow">{title}</span>
           {meta && <span className="ah-tree-meta">{meta}</span>}
@@ -194,7 +199,7 @@ function TreeRow({
   )
 }
 
-function GroupRow({ group, open, selectedPath }: { group: WorkspaceGroup; open: boolean; selectedPath: string | null }) {
+function GroupRow({ group, open, selectedPath, onAppearance }: { group: WorkspaceGroup; open: boolean; selectedPath: string | null; onAppearance: (key: string) => void }) {
   const today = todayKey()
   const active = group.projects.filter((p) => p.sessions.length > 0).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity))
   const quiet = group.projects.filter((p) => p.sessions.length === 0)
@@ -214,22 +219,25 @@ function GroupRow({ group, open, selectedPath }: { group: WorkspaceGroup; open: 
       {open && (
         <div className="ah-side-children">
           {active.map((project) => (
-            <FolderRow key={project.path} project={project} selected={selectedPath === project.path} />
+            <FolderRow key={project.path} project={project} selected={selectedPath === project.path} onAppearance={onAppearance} />
           ))}
           {quiet.length > 0 && (
             <button type="button" className="ah-side-more" onClick={() => toggleExpanded('quiet:' + group.root)}>
               {quietOpen ? 'Hide' : 'Show'} {plural(quiet.length, 'folder', 'folders')} without sessions
             </button>
           )}
-          {quietOpen && quiet.map((project) => <FolderRow key={project.path} project={project} selected={selectedPath === project.path} />)}
+          {quietOpen && quiet.map((project) => <FolderRow key={project.path} project={project} selected={selectedPath === project.path} onAppearance={onAppearance} />)}
         </div>
       )}
     </>
   )
 }
 
-function FolderRow({ project, selected }: { project: FolderProject; selected: boolean }) {
+function FolderRow({ project, selected, onAppearance }: { project: FolderProject; selected: boolean; onAppearance: (key: string) => void }) {
   const open = useApp((s) => s.expanded.has('project:' + project.path))
+  const key = identityKey(project)
+  const name = useApp((s) => displayName(s, key))
+  const color = useApp((s) => colorOf(s, key))
   const route = useApp((s) => s.route)
   const last = project.sessions[0]
   const workspace = useApp((s) => s.workspace)
@@ -238,6 +246,14 @@ function FolderRow({ project, selected }: { project: FolderProject; selected: bo
   const openSession = route.name === 'folder' && route.path === project.path ? route.session : undefined
   return (
     <>
+      <ContextMenu
+        label={`${name} options`}
+        menuWidth={220}
+        items={[
+          { label: 'Name and color…', icon: <Icon icon={I.Palette} size="sm" />, onClick: () => onAppearance(key) },
+          { label: 'Open folder', icon: <Icon icon={I.FolderOpen} size="sm" />, onClick: () => void window.hub.showInFolder(project.path) },
+        ]}
+      >
       <TreeRow
         depth={1}
         open={open}
@@ -245,12 +261,14 @@ function FolderRow({ project, selected }: { project: FolderProject; selected: bo
         onClick={() => openFolder(project.path)}
         selected={selected && !openSession}
         live={running}
-        title={project.name}
+        color={color}
+        title={name}
         line={last ? last.title : 'no sessions'}
         meta={last ? shortRelative(last.ended) : undefined}
       />
+      </ContextMenu>
       {open && (
-        <div className="ah-side-children" data-depth={2}>
+        <div className="ah-side-children" data-depth={2} style={{ ['--ah-project' as string]: color }}>
           {project.sessions.slice(0, 3).map((session, i) => (
             <TreeRow
               key={session.file}

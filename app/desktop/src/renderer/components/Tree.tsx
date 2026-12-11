@@ -17,6 +17,8 @@ export function Node({
   defaultOpen = false,
   level = 0,
   live,
+  lead,
+  kind,
   children,
   id,
 }: {
@@ -29,6 +31,10 @@ export function Node({
   level?: number
   /** The session's Claude Code process is open: working, or waiting for the owner. */
   live?: LiveState | undefined
+  /** A marker drawn before the chevron (a step number). */
+  lead?: ReactNode
+  /** Styles the node as a kind of record (decisions, decision, step). */
+  kind?: 'decisions' | 'decision' | 'step'
   children?: ReactNode
   id?: string
 }) {
@@ -39,8 +45,9 @@ export function Node({
     if (open === undefined) setOwn(!isOpen)
   }
   return (
-    <div className="ah-node" data-level={level} data-open={isOpen || undefined} data-node={id}>
+    <div className="ah-node" data-level={level} data-open={isOpen || undefined} data-node={id} data-kind={kind}>
       <button type="button" className="ah-node-head" aria-expanded={isOpen} onClick={toggle}>
+        {lead}
         <I.ChevronRight size={13} className="ah-node-chevron" />
         <span className="ah-node-text">
           <span className="ah-node-title">
@@ -53,6 +60,15 @@ export function Node({
       </button>
       {isOpen && children && <div className="ah-node-body">{children}</div>}
     </div>
+  )
+}
+
+/** A numbered step in an ordered list; the latest is filled, and pulses while Claude is still working on it. */
+export function StepMarker({ n, current, live }: { n: number; current?: boolean; live?: boolean }) {
+  return (
+    <span className="ah-step" data-current={current || undefined} data-live={live || undefined} aria-label={`Step ${n}${live ? ', in progress' : ''}`}>
+      {n}
+    </span>
   )
 }
 

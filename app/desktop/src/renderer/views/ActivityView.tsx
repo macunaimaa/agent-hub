@@ -129,6 +129,7 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
           title={
             <>
               {entry.project.name}
+              <WorkingDot sessions={entry.sessions} />
               <span className="ah-node-group">{entry.project.group}</span>
             </>
           }
@@ -147,6 +148,12 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
       ))}
     </Node>
   )
+}
+
+/** A pulsing dot on a project's row while one of its sessions is working. */
+function WorkingDot({ sessions }: { sessions: FolderProject['sessions'] }) {
+  const working = useApp((s) => sessions.some((x) => s.workspace?.live[x.id] === 'working'))
+  return working ? <LiveDot state="working" /> : null
 }
 
 /** The first screen of a new install: one folder to choose, and what the app will do with it. */
