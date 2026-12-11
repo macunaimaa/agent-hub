@@ -4,7 +4,8 @@ import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { Fragment } from 'react'
 import type { SearchResult } from '../domain/search'
-import { fold, formatDay } from '../domain/format'
+import type { SessionHit } from '@shared/workspace'
+import { dayKey, fold, formatDay, formatTime, plural } from '../domain/format'
 import { nameIn, useApp } from '../state/store'
 import * as I from '../components/icons'
 import { EmptyHint, ProjectCode } from '../components/Primitives'
@@ -33,28 +34,74 @@ function highlight(text: string, query: string) {
   return out
 }
 
-export function SearchView({ results, query, selected, onOpen }: { results: SearchResult[]; query: string; selected: number; onOpen: (result: SearchResult) => void }) {
+export function SearchView({
+  results,
+  sessionHits,
+  query,
+  selected,
+  onOpen,
+  onOpenHit,
+}: {
+  results: SearchResult[]
+  sessionHits: SessionHit[]
+  query: string
+  selected: number
+  onOpen: (result: SearchResult) => void
+  onOpenHit: (hit: SessionHit) => void
+}) {
   const appearances = useApp((s) => s.appearances)
   const name = (project: string) => nameIn(appearances, project)
   if (query.trim() === '') {
-    return <EmptyHint glyph={I.Search} title="Search the hub" message="Records, sessions, steps, fields and answers, across every project." />
+    return <EmptyHint glyph={I.Search} title="Search" message="Your prompts and Claude's answers in every folder, and the hub's records." />
   }
-  if (results.length === 0) {
+  if (results.length === 0 && sessionHits.length === 0) {
     return <EmptyHint glyph={I.Search} title="No results" message="Try fewer words, or search all projects." />
   }
   return (
     <div className="ah-scroll">
       <VStack gap={1.5} className="ah-column ah-pt-4 ah-pb-10">
         <Text size="sm" color="secondary">
-          {results.length} {results.length === 1 ? 'result' : 'results'}
+          {plural(results.length + sessionHits.length, 'result', 'results')}
         </Text>
+        {sessionHits.length > 0 && (
+          <h2 className="ah-section-title ah-search-group">
+            Claude Code sessions · {sessionHits.length}
+          </h2>
+        )}
+        {sessionHits.map((hit, i) => (
+          <button
+            key={`${hit.file}:${hit.turn}`}
+            type="button"
+            className="ah-need-row ah-hit-row"
+            data-focused={i === selected || undefined}
+            data-search-row={i}
+            onClick={() => onOpenHit(hit)}
+          >
+            <VStack gap={0.5} className="ah-grow ah-min0 ah-start">
+              <HStack gap={2} align="center" wrap="wrap">
+                <Text size="base" weight="semibold" className="ah-clamp-1">
+                  {hit.sessionTitle}
+                </Text>
+                <Badge variant="neutral" label={hit.field === 'prompt' ? 'your prompt' : "Claude's answer"} />
+                <span className="ah-grow" />
+                <Text size="xsm" color="secondary">
+                  {hit.projectName} · {formatDay(dayKey(new Date(hit.time)))} {formatTime(hit.time)}
+                </Text>
+              </HStack>
+              <Text size="sm" className="ah-soft ah-clamp-2">
+                {highlight(hit.snippet, query)}
+              </Text>
+            </VStack>
+          </button>
+        ))}
+        {sessionHits.length > 0 && results.length > 0 && <h2 className="ah-section-title ah-search-group">Hub records · {results.length}</h2>}
         {results.map((result, index) => (
           <button
             key={`${result.location.project}/${result.location.itemId}/${result.location.turn ?? ''}`}
             type="button"
             className="ah-need-row"
-            data-focused={index === selected || undefined}
-            data-search-row={index}
+            data-focused={sessionHits.length + index === selected || undefined}
+            data-search-row={sessionHits.length + index}
             onClick={() => onOpen(result)}
           >
             <ProjectCode project={result.location.project} />

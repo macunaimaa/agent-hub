@@ -9,7 +9,8 @@ import type { Project } from '@shared/model'
 import type { FolderProject, WorkspaceGroup } from '@shared/workspace'
 import { allThreads, isUnread } from '../domain/threads'
 import { plural, relative, todayKey } from '../domain/format'
-import { isRunning } from '../domain/sessions'
+import { LIVE_LABEL, liveState } from '../domain/sessions'
+import type { LiveState } from '@shared/workspace'
 import { money, totalsLine } from '../domain/usage'
 import {
   activate,
@@ -27,6 +28,7 @@ import {
 } from '../state/store'
 import * as I from './icons'
 import { ProjectCode } from './Primitives'
+import { LiveDot } from './Tree'
 
 /**
  * Navigation as a tree that stays closed until asked: a folder shows one line about itself; opening it lists its
@@ -169,7 +171,7 @@ function TreeRow({
   line?: string
   meta?: string
   selected?: boolean
-  live?: boolean
+  live?: LiveState | undefined
   depth?: number
 }) {
   return (
@@ -184,7 +186,7 @@ function TreeRow({
       <button type="button" className="ah-tree-main" onClick={onClick} title={line ? `${title} — ${line}` : title}>
         <span className="ah-tree-title">
           {icon}
-          {live && <span className="ah-live-dot" aria-label="Running now" />}
+          {live && <LiveDot state={live} />}
           <span className="ah-ellipsis ah-grow">{title}</span>
           {meta && <span className="ah-tree-meta">{meta}</span>}
         </span>
@@ -232,7 +234,9 @@ function FolderRow({ project, selected }: { project: FolderProject; selected: bo
   const open = useApp((s) => s.expanded.has('project:' + project.path))
   const route = useApp((s) => s.route)
   const last = project.sessions[0]
-  const running = project.sessions.some((s) => isRunning(s))
+  const workspace = useApp((s) => s.workspace)
+  const states = project.sessions.map((s) => liveState(workspace, s))
+  const running: LiveState | undefined = states.includes('working') ? 'working' : states.includes('waiting') ? 'waiting' : undefined
   const openSession = route.name === 'folder' && route.path === project.path ? route.session : undefined
   return (
     <>
@@ -249,16 +253,16 @@ function FolderRow({ project, selected }: { project: FolderProject; selected: bo
       />
       {open && (
         <div className="ah-side-children" data-depth={2}>
-          {project.sessions.slice(0, 3).map((session) => (
+          {project.sessions.slice(0, 3).map((session, i) => (
             <TreeRow
               key={session.file}
               depth={2}
               onClick={() => openFolder(project.path, session.file)}
               selected={openSession === session.file}
-              live={isRunning(session)}
+              live={states[i]}
               title={session.title}
               line={session.description || undefined}
-              meta={shortRelative(session.ended)}
+              meta={states[i] ? LIVE_LABEL[states[i]] : shortRelative(session.ended)}
             />
           ))}
           {project.sessions.length > 3 && (

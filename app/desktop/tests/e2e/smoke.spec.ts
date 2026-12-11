@@ -25,7 +25,13 @@ test.afterAll(async () => {
   rmSync(work, { recursive: true, force: true })
 })
 
-test('opens on Today with each decision and its results, nothing to approve', async () => {
+test('opens on Activity, which asks for the projects folder first', async () => {
+  await expect(page.getByRole('heading', { level: 1, name: 'Start with your projects folder' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add a folder of projects…' })).toBeVisible()
+})
+
+test('Today shows each decision and its results, nothing to approve', async () => {
+  await page.locator('.ah-today-entry').click()
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible()
   const row = page.locator('[data-entry="atlas/D-003"]').first()
   await expect(row).toContainText('15-minute cache validity at peak hours')
@@ -65,10 +71,11 @@ test('writes a comment on the record through `hub annotate`', async () => {
 })
 
 test('searches the whole hub and opens a result', async () => {
-  await page.getByPlaceholder('Search the hub').fill('latency map')
+  await page.getByPlaceholder('Search prompts, answers and records').fill('latency map')
   await expect(page.getByText(/\d+ results?/)).toBeVisible()
   await page.locator('[data-search-row="0"]').click()
-  await expect(page.getByPlaceholder('Search the hub')).toHaveValue('')
+  await expect(page.locator('[data-search-row]')).toHaveCount(0)
+  await expect(page.getByPlaceholder('Search prompts, answers and records')).toHaveValue('latency map')
 })
 
 test('T switches home from Today to the Overview', async () => {

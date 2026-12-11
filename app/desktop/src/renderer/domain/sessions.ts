@@ -1,5 +1,5 @@
 // Plain-text descriptions of Claude Code sessions, and the day-by-day rollups the Activity and folder views show.
-import type { Action, FolderProject, SessionSummary, WorkspaceSnapshot } from '@shared/workspace'
+import type { Action, FolderProject, LiveState, SessionSummary, WorkspaceSnapshot } from '@shared/workspace'
 import { dayKey, parseDay, plural } from './format'
 
 export type ActionKind = 'edit' | 'run' | 'read' | 'web' | 'agent' | 'other'
@@ -92,8 +92,10 @@ export function describeSession(session: SessionSummary): string {
 
 const capitalize = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text)
 
-/** Still writing: the transcript changed in the last few minutes. */
-export const isRunning = (session: SessionSummary, now = Date.now()) => now - new Date(session.ended).getTime() < 5 * 60_000
+/** The session's Claude Code process, if it is open now (read from Claude Code's own process files). */
+export const liveState = (workspace: WorkspaceSnapshot | null, session: SessionSummary): LiveState | undefined => workspace?.live[session.id]
+
+export const LIVE_LABEL: Record<LiveState, string> = { working: 'working', waiting: 'waiting for you' }
 
 export interface DayProject {
   project: FolderProject

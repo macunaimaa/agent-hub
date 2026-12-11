@@ -21,6 +21,7 @@ export function TopBar({
   onKeyDown,
   inputRef,
   canScopeProject,
+  showTodayToggle,
   backLabel,
 }: {
   query: string
@@ -32,6 +33,8 @@ export function TopBar({
   onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
   inputRef: RefObject<HTMLInputElement | null>
   canScopeProject: boolean
+  /** The hub's Today filter; hidden on screens it does not change. */
+  showTodayToggle: boolean
   backLabel: string | null
 }) {
   const hasHistory = useApp((s) => s.history.length > 0)
@@ -45,9 +48,9 @@ export function TopBar({
       <div className="ah-search-input ah-grow">
         <TextInput
           ref={inputRef}
-          label="Search the hub"
+          label="Search"
           isLabelHidden
-          placeholder="Search the hub"
+          placeholder="Search prompts, answers and records"
           startIcon="search"
           value={query}
           onChange={onQuery}
@@ -55,7 +58,7 @@ export function TopBar({
           size="md"
         />
       </div>
-      <button
+      {showTodayToggle && <button
         type="button"
         className="ah-today-toggle"
         aria-pressed={todayOnly}
@@ -64,7 +67,7 @@ export function TopBar({
       >
         <I.Calendar size={14} />
         Today
-      </button>
+      </button>}
       <DropdownMenu
         button={{ label: scope === 'project' ? 'This project' : 'All projects', variant: 'ghost', size: 'sm' }}
         placement="below"

@@ -151,3 +151,12 @@ span.ah-tree-chevron { cursor: default; }
 .ah-usage-table { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 12.5px; }
 .ah-usage-table dt { color: var(--color-text-secondary); }
 .ah-usage-table dd { margin: 0; font-variant-numeric: tabular-nums; }
+.ah-reply[data-folded] > :nth-child(2) { max-height: 9.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.ah-live-dot[data-state='waiting'] { background: var(--ah-amber); animation: none; }
+
+/* ---- onboarding and search -------------------------------------------------------------------- */
+.ah-onboard-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ah-ink-soft); }
+.ah-callout { margin-top: 18px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--ah-accent) 35%, var(--ah-hairline)); border-radius: 10px; background: color-mix(in srgb, var(--ah-accent) 6%, transparent); font-size: 13px; }
+.ah-callout p { margin: 0; }
+.ah-callout-actions { display: flex; gap: 8px; margin-top: 10px; }
+.ah-search-group { margin: 10px 0 2px; }

@@ -6,9 +6,23 @@ import { Inline } from './Inline'
 type Size = 'sm' | 'base' | 'lg'
 
 /** A record field as readable text: lists become bullets, long runs of sentences become short paragraphs. */
-export function Prose({ text, size = 'base', weight, className }: { text: string; size?: Size; weight?: 'normal' | 'medium'; className?: string }) {
+export function Prose({
+  text,
+  size = 'base',
+  weight,
+  className,
+  onLink,
+}: {
+  text: string
+  size?: Size
+  weight?: 'normal' | 'medium'
+  className?: string
+  /** Handles a link inside the app; returning false lets it open in the browser. */
+  onLink?: (href: string) => boolean
+}) {
   // Text the agent already structured (Markdown over several lines) renders as written.
-  if (text.includes('\n')) {
+  // Links the caller handles need the Markdown renderer, even on one line.
+  if (text.includes('\n') || onLink) {
     return (
       <div className={['ah-prose ah-prose-md', className].filter(Boolean).join(' ')} data-size={size}>
         <Markdown
@@ -16,7 +30,7 @@ export function Prose({ text, size = 'base', weight, className }: { text: string
           headingLevelStart={4}
           onLinkClick={(href, event) => {
             event.preventDefault()
-            void window.hub.openExternal(href)
+            if (!onLink?.(href)) void window.hub.openExternal(href)
             return false
           }}
         >

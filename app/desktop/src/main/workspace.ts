@@ -1,7 +1,7 @@
 // Folder projects: every subfolder of a root the owner added in Settings, with the Claude sessions run inside it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
-import type { FolderProject, WorkspaceGroup, WorkspaceSnapshot } from '@shared/workspace'
+import type { FolderProject, LiveState, WorkspaceGroup, WorkspaceSnapshot } from '@shared/workspace'
 import type { SessionStore } from './sessions'
 import { summarize, type Brief } from './transcript'
 
@@ -43,7 +43,14 @@ function hubRoots(hubDir: string): Map<string, string> {
 
 const inside = (folder: string, cwd: string) => cwd === folder || cwd.startsWith(folder + sep)
 
-export function buildWorkspace(roots: string[], hubDir: string, store: SessionStore, descriptions: Record<string, string>, brief: Brief): WorkspaceSnapshot {
+export function buildWorkspace(
+  roots: string[],
+  hubDir: string,
+  store: SessionStore,
+  descriptions: Record<string, string>,
+  brief: Brief,
+  live: Record<string, LiveState>,
+): WorkspaceSnapshot {
   const recent = new Date(Date.now() - DESCRIBE_DAYS * 86400_000).toISOString()
   const linked = hubRoots(hubDir)
   const groups: WorkspaceGroup[] = roots
@@ -75,5 +82,5 @@ export function buildWorkspace(roots: string[], hubDir: string, store: SessionSt
     project.sessions.sort((a, b) => b.ended.localeCompare(a.ended))
     project.lastActivity = project.sessions[0]?.ended ?? ''
   }
-  return { generated: new Date().toISOString(), groups, ready: store.ready, scanned: store.scanned, total: store.total }
+  return { generated: new Date().toISOString(), groups, live, ready: store.ready, scanned: store.scanned, total: store.total }
 }

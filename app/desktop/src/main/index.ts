@@ -23,6 +23,8 @@ import { Reports } from './reports'
 import { UsageLedger } from './usage'
 import { SessionStore } from './sessions'
 import { buildWorkspace } from './workspace'
+import { readLiveSessions } from './live'
+import { SessionSearch } from './search-sessions'
 import { detail } from './transcript'
 import type { ReportSize, WorkspaceSnapshot } from '@shared/workspace'
 
@@ -41,7 +43,8 @@ let reports: Reports
 let briefs: PromptDescriptions
 let ledger: UsageLedger
 const brief = (prompt: string) => briefs.get(prompt)
-let workspace: WorkspaceSnapshot = { generated: '', groups: [], ready: false, scanned: 0, total: 0 }
+let workspace: WorkspaceSnapshot = { generated: '', groups: [], live: {}, ready: false, scanned: 0, total: 0 }
+let live = readLiveSessions()
 let workspaceTimer: NodeJS.Timeout | null = null
 
 function broadcast(channel: string, payload: unknown): void {
@@ -49,7 +52,7 @@ function broadcast(channel: string, payload: unknown): void {
 }
 
 function rebuildWorkspace(): void {
-  workspace = buildWorkspace(settings.workspaceRoots, cli.dir, sessions, reports.sessionDescriptions, brief)
+  workspace = buildWorkspace(settings.workspaceRoots, cli.dir, sessions, reports.sessionDescriptions, brief, live)
   broadcast(CHANNEL.workspaceEvent, workspace)
 }
 
@@ -302,6 +305,8 @@ function registerIpc(): void {
     const folder = folderProject(project)
     if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions(), settings.dailyCapUsd)
   })
+  const finder = new SessionSearch(sessions)
+  ipcMain.handle(CHANNEL.searchSessions, (_e, query: string, project: string | null) => finder.search(String(query).slice(0, 200), workspace, project))
   ipcMain.handle(CHANNEL.usage, () => ledger.summary(settings.dailyCapUsd))
 
   service.subscribe((event: SnapshotEvent) => broadcast(CHANNEL.snapshot, event))
@@ -349,6 +354,13 @@ void app.whenReady().then(() => {
   service.start()
   sessions.start()
   rebuildWorkspace()
+  // Open and closed Claude Code processes change no transcript, so they are polled.
+  setInterval(() => {
+    const next = readLiveSessions()
+    if (JSON.stringify(next) === JSON.stringify(live)) return
+    live = next
+    scheduleWorkspace()
+  }, 3000)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { FolderProject, Report, ReportSize, ReportState } from '@shared/workspace'
+import type { FolderProject, Report, ReportSize, ReportSource, ReportState } from '@shared/workspace'
 import { askClaude, run } from './claude'
 import type { SessionStore } from './sessions'
 import type { UsageLedger } from './usage'
@@ -34,31 +34,41 @@ const CONTEXT_BUDGET: Record<ReportSize, number> = { short: 14_000, medium: 28_0
  * The sessions a report reads. After a recent report, only what happened since it: the previous report carries
  * the rest, so a daily report reads one day of work instead of seven.
  */
-function sessionsContext(project: FolderProject, store: SessionStore, size: ReportSize, since: string): string {
+/**
+ * Each prompt sent gets a label ("S2.5": second session, prompt 5) that the report cites; `sources` keeps what each
+ * label points to, so only labels that were really sent can become links.
+ */
+function sessionsContext(project: FolderProject, store: SessionStore, size: ReportSize, since: string): { text: string; sources: Record<string, ReportSource> } {
   const chosen = project.sessions.filter((s) => s.ended > since).slice(0, 14)
   let budget = CONTEXT_BUDGET[size]
   const parts: string[] = []
-  for (const summary of chosen) {
+  const sources: Record<string, ReportSource> = {}
+  for (const [n, summary] of chosen.entries()) {
     const state = store.get(summary.file)
     if (!state) continue
-    const fresh = state.turns.filter((t) => t.end > since)
+    const fresh = state.turns.flatMap((t, index) => (t.end > since ? [{ t, index }] : []))
     const turns = fresh.length > 10 ? [...fresh.slice(0, 2), ...fresh.slice(-8)] : fresh
+    const label = (index: number) => `S${n + 1}.${index + 1}`
     const lines = [
-      `### Session ${summary.id}`,
+      `### Session S${n + 1} (id ${summary.id})`,
       `title: ${summary.title}`,
       `when: ${summary.started.slice(0, 16)} → ${summary.ended.slice(0, 16)} · ${summary.prompts} prompts · branch ${summary.branch || '-'}`,
       `files changed: ${summary.files.slice(0, 12).join(', ') || 'none'}`,
-      ...turns.map((t) => `- [${t.time.slice(0, 16)}] owner: ${clip(t.prompt.replace(/\s+/g, ' '), 300)}\n  agent: ${clip(t.reply.replace(/\s+/g, ' '), 400)}`),
+      ...turns.map(({ t, index }) => `- ${label(index)} [${t.time.slice(0, 16)}] owner: ${clip(t.prompt.replace(/\s+/g, ' '), 300)}\n  agent: ${clip(t.reply.replace(/\s+/g, ' '), 400)}`),
     ]
     const block = lines.join('\n')
-    if (block.length > budget) {
-      if (parts.length === 0) parts.push(block.slice(0, budget))
-      break
-    }
+    const fits = block.length <= budget
+    if (!fits && parts.length > 0) break
+    const sent = fits ? block : block.slice(0, budget)
+    parts.push(sent)
     budget -= block.length
-    parts.push(block)
+    // A prompt cut off by the budget was never read, so its label cannot be cited.
+    for (const { index } of turns) {
+      if (sent.includes(`- ${label(index)} `)) sources[label(index)] = { kind: 'prompt', file: summary.file, turn: index, title: summary.title }
+    }
+    if (!fits) break
   }
-  return parts.join('\n\n')
+  return { text: parts.join('\n\n'), sources }
 }
 
 async function gitLog(path: string, since: string): Promise<string> {
@@ -84,6 +94,7 @@ Sections (Markdown, level-3 headings; the short size uses no headings):
 ### Open — what is unfinished, blocked or waiting on the owner.
 
 Rules: plain, concrete sentences; start bullets with a verb; no praise, no filler, no emoji; never invent facts that are not in the material; say "no activity" if there is none.
+Sources: end each bullet or sentence that states a fact with the labels it comes from in square brackets: a prompt label such as [S2.5] or a commit hash such as [a1b2c3d]; several are fine, [S1.2][S3.1]. Use only labels and hashes listed below. When a statement is your own reading of the material rather than something it says, end it with (inference) instead.
 
 Also write one line (at most 14 words, verb first, in the same language) describing what each listed session did.
 
@@ -194,9 +205,11 @@ export class Reports {
       const weekAgo = new Date(Date.now() - CARRY_DAYS * 86400_000).toISOString()
       const base = previous.report && previous.report.generated > weekAgo ? previous.report : null
       const since = base?.generated ?? weekAgo
-      const sessions = sessionsContext(project, store, size, since)
+      const { text: sessions, sources } = sessionsContext(project, store, size, since)
       const now = project.hubProject ? clip(readText(join(hubDir, project.hubProject, 'NOW.md')), 2000) : ''
-      const prompt = buildPrompt(project, size, sessions, await gitLog(project.path, since), now, base)
+      const git = await gitLog(project.path, since)
+      for (const hash of git.match(/^\S+ ([0-9a-f]{7,})/gm) ?? []) sources[hash.split(' ')[1]!] = { kind: 'commit' }
+      const prompt = buildPrompt(project, size, sessions, git, now, base)
       const model = options.model || 'sonnet'
       const { text: raw, usage } = await askClaude(prompt, { model, claudePath: options.claudePath, kind: 'report', project: project.path }, this.ledger)
       const answer = parseAnswer(raw)
@@ -208,6 +221,7 @@ export class Reports {
         text: answer.report,
         model,
         usage,
+        sources,
       }
       const folder = this.folder(project.path)
       mkdirSync(folder, { recursive: true })

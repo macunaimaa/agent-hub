@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { pageUrl } from '@shared/ipc'
 import type { DescribedTurn, SessionDetail, SessionSummary } from '@shared/workspace'
 import { dayKey, formatDay, formatTime, relative } from '../domain/format'
-import { ACTION_LABEL, describeActions, describeSession, groupActions, isRunning, shortPath, type ActionGroup } from '../domain/sessions'
+import { ACTION_LABEL, describeActions, describeSession, groupActions, LIVE_LABEL, liveState, shortPath, type ActionGroup } from '../domain/sessions'
 import * as I from './icons'
 import { useApp } from '../state/store'
 import { Prose } from './Prose'
@@ -48,43 +48,62 @@ export function SessionNode({
   defaultOpen = false,
   level = 0,
   showProject,
+  focusTurn,
 }: {
   session: SessionSummary
   defaultOpen?: boolean
   level?: number
   showProject?: string
+  /** A prompt to open and scroll to (a search hit). */
+  focusTurn?: number | undefined
 }) {
   const [open, setOpen] = useState(defaultOpen)
   useEffect(() => setOpen(defaultOpen), [defaultOpen])
   const detail = useDetail(session, open)
-  const running = isRunning(session)
+  const live = useApp((s) => liveState(s.workspace, session))
   return (
     <Node
       id={'session:' + session.file}
       level={level}
       open={open}
       onToggle={setOpen}
-      live={running}
+      live={live}
       title={session.title}
       line={session.description || [showProject, describeSession(session)].filter(Boolean).join(' · ')}
-      meta={running ? 'running' : relative(session.ended)}
+      meta={live ? LIVE_LABEL[live] : relative(session.ended)}
     >
       <p className="ah-session-facts">
         {[timeRange(session), session.branch && `branch ${session.branch}`, session.description && describeSession(session)].filter(Boolean).join(' · ')}
       </p>
-      {session.pages.map((page) => (
-        <PagePreview key={page} path={page} base={session.cwd} />
-      ))}
-      {detail ? <Prompts detail={detail} level={level + 1} /> : <Spinner size="sm" label="Reading the session" />}
+      {detail ? <Prompts detail={detail} level={level + 1} focusTurn={focusTurn} /> : <Spinner size="sm" label="Reading the session" />}
+      {session.pages.length > 0 && <Pages pages={session.pages} base={session.cwd} level={level + 1} />}
     </Node>
   )
 }
 
-function Prompts({ detail, level }: { detail: SessionDetail; level: number }) {
+/** One page shows inline right away; several stay behind one line so the prompts come first. */
+function Pages({ pages, base, level }: { pages: string[]; base: string; level: number }) {
+  if (pages.length === 1) return <PagePreview path={pages[0]!} base={base} />
+  return (
+    <Node level={level} title={`${pages.length} pages`} line={pages.map((p) => shortPath(p, base)).join(', ')}>
+      {pages.map((page) => (
+        <PagePreview key={page} path={page} base={base} startOpen={false} />
+      ))}
+    </Node>
+  )
+}
+
+function Prompts({ detail, level, focusTurn }: { detail: SessionDetail; level: number; focusTurn?: number | undefined }) {
   const [all, setAll] = useState(false)
-  const hidden = all ? 0 : Math.max(0, detail.turns.length - 12)
+  const hidden = all || (focusTurn !== undefined && focusTurn < detail.turns.length - 12) ? 0 : Math.max(0, detail.turns.length - 12)
   const turns = detail.turns.slice(hidden)
-  const lastIndex = detail.turns.length - 1
+  const target = focusTurn ?? detail.turns.length - 1
+  useEffect(() => {
+    if (focusTurn === undefined) return
+    const id = CSS.escape(`turn:${detail.file}:${focusTurn}`)
+    const timer = setTimeout(() => document.querySelector(`[data-node="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 150)
+    return () => clearTimeout(timer)
+  }, [focusTurn, detail.file])
   return (
     <div className="ah-prompts">
       {hidden > 0 && (
@@ -93,33 +112,45 @@ function Prompts({ detail, level }: { detail: SessionDetail; level: number }) {
         </button>
       )}
       {turns.map((turn, i) => (
-        <PromptNode key={turn.time + i} turn={turn} base={detail.cwd} level={level} last={hidden + i === lastIndex} />
+        <PromptNode key={`${hidden + i}:${focusTurn}`} id={`turn:${detail.file}:${hidden + i}`} turn={turn} base={detail.cwd} level={level} open={hidden + i === target} />
       ))}
     </div>
   )
 }
 
-function PromptNode({ turn, base, level, last }: { turn: DescribedTurn; base: string; level: number; last: boolean }) {
+function PromptNode({ id, turn, base, level, open }: { id: string; turn: DescribedTurn; base: string; level: number; open: boolean }) {
   // The few words Claude wrote about the prompt; its first line only until they arrive.
   const title = turn.brief || firstLine(turn.prompt)
   return (
-    <Node level={level} title={title || '(empty prompt)'} line={`${formatTime(turn.time)} · ${describeActions(turn.actions)}`} defaultOpen={last}>
+    <Node id={id} level={level} title={title || '(empty prompt)'} line={`${formatTime(turn.time)} · ${describeActions(turn.actions)}`} defaultOpen={open}>
       {(turn.brief || turn.prompt.length > title.length) && (
         <div className="ah-prompt">
           <span className="ah-reply-label">You asked</span>
           <p className="ah-prompt-full">{turn.prompt}</p>
         </div>
       )}
-      {turn.reply && (
-        <div className="ah-reply">
-          <span className="ah-reply-label">Claude</span>
-          <Prose text={turn.reply} size="sm" />
-        </div>
-      )}
+      {turn.reply && <Reply text={turn.reply} />}
       {groupActions(turn.actions).map((group) => (
         <ActionNode key={group.kind} group={group} base={base} level={level + 1} />
       ))}
     </Node>
+  )
+}
+
+/** Long answers start folded to a few lines, so the next prompt stays in view. */
+function Reply({ text }: { text: string }) {
+  const long = text.length > 700
+  const [full, setFull] = useState(!long)
+  return (
+    <div className="ah-reply" data-folded={!full || undefined}>
+      <span className="ah-reply-label">Claude</span>
+      <Prose text={text} size="sm" />
+      {long && (
+        <button type="button" className="ah-more" onClick={() => setFull(!full)}>
+          {full ? 'Show less' : 'Show the whole answer'}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -155,8 +186,8 @@ function ActionNode({ group, base, level }: { group: ActionGroup; base: string; 
 }
 
 /** An HTML page the agent wrote, drawn inside the session like a chat artifact; sandboxed and read-only. */
-export function PagePreview({ path, base }: { path: string; base: string }) {
-  const [open, setOpen] = useState(true)
+export function PagePreview({ path, base, startOpen = true }: { path: string; base: string; startOpen?: boolean }) {
+  const [open, setOpen] = useState(startOpen)
   const [tall, setTall] = useState(false)
   return (
     <figure className="ah-page" data-open={open || undefined}>

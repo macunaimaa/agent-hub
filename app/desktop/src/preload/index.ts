@@ -38,6 +38,7 @@ const api: HubApi = {
   ensureReport: (project) => invoke(CHANNEL.ensureReport, project),
   onReport: (listener) => subscribe<ReportEvent>(CHANNEL.reportEvent, listener),
   usage: () => invoke(CHANNEL.usage),
+  searchSessions: (query, project) => invoke(CHANNEL.searchSessions, query, project),
   onUsage: (listener) => subscribe<UsageSummary>(CHANNEL.usageEvent, listener),
   onDescriptions: (listener) => subscribe<null>(CHANNEL.descriptionsEvent, () => listener()),
 }

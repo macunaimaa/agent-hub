@@ -6,7 +6,7 @@ import { ToastViewport } from '@astryxdesign/core/Toast'
 import { Text } from '@astryxdesign/core/Text'
 import { VStack } from '@astryxdesign/core/VStack'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { colorOf, back, clearError, getApp, init, openLocation, replaceRoute, routeProject, showActivity, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
+import { colorOf, back, clearError, getApp, init, openLocation, openFolder, replaceRoute, routeProject, showActivity, showOverview, showToday, toggleTodayOnly, useApp, type Route } from './state/store'
 import { allProjects } from './domain/sessions'
 import { projectTheme } from './theme'
 import { findItem, findProject } from './domain/location'
@@ -24,6 +24,7 @@ import { ReaderView } from './views/ReaderView'
 import { SearchView } from './views/SearchView'
 import { WelcomeView } from './views/WelcomeView'
 import type { SearchResult } from './domain/search'
+import type { SessionHit } from '@shared/workspace'
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"]') !== null
@@ -50,10 +51,23 @@ export function App() {
   const colorOverride = useApp((s) => (projectName ? colorOf(s, projectName) : undefined))
   const theme = useMemo(() => projectTheme(searching ? null : projectName, searching ? undefined : colorOverride), [projectName, colorOverride, searching])
 
+  const folderPath = route.name === 'folder' ? route.path : null
   const results = useMemo(
-    () => (searching ? searchIndex.search(query, scope === 'project' ? projectName : null) : []),
-    [searching, searchIndex, query, scope, projectName],
+    // In a folder project, "This project" means its sessions; hub records belong to hub projects.
+    () => (searching && !(scope === 'project' && folderPath) ? searchIndex.search(query, scope === 'project' ? projectName : null) : []),
+    [searching, searchIndex, query, scope, projectName, folderPath],
   )
+  const [sessionHits, setSessionHits] = useState<SessionHit[]>([])
+  useEffect(() => {
+    if (!searching || !query.trim() || (scope === 'project' && projectName)) return setSessionHits([])
+    let live = true
+    const timer = setTimeout(() => void window.hub.searchSessions(query, scope === 'project' ? folderPath : null).then((hits) => live && setSessionHits(hits)), 120)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [searching, query, scope, folderPath, projectName])
+  const total = results.length + sessionHits.length
 
   const closeSearch = () => {
     setSearching(false)
@@ -65,9 +79,23 @@ export function App() {
     inputRef.current?.focus()
     inputRef.current?.select()
   }
+  // Opening a result keeps the words: ⌘K brings the same search back.
+  const leaveSearch = () => {
+    setSearching(false)
+    inputRef.current?.blur()
+  }
   const openResult = (result: SearchResult) => {
-    closeSearch()
+    leaveSearch()
     openLocation(result.location)
+  }
+  const openHit = (hit: SessionHit) => {
+    leaveSearch()
+    openFolder(hit.project, hit.file, hit.turn)
+  }
+  // Session hits come first on screen, then hub records; the keyboard walks them in that order.
+  const openAt = (index: number) => {
+    if (index < sessionHits.length) openHit(sessionHits[index]!)
+    else if (results[index - sessionHits.length]) openResult(results[index - sessionHits.length]!)
   }
 
   useEffect(() => window.hub.onCommand((command) => {
@@ -117,11 +145,19 @@ export function App() {
       return (
         <SearchView
           results={results}
+          sessionHits={sessionHits}
           query={query}
           selected={selected}
           onOpen={openResult}
+          onOpenHit={openHit}
         />
       )
+    }
+    // Folders and sessions need no hub: they work before the hub CLI is installed.
+    if (route.name === 'activity') return <ActivityView day={route.day} />
+    if (route.name === 'folder') {
+      const folder = allProjects(workspace).find((p) => p.path === route.path)
+      return folder ? <FolderView project={folder} session={route.session} turn={route.turn} /> : <ActivityView />
     }
     if (!snapshot) {
       if (error || (info && !info.installed)) return <WelcomeView info={info} error={error} />
@@ -132,12 +168,6 @@ export function App() {
       )
     }
     switch (route.name) {
-      case 'activity':
-        return <ActivityView day={route.day} />
-      case 'folder': {
-        const folder = allProjects(workspace).find((p) => p.path === route.path)
-        return folder ? <FolderView project={folder} session={route.session} /> : <ActivityView />
-      }
       case 'home':
         return <HomeView />
       case 'conversations':
@@ -179,16 +209,16 @@ export function App() {
                 searching={searching}
                 onClose={closeSearch}
                 inputRef={inputRef}
-                canScopeProject={projectName !== null}
+                canScopeProject={projectName !== null || folderPath !== null}
+                showTodayToggle={route.name !== 'activity' && route.name !== 'folder'}
                 backLabel={backTitle}
                 onKeyDown={(event) => {
                   if (!searching) return
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault()
-                    setSelected((i) => Math.min(Math.max(i + (event.key === 'ArrowDown' ? 1 : -1), 0), Math.max(results.length - 1, 0)))
+                    setSelected((i) => Math.min(Math.max(i + (event.key === 'ArrowDown' ? 1 : -1), 0), Math.max(total - 1, 0)))
                   } else if (event.key === 'Enter') {
-                    const hit = results[selected] ?? results[0]
-                    if (hit) openResult(hit)
+                    openAt(selected < total ? selected : 0)
                   }
                 }}
               />

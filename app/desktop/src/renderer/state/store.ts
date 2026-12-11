@@ -17,7 +17,7 @@ export type Route =
   | { name: 'conversations' }
   | { name: 'activity'; day?: string }
   /** A folder project; `session` opens one session (transcript path) in place. */
-  | { name: 'folder'; path: string; session?: string }
+  | { name: 'folder'; path: string; session?: string; turn?: number }
 
 export interface Appearance {
   number: number
@@ -51,6 +51,8 @@ interface AppState {
   descriptions: number
   /** What the app spent on Claude on its own. */
   usage: UsageSummary | null
+  /** The folder added a moment ago, until the owner opens a session or dismisses what was found. */
+  justAdded: string | null
 }
 
 const initialRoute: Route = { name: 'activity' }
@@ -75,6 +77,7 @@ let state: AppState = {
   expanded: new Set(loadJsonArray('hub.sidebar.expanded')),
   descriptions: 0,
   usage: null,
+  justAdded: null,
 }
 
 function loadJsonArray(key: string): string[] {
@@ -222,8 +225,8 @@ export async function init(): Promise<void> {
   void window.hub.usage().then((usage) => set({ usage }))
   window.hub.onDescriptions(() => set({ descriptions: state.descriptions + 1 }))
   const settings = await window.hub.getSettings()
-  // Without folders there is no session activity to show yet: start on the hub's Today instead.
-  set({ workspace: await window.hub.workspace(), settings, ...(settings.workspaceRoots.length ? {} : { route: { name: 'home' } as Route }) })
+  // Every launch starts on Activity: with no folder yet, it is where the first one is added.
+  set({ workspace: await window.hub.workspace(), settings })
   applyEvent(await window.hub.current())
   applyStartView(info)
 }
@@ -249,7 +252,18 @@ export async function saveSettings(settings: Settings): Promise<void> {
 export async function addWorkspaceRoot(): Promise<void> {
   const result = await window.hub.addWorkspaceRoot()
   if (!result.ok) return set({ error: result.error })
-  if (result.value) set({ settings: await window.hub.getSettings(), expanded: new Set(state.expanded).add('group:' + result.value) })
+  if (!result.value) return
+  set({ settings: await window.hub.getSettings(), expanded: new Set(state.expanded).add('group:' + result.value), justAdded: result.value })
+  navigate({ name: 'activity' })
+}
+
+export const dismissJustAdded = () => set({ justAdded: null })
+
+/** The folder just added had no sessions: drop it and choose again. */
+export async function replaceWorkspaceRoot(root: string): Promise<void> {
+  if (state.settings) await saveSettings({ ...state.settings, workspaceRoots: state.settings.workspaceRoots.filter((r) => r !== root) })
+  set({ justAdded: null })
+  await addWorkspaceRoot()
 }
 
 export function toggleExpanded(key: string, open?: boolean): void {
@@ -263,11 +277,11 @@ export function toggleExpanded(key: string, open?: boolean): void {
 
 export const showActivity = (day?: string) => navigate(day ? { name: 'activity', day } : { name: 'activity' })
 
-export function openFolder(path: string, session?: string): void {
+export function openFolder(path: string, session?: string, turn?: number): void {
   const group = state.workspace?.groups.find((g) => g.projects.some((p) => p.path === path))
   if (group) toggleExpanded('group:' + group.root, true)
   toggleExpanded('project:' + path, true)
-  const route: Route = session ? { name: 'folder', path, session } : { name: 'folder', path }
+  const route: Route = { name: 'folder', path, ...(session ? { session } : {}), ...(session && turn !== undefined ? { turn } : {}) }
   if (state.route.name === 'folder' && state.route.path === path) replaceRoute(route)
   else navigate(route)
 }

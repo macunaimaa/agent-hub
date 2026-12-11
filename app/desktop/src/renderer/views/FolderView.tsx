@@ -11,7 +11,7 @@ import { SessionNode } from '../components/SessionTree'
 import { Heatmap, Node } from '../components/Tree'
 
 /** One folder project: its report, how busy each day was, then day → session → prompt → action. */
-export function FolderView({ project, session }: { project: FolderProject; session?: string | undefined }) {
+export function FolderView({ project, session, turn }: { project: FolderProject; session?: string | undefined; turn?: number | undefined }) {
   const hubExists = useApp((s) => Boolean(project.hubProject && s.snapshot?.projects.some((p) => p.name === project.hubProject)))
   const today = todayKey()
   const [day, setDay] = useState<string | undefined>()
@@ -24,11 +24,12 @@ export function FolderView({ project, session }: { project: FolderProject; sessi
   const last = project.sessions[0]
 
   useEffect(() => {
-    if (!session) return
+    // A search hit scrolls to its prompt instead (SessionTree).
+    if (!session || turn !== undefined) return
     const id = CSS.escape('session:' + session)
     const timer = setTimeout(() => document.querySelector(`[data-node="${id}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 120)
     return () => clearTimeout(timer)
-  }, [session])
+  }, [session, turn])
 
   return (
     <div className="ah-scroll">
@@ -86,7 +87,7 @@ export function FolderView({ project, session }: { project: FolderProject; sessi
                 defaultOpen={target ? d.day === targetDay : i === 0}
               >
                 {sessions.map((s) => (
-                  <SessionNode key={s.file} session={s} level={1} defaultOpen={s.file === session} />
+                  <SessionNode key={s.file} session={s} level={1} defaultOpen={s.file === session} focusTurn={s.file === session ? turn : undefined} />
                 ))}
               </Node>
             )

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { dayHeader } from '../domain/format'
+import type { LiveState } from '@shared/workspace'
+import { dayHeader, dayKey } from '../domain/format'
 import type { HeatCell } from '../domain/sessions'
 import * as I from './icons'
 
@@ -15,7 +16,7 @@ export function Node({
   onToggle,
   defaultOpen = false,
   level = 0,
-  live = false,
+  live,
   children,
   id,
 }: {
@@ -26,7 +27,8 @@ export function Node({
   onToggle?: (open: boolean) => void
   defaultOpen?: boolean
   level?: number
-  live?: boolean
+  /** The session's Claude Code process is open: working, or waiting for the owner. */
+  live?: LiveState | undefined
   children?: ReactNode
   id?: string
 }) {
@@ -42,7 +44,7 @@ export function Node({
         <I.ChevronRight size={13} className="ah-node-chevron" />
         <span className="ah-node-text">
           <span className="ah-node-title">
-            {live && <span className="ah-live-dot" aria-label="Running now" />}
+            {live && <LiveDot state={live} />}
             {title}
           </span>
           {line && <span className="ah-node-line">{line}</span>}
@@ -52,6 +54,10 @@ export function Node({
       {isOpen && children && <div className="ah-node-body">{children}</div>}
     </div>
   )
+}
+
+export function LiveDot({ state }: { state: LiveState }) {
+  return <span className="ah-live-dot" data-state={state} aria-label={state === 'working' ? 'Claude is working' : 'Open, waiting for you'} />
 }
 
 /** Days as small squares, one column per week; a square's tone is how busy the day was. */
@@ -75,9 +81,21 @@ export function Heatmap({
     return !previous || previous.slice(5, 7) !== first.slice(5, 7) ? new Date(first + 'T12:00').toLocaleString('en', { month: 'short' }) : ''
   })
   const shown = hover ?? (selected ? columns.flat().find((c) => c.day === selected) : undefined)
+  // One Tab stop for the whole grid (the selected day, else today); arrows move by day and by week.
+  const stop = selected && columns.some((column) => column.some((c) => c.day === selected)) ? selected : today
+  const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 }[event.key]
+    const from = (event.target as HTMLElement).dataset['day']
+    if (step === undefined || !from) return
+    event.preventDefault()
+    const date = new Date(from + 'T12:00')
+    date.setDate(date.getDate() + step)
+    const target = event.currentTarget.querySelector<HTMLButtonElement>(`[data-day="${dayKey(date)}"]:not(:disabled)`)
+    target?.focus()
+  }
   return (
     <div className="ah-heat">
-      <div className="ah-heat-grid" onMouseLeave={() => setHover(null)}>
+      <div className="ah-heat-grid" role="group" aria-label="Prompts per day; arrow keys move between days" onMouseLeave={() => setHover(null)} onKeyDown={move}>
         {columns.map((column, i) => (
           <div key={column[0]!.day} className="ah-heat-col">
             <span className="ah-heat-month">{months[i]}</span>
@@ -85,12 +103,15 @@ export function Heatmap({
               <button
                 key={cell.day}
                 type="button"
+                data-day={cell.day}
+                tabIndex={cell.day === stop ? 0 : -1}
                 className="ah-heat-cell"
                 data-level={cell.level}
                 data-future={cell.future || undefined}
                 data-today={cell.day === today || undefined}
                 data-selected={cell.day === selected || undefined}
-                aria-label={describe(cell)}
+                aria-label={`${dayHeader(cell.day, today)}: ${describe(cell)}`}
+                aria-pressed={cell.day === selected}
                 disabled={cell.future}
                 onMouseEnter={() => setHover(cell)}
                 onFocus={() => setHover(cell)}

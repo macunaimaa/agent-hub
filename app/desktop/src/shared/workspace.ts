@@ -74,9 +74,27 @@ export interface WorkspaceGroup {
   projects: FolderProject[]
 }
 
+/** A prompt (or its answer) that contains every searched word. */
+export interface SessionHit {
+  /** Folder project path. */
+  project: string
+  projectName: string
+  file: string
+  sessionTitle: string
+  turn: number
+  field: 'prompt' | 'reply'
+  snippet: string
+  time: string
+}
+
+/** An open Claude Code process for the session: busy answering, or idle and waiting for the owner. */
+export type LiveState = 'working' | 'waiting'
+
 export interface WorkspaceSnapshot {
   generated: string
   groups: WorkspaceGroup[]
+  /** Session id → state, only for sessions whose Claude Code process is alive. */
+  live: Record<string, LiveState>
   /** False while the first scan of ~/.claude/projects runs. */
   ready: boolean
   scanned: number
@@ -94,7 +112,11 @@ export interface Report {
   model: string
   /** What writing it cost (absent on reports written before costs were kept). */
   usage?: UsageEntry
+  /** The labels sent to Claude and what each points to; a citation not in here is never a link. */
+  sources?: Record<string, ReportSource>
 }
+
+export type ReportSource = { kind: 'prompt'; file: string; turn: number; title: string } | { kind: 'commit' }
 
 /** One Claude call the app made on its own behalf. */
 export interface UsageEntry {

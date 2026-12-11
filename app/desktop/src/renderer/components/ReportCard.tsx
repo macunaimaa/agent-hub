@@ -5,7 +5,8 @@ import { Switch } from '@astryxdesign/core/Switch'
 import { useEffect, useState } from 'react'
 import type { ReportSize } from '@shared/workspace'
 import { dayHeader, formatTime, todayKey } from '../domain/format'
-import { generateReport, loadReport, saveSettings, useApp } from '../state/store'
+import { generateReport, loadReport, openFolder, saveSettings, useApp } from '../state/store'
+import { linkCitations, SOURCE_SCHEME } from '../domain/citations'
 import { money, tokens } from '../domain/usage'
 import { Prose } from './Prose'
 
@@ -48,8 +49,8 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
         </div>
         {settings && (
           <Switch
-            label="Every day"
-            labelTooltip="Write a report the first time you open an active project each day"
+            label="Daily reports, all projects"
+            labelTooltip="Writes a report the first time you open an active project each day, in every project; Settings has the same switch"
             size="sm"
             value={settings.reportsAuto}
             onChange={(reportsAuto) => void saveSettings({ ...settings, reportsAuto })}
@@ -63,7 +64,16 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
       )}
       {report && (
         <div className="ah-report-body" data-stale={running || undefined}>
-          <Prose text={report.text} size="sm" />
+          <Prose
+            text={linkCitations(report.text, report.sources)}
+            size="sm"
+            onLink={(href) => {
+              if (!href.startsWith(SOURCE_SCHEME)) return false
+              const source = report.sources?.[decodeURIComponent(href.slice(SOURCE_SCHEME.length))]
+              if (source?.kind === 'prompt') openFolder(project, source.file, source.turn)
+              return true
+            }}
+          />
         </div>
       )}
       {state?.kind === 'error' && <p className="ah-report-error">The report failed: {state.message}</p>}

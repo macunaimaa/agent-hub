@@ -1,6 +1,6 @@
 // Typed contract between the renderer and the main process. The preload exposes `HubApi` as `window.hub`.
 import type { AnnotationTarget, Snapshot } from './model'
-import type { ReportSize, ReportState, SessionDetail, UsageSummary, WorkspaceSnapshot } from './workspace'
+import type { ReportSize, ReportState, SessionDetail, SessionHit, UsageSummary, WorkspaceSnapshot } from './workspace'
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -111,6 +111,8 @@ export interface HubApi {
   /** Fires when new prompt descriptions arrive, so open sessions load again. */
   onDescriptions(listener: () => void): () => void
   /** Tokens and dollars the app spent on Claude, today, this week and in all. */
+  /** Prompts and answers under the folders containing every word; `project` limits it to one folder project. */
+  searchSessions(query: string, project: string | null): Promise<SessionHit[]>
   usage(): Promise<UsageSummary>
   onUsage(listener: (summary: UsageSummary) => void): () => void
 }
@@ -146,6 +148,7 @@ export const CHANNEL = {
   reportEvent: 'hub:report-event',
   descriptionsEvent: 'hub:descriptions-event',
   usage: 'hub:usage',
+  searchSessions: 'hub:search-sessions',
   usageEvent: 'hub:usage-event',
 } as const
 
