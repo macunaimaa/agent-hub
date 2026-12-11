@@ -3,7 +3,10 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { basename, join, resolve, sep } from 'node:path'
 import type { FolderProject, WorkspaceGroup, WorkspaceSnapshot } from '@shared/workspace'
 import type { SessionStore } from './sessions'
-import { summarize } from './transcript'
+import { summarize, type Brief } from './transcript'
+
+/** Untitled sessions older than this keep their first line: describing years of history is not worth the calls. */
+const DESCRIBE_DAYS = 45
 
 const SKIP = new Set(['node_modules', '__pycache__', 'venv', '.venv'])
 
@@ -40,7 +43,8 @@ function hubRoots(hubDir: string): Map<string, string> {
 
 const inside = (folder: string, cwd: string) => cwd === folder || cwd.startsWith(folder + sep)
 
-export function buildWorkspace(roots: string[], hubDir: string, store: SessionStore, descriptions: Record<string, string>): WorkspaceSnapshot {
+export function buildWorkspace(roots: string[], hubDir: string, store: SessionStore, descriptions: Record<string, string>, brief: Brief): WorkspaceSnapshot {
+  const recent = new Date(Date.now() - DESCRIBE_DAYS * 86400_000).toISOString()
   const linked = hubRoots(hubDir)
   const groups: WorkspaceGroup[] = roots
     .map((root) => resolve(root))
@@ -65,7 +69,7 @@ export function buildWorkspace(roots: string[], hubDir: string, store: SessionSt
     if (state.turns.length === 0 || !state.cwd) continue
     const project = folders.find((p) => inside(p.path, state.cwd))
     if (!project) continue
-    project.sessions.push(summarize(state, descriptions[state.id] ?? ''))
+    project.sessions.push(summarize(state, descriptions[state.id] ?? '', state.ended >= recent ? brief : undefined))
   }
   for (const project of folders) {
     project.sessions.sort((a, b) => b.ended.localeCompare(a.ended))

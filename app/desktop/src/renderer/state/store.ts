@@ -47,6 +47,8 @@ interface AppState {
   settings: Settings | null
   /** Sidebar rows the owner opened (groups and folder projects), kept across launches. */
   expanded: ReadonlySet<string>
+  /** Grows when Claude writes new prompt descriptions; open sessions reload on it. */
+  descriptions: number
 }
 
 const initialRoute: Route = { name: 'activity' }
@@ -69,6 +71,7 @@ let state: AppState = {
   reports: new Map(),
   settings: null,
   expanded: new Set(loadJsonArray('hub.sidebar.expanded')),
+  descriptions: 0,
 }
 
 function loadJsonArray(key: string): string[] {
@@ -212,6 +215,7 @@ export async function init(): Promise<void> {
   window.hub.onSnapshot(applyEvent)
   window.hub.onWorkspace((workspace) => set({ workspace }))
   window.hub.onReport(applyReport)
+  window.hub.onDescriptions(() => set({ descriptions: state.descriptions + 1 }))
   const settings = await window.hub.getSettings()
   // Without folders there is no session activity to show yet: start on the hub's Today instead.
   set({ workspace: await window.hub.workspace(), settings, ...(settings.workspaceRoots.length ? {} : { route: { name: 'home' } as Route }) })

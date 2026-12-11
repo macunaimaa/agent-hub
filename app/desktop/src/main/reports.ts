@@ -1,11 +1,10 @@
 // Daily project reports written by Claude (`claude -p`) from the project's recent sessions, commits and hub NOW.
 // One report per project per day, saved as JSON under userData/reports; the same call names each recent session.
-import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { FolderProject, Report, ReportSize, ReportState } from '@shared/workspace'
+import { askClaude, run } from './claude'
 import type { SessionStore } from './sessions'
 import { localDay } from './transcript'
 
@@ -24,39 +23,6 @@ function readText(path: string): string {
 }
 
 const today = () => localDay(new Date().toISOString())
-
-function run(command: string, args: string[], options: { cwd: string; input?: string; timeout: number }): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: options.cwd, env: process.env, windowsHide: true, shell: process.platform === 'win32' })
-    let out = ''
-    let err = ''
-    const timer = setTimeout(() => child.kill(), options.timeout)
-    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')))
-    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')))
-    child.on('error', (e) => (clearTimeout(timer), reject(e)))
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve(out)
-      else reject(new Error(err.trim() || out.trim() || `${command} exited with ${code}`))
-    })
-    child.stdin.end(options.input ?? '')
-  })
-}
-
-/** Apps opened from the Dock do not get the shell's PATH, where `claude` usually lives (nvm, ~/.local/bin). */
-let claudeBinary: Promise<string> | null = null
-function findClaude(override: string): Promise<string> {
-  if (override.trim()) return Promise.resolve(override.trim())
-  if (process.platform === 'win32') return Promise.resolve('claude')
-  claudeBinary ??= new Promise((resolve) => {
-    const shell = process.env['SHELL'] || '/bin/zsh'
-    execFile(shell, ['-ilc', 'command -v claude'], { timeout: 8000 }, (error, stdout) => {
-      const path = stdout.trim().split('\n').pop()?.trim()
-      resolve(!error && path && existsSync(path) ? path : 'claude')
-    })
-  })
-  return claudeBinary
-}
 
 const clip = (text: string, limit: number) => (text.length > limit ? text.slice(0, limit) + '…' : text)
 
@@ -206,13 +172,7 @@ export class Reports {
       const sessions = sessionsContext(project, store)
       const now = project.hubProject ? clip(readText(join(hubDir, project.hubProject, 'NOW.md')), 3000) : ''
       const prompt = buildPrompt(project, size, sessions, await gitLog(project.path), now)
-      const claude = await findClaude(options.claudePath)
-      // No settings, hooks, MCP servers or tools: a plain text call that leaves no session behind.
-      const raw = await run(
-        claude,
-        ['-p', '--model', options.model || 'sonnet', '--setting-sources', '', '--strict-mcp-config', '--tools', '', '--no-session-persistence', '--output-format', 'text'],
-        { cwd: tmpdir(), input: prompt, timeout: 180_000 },
-      )
+      const raw = await askClaude(prompt, options.model || 'sonnet', options.claudePath)
       const answer = parseAnswer(raw)
       const report: Report = { project: project.path, day: today(), size, generated: new Date().toISOString(), text: answer.report, model: options.model || 'sonnet' }
       const folder = this.folder(project.path)

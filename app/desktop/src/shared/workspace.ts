@@ -20,13 +20,19 @@ export interface PromptTurn {
   files: string[]
 }
 
+/** A turn as the screen shows it: with a few words that say what was asked. */
+export interface DescribedTurn extends PromptTurn {
+  /** Brief description of the prompt; '' until Claude has written one. */
+  brief: string
+}
+
 export interface SessionSummary {
   id: string
   /** Absolute path of the .jsonl transcript. */
   file: string
   cwd: string
   branch: string
-  /** Claude's own title for the session, else the first prompt. */
+  /** The session's title in Claude Code, else a description of its first prompt, else that prompt's first line. */
   title: string
   /** One line written by the daily report, when it described this session. */
   description: string
@@ -47,7 +53,7 @@ export interface SessionSummary {
 }
 
 export interface SessionDetail extends SessionSummary {
-  turns: PromptTurn[]
+  turns: DescribedTurn[]
 }
 
 export interface FolderProject {

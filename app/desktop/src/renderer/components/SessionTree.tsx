@@ -1,10 +1,11 @@
 import { Spinner } from '@astryxdesign/core/Spinner'
 import { useEffect, useState } from 'react'
 import { pageUrl } from '@shared/ipc'
-import type { PromptTurn, SessionDetail, SessionSummary } from '@shared/workspace'
+import type { DescribedTurn, SessionDetail, SessionSummary } from '@shared/workspace'
 import { dayKey, formatDay, formatTime, relative } from '../domain/format'
 import { ACTION_LABEL, describeActions, describeSession, groupActions, isRunning, shortPath, type ActionGroup } from '../domain/sessions'
 import * as I from './icons'
+import { useApp } from '../state/store'
 import { Prose } from './Prose'
 import { Node } from './Tree'
 
@@ -12,7 +13,8 @@ const details = new Map<string, SessionDetail>()
 
 /** Loads a session's prompts once per version of its transcript. */
 function useDetail(session: SessionSummary, enabled: boolean): SessionDetail | null {
-  const key = session.file + '|' + session.ended
+  const version = useApp((s) => s.descriptions)
+  const key = `${session.file}|${session.ended}|${version}`
   const [detail, setDetail] = useState<SessionDetail | null>(() => details.get(key) ?? null)
   useEffect(() => {
     if (!enabled || details.has(key)) return setDetail(details.get(key) ?? null)
@@ -97,11 +99,17 @@ function Prompts({ detail, level }: { detail: SessionDetail; level: number }) {
   )
 }
 
-function PromptNode({ turn, base, level, last }: { turn: PromptTurn; base: string; level: number; last: boolean }) {
-  const title = firstLine(turn.prompt)
+function PromptNode({ turn, base, level, last }: { turn: DescribedTurn; base: string; level: number; last: boolean }) {
+  // The few words Claude wrote about the prompt; its first line only until they arrive.
+  const title = turn.brief || firstLine(turn.prompt)
   return (
     <Node level={level} title={title || '(empty prompt)'} line={`${formatTime(turn.time)} · ${describeActions(turn.actions)}`} defaultOpen={last}>
-      {turn.prompt.length > title.length && <p className="ah-prompt-full">{turn.prompt}</p>}
+      {(turn.brief || turn.prompt.length > title.length) && (
+        <div className="ah-prompt">
+          <span className="ah-reply-label">You asked</span>
+          <p className="ah-prompt-full">{turn.prompt}</p>
+        </div>
+      )}
       {turn.reply && (
         <div className="ah-reply">
           <span className="ah-reply-label">Claude</span>

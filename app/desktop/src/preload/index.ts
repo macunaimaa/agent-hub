@@ -37,6 +37,7 @@ const api: HubApi = {
   generateReport: (project, size) => invoke(CHANNEL.generateReport, project, size),
   ensureReport: (project) => invoke(CHANNEL.ensureReport, project),
   onReport: (listener) => subscribe<ReportEvent>(CHANNEL.reportEvent, listener),
+  onDescriptions: (listener) => subscribe<null>(CHANNEL.descriptionsEvent, () => listener()),
 }
 
 contextBridge.exposeInMainWorld('hub', api)

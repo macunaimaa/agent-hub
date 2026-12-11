@@ -18,6 +18,7 @@ import { HubService } from './service'
 import { loadSettings, resolveHubDir, saveSettings } from './settings'
 import { Thumbnails } from './thumbnails'
 import { keepZoom, zoom } from './zoom'
+import { PromptDescriptions } from './describe'
 import { Reports } from './reports'
 import { SessionStore } from './sessions'
 import { buildWorkspace } from './workspace'
@@ -36,6 +37,8 @@ let thumbnails: Thumbnails
 let mainWindow: BrowserWindow | null = null
 let sessions: SessionStore
 let reports: Reports
+let briefs: PromptDescriptions
+const brief = (prompt: string) => briefs.get(prompt)
 let workspace: WorkspaceSnapshot = { generated: '', groups: [], ready: false, scanned: 0, total: 0 }
 let workspaceTimer: NodeJS.Timeout | null = null
 
@@ -44,7 +47,7 @@ function broadcast(channel: string, payload: unknown): void {
 }
 
 function rebuildWorkspace(): void {
-  workspace = buildWorkspace(settings.workspaceRoots, cli.dir, sessions, reports.sessionDescriptions)
+  workspace = buildWorkspace(settings.workspaceRoots, cli.dir, sessions, reports.sessionDescriptions, brief)
   broadcast(CHANNEL.workspaceEvent, workspace)
 }
 
@@ -267,7 +270,7 @@ function registerIpc(): void {
   ipcMain.handle(CHANNEL.workspace, () => workspace)
   ipcMain.handle(CHANNEL.session, (_e, file: string) => {
     const state = sessions.get(file)
-    return state ? detail(state, reports.sessionDescriptions[state.id] ?? '') : null
+    return state ? detail(state, reports.sessionDescriptions[state.id] ?? '', brief) : null
   })
   ipcMain.handle(CHANNEL.addWorkspaceRoot, () =>
     guard(async () => {
@@ -327,6 +330,10 @@ void app.whenReady().then(() => {
     (project, state) => broadcast(CHANNEL.reportEvent, { project, state }),
     scheduleWorkspace,
   )
+  briefs = new PromptDescriptions(join(app.getPath('userData'), 'prompt-descriptions.json'), () => settings.claudePath, () => {
+    broadcast(CHANNEL.descriptionsEvent, null)
+    scheduleWorkspace()
+  })
   registerIpc()
   service.start()
   sessions.start()

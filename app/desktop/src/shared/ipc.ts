@@ -105,6 +105,8 @@ export interface HubApi {
   /** Writes today's report if automatic reports are on and none exists yet. */
   ensureReport(project: string): Promise<void>
   onReport(listener: (event: ReportEvent) => void): () => void
+  /** Fires when new prompt descriptions arrive, so open sessions load again. */
+  onDescriptions(listener: () => void): () => void
 }
 
 export type AppCommand = 'search' | 'activity' | 'overview' | 'today' | 'settings'
@@ -136,6 +138,7 @@ export const CHANNEL = {
   generateReport: 'hub:generate-report',
   ensureReport: 'hub:ensure-report',
   reportEvent: 'hub:report-event',
+  descriptionsEvent: 'hub:descriptions-event',
 } as const
 
 /** Scheme served by the main process: HTML pages from the hub dir, read-only, inside a sandboxed iframe. */

@@ -163,9 +163,20 @@ export function localDay(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/** Some tools title a session with the prompt's opening words cut short ("Cara, eu gostei do ..."); that is no title. */
+function echoesPrompt(title: string, prompt: string): boolean {
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase()
+  const head = norm(title).replace(/\s*(\.\.\.|…)$/, '')
+  return head.length > 0 && norm(prompt).startsWith(head)
+}
+
 const firstLine = (text: string, limit: number) => clip(text.split('\n').find((l) => l.trim())?.trim() ?? '', limit)
 
-export function summarize(state: TranscriptState, description = ''): SessionSummary {
+/** Brief description of a prompt, or '' when none is known yet. */
+export type Brief = (prompt: string) => string
+const noBrief: Brief = () => ''
+
+export function summarize(state: TranscriptState, description = '', brief: Brief = noBrief): SessionSummary {
   const files: string[] = []
   const pages: string[] = []
   let actions = 0
@@ -192,7 +203,7 @@ export function summarize(state: TranscriptState, description = ''): SessionSumm
     file: state.file,
     cwd: state.cwd,
     branch: state.branch,
-    title: state.customTitle || state.aiTitle || firstLine(first, 90) || 'Untitled session',
+    title: [state.customTitle, state.aiTitle].find((t) => t && !echoesPrompt(t, first)) || (first && brief(first)) || firstLine(first, 90) || 'Untitled session',
     description,
     firstPrompt: clip(first, 600),
     lastPrompt: clip(last?.prompt ?? '', 600),
@@ -208,10 +219,10 @@ export function summarize(state: TranscriptState, description = ''): SessionSumm
   }
 }
 
-export function detail(state: TranscriptState, description = ''): SessionDetail {
+export function detail(state: TranscriptState, description = '', brief: Brief = noBrief): SessionDetail {
   return {
-    ...summarize(state, description),
-    turns: state.turns.map((t) => ({ ...t, files: t.files.map((f) => relativeTo(state.cwd, f) ?? f) })),
+    ...summarize(state, description, brief),
+    turns: state.turns.map((t) => ({ ...t, brief: brief(t.prompt), files: t.files.map((f) => relativeTo(state.cwd, f) ?? f) })),
   }
 }
 

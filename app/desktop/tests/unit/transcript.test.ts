@@ -52,4 +52,15 @@ describe('transcript', () => {
   test('reads slash commands as the command and its arguments', () => {
     expect(promptText('<command-message>x</command-message>\n<command-name>/review</command-name>\n<command-args>PR 4</command-args>')).toBe('/review PR 4')
   })
+
+  test('titles an untitled session with the description of its first prompt', () => {
+    const state = read([user('Cara, eu gostei do app, mas quero pastas de projeto')])
+    expect(summarize(state).title).toBe('Cara, eu gostei do app, mas quero pastas de projeto')
+    expect(summarize(state, '', () => 'Adicionar pastas de projeto').title).toBe('Adicionar pastas de projeto')
+  })
+
+  test('ignores a Claude Code title that only repeats the start of the prompt', () => {
+    const state = read([line({ type: 'custom-title', customTitle: 'Cara, eu gostei do app ...' }), user('Cara, eu gostei do app, mas quero pastas')])
+    expect(summarize(state, '', () => 'Adicionar pastas de projeto').title).toBe('Adicionar pastas de projeto')
+  })
 })
