@@ -7,7 +7,6 @@ import type { ReportSize } from '@shared/workspace'
 import { dayHeader, formatTime, todayKey } from '../domain/format'
 import { generateReport, loadReport, openFolder, saveSettings, useApp } from '../state/store'
 import { linkCitations, SOURCE_SCHEME } from '../domain/citations'
-import { money, tokens } from '../domain/usage'
 import { Prose } from './Prose'
 
 const SIZES: { value: ReportSize; label: string }[] = [
@@ -75,9 +74,7 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
         </div>
       )}
       {state?.kind === 'error' && <p className="ah-report-error">The report failed: {state.message}</p>}
-      {report && <p className="ah-report-sub">{report.size} · {report.model}
-        {report.usage && ` · ${tokens(report.usage.inputTokens + report.usage.outputTokens)} tokens · ${money(report.usage.costUsd)}`}
-      </p>}
+      {report && <p className="ah-report-sub">{report.size} · {report.model}</p>}
       <footer className="ah-report-foot">
         <SegmentedControl label="Report length" size="sm" value={size} onChange={(v) => setSize(v as ReportSize)}>
           {SIZES.map((s) => (

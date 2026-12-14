@@ -90,6 +90,8 @@ function UsageSection({ settings, onChange }: { settings: Settings; onChange: (s
           <dd>{totalsLine(usage.week)}</dd>
           <dt>Reports</dt>
           <dd>{usage.byKind.report ? totalsLine(usage.byKind.report) : 'no calls'}</dd>
+          <dt>Status</dt>
+          <dd>{usage.capUsd > 0 && usage.today.costUsd >= usage.capUsd ? 'Cap reached: automatic reports and titles wait until tomorrow' : 'Under the daily cap'}</dd>
           <dt>Prompt titles</dt>
           <dd>{usage.byKind.titles ? totalsLine(usage.byKind.titles) : 'no calls'}</dd>
         </dl>
