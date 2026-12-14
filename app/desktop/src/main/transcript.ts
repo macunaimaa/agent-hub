@@ -72,7 +72,8 @@ function relativeTo(cwd: string, path: string): string | null {
   if (!isAbsolute(path)) return path
   if (!cwd) return null
   const rel = relative(cwd, path)
-  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null
+  // Shown with forward slashes on every system, so Windows paths read like the rest ("src/a.ts").
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replace(/\\/g, '/') : null
 }
 
 /** Session-level entries start with their type; skipping them unparsed avoids the multi-megabyte request lines. */
