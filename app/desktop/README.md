@@ -1,11 +1,11 @@
 # Agent Hub for desktop
 
-One app for Windows, Linux and macOS. It reads `hub snapshot` (JSON from `hub/hub.py`) and shows what coding agents decided, need, measured and asked, so you can accept or defer decisions and read each agent session as a story.
+The Electron app reads local Claude Code transcripts and groups them by project and day. The optional Python CLI adds decisions, results and comments from Claude Code and Codex. See the [main README](../../README.md) for setup and data handling.
 
 Stack: Electron 45, Vite 8, React 19, TypeScript, [Astryx](https://astryx.atmeta.com) (`@astryxdesign/core` + a theme extended from `theme-neutral`). `AGENTS.md` is the Astryx guide written by `npx @astryxdesign/cli init`.
 
 ```
-npm install
+npm ci
 npm run dev            # electron-vite dev server
 npm run build          # out/main, out/preload, out/renderer
 npm run typecheck && npm test
@@ -26,17 +26,13 @@ scripts       make-demo.mjs (demo hub + snapshot fixture), capture.mjs (screensh
 tests         unit/ (vitest), e2e/ (Playwright for Electron)
 ```
 
-## Demo hub and screenshots
+## Try a demo hub
 
+Run these commands from this directory after building. Use a separate profile to keep the demo apart from your project settings.
+
+```sh
+node scripts/make-demo.mjs /tmp/agent-hub-demo --cli
+HUB_DIR=/tmp/agent-hub-demo/hub AGENTHUB_USER_DATA=/tmp/agent-hub-demo/profile npx electron .
 ```
-node scripts/make-demo.mjs /tmp/demo --cli        # /tmp/demo/hub (real CLI inside) and /tmp/demo/snapshot.json
-HUB_DIR=/tmp/demo/hub npx electron .              # the app on the demo hub
-node scripts/capture.mjs /tmp/shots --hub /tmp/demo/hub          # light and dark PNGs of every screen
-node scripts/capture.mjs /tmp/shots --fixture /tmp/demo/snapshot.json   # same, without Python
-```
 
-Env flags: `AGENTHUB_FIXTURE=<snapshot.json>` (read-only fixture), `AGENTHUB_SHOT=<png>` with `AGENTHUB_VIEW=needs|overview|timeline|item|session|library|reader|conversations`, `AGENTHUB_THEME=light|dark`, `AGENTHUB_SIZE=WxH`, `AGENTHUB_USER_DATA=<dir>`.
-
-## Not ported from the macOS app
-
-HTML text-selection annotator, Focus mode and drafts, the global quick-capture hotkey, per-project "new since your last visit" badges.
+Expand **Other hub projects** to inspect the example decisions. The demo creates hub records. Add a parent folder in Activity to see your local sessions.
