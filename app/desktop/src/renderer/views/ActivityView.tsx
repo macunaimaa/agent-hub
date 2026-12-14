@@ -5,7 +5,6 @@ import type { FolderProject } from '@shared/workspace'
 import { hubProjectOf, recordHeadline, recordsByDay, type DayRecords } from '../domain/decided'
 import { formatTime, dayHeader, plural, relative, todayKey } from '../domain/format'
 import { activityDays, allProjects, dayLine, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
-import { money } from '../domain/usage'
 import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp, identityKey, displayName } from '../state/store'
 import { DecidedNode } from '../components/Records'
 import { SessionNode } from '../components/SessionTree'
@@ -51,7 +50,7 @@ export function ActivityView({ day }: { day?: string | undefined }) {
     setSince(now)
   }
 
-  if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0}  />
+  if (!settings?.workspaceRoots.length) return <FirstFolder />
 
   return (
     <div className="ah-scroll">
@@ -219,7 +218,7 @@ function WorkingDot({ sessions }: { sessions: FolderProject['sessions'] }) {
 }
 
 /** The first screen of a new install: one folder to choose, and what the app will do with it. */
-function FirstFolder({ capUsd }: { capUsd: number }) {
+function FirstFolder() {
   return (
     <div className="ah-scroll">
       <div className="ah-column ah-t-page">
@@ -240,9 +239,7 @@ function FirstFolder({ capUsd }: { capUsd: number }) {
               When daily reports are on, writes a report the first time you open an active project each day. For that it sends that project's recent prompts, answers, commit
               titles and hub notes to Claude, through your own Claude Code login.
             </li>
-            <li>
-              Pauses automatic reports and titles {capUsd ? 'after spending ' + money(capUsd) + ' in a day' : 'only if you set a limit'}. Manual reports can exceed the limit. You can change the cap, or turn daily reports off, in Settings.
-            </li>
+            <li>Shows what those calls cost in Settings, by day and by kind; daily reports can be turned off there.</li>
           </ul>
         </section>
       </div>

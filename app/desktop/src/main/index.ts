@@ -295,11 +295,11 @@ function registerIpc(): void {
   })
   ipcMain.handle(CHANNEL.ensureReport, (_e, project: string) => {
     const folder = folderProject(project)
-    if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions(), settings.dailyCapUsd)
+    if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions())
   })
   const finder = new SessionSearch(sessions, path => reports.state(path).report)
   ipcMain.handle(CHANNEL.searchSessions, (_e, query: string, project: string | null) => finder.search(String(query).slice(0, 200), workspace, project))
-  ipcMain.handle(CHANNEL.usage, () => ledger.summary(settings.dailyCapUsd))
+  ipcMain.handle(CHANNEL.usage, () => ledger.summary())
 
   service.subscribe((event: SnapshotEvent) => broadcast(CHANNEL.snapshot, event))
 }
@@ -325,7 +325,7 @@ void app.whenReady().then(() => {
   applyContentSecurityPolicy()
   buildMenu()
   sessions = new SessionStore(join(app.getPath('userData'), 'sessions-cache.json'), scheduleWorkspace)
-  ledger = new UsageLedger(join(app.getPath('userData'), 'usage.jsonl'), () => broadcast(CHANNEL.usageEvent, ledger.summary(settings.dailyCapUsd)))
+  ledger = new UsageLedger(join(app.getPath('userData'), 'usage.jsonl'), () => broadcast(CHANNEL.usageEvent, ledger.summary()))
   reports = new Reports(
     ledger,
     join(app.getPath('userData'), 'reports'),
@@ -340,7 +340,6 @@ void app.whenReady().then(() => {
       scheduleWorkspace()
     },
     ledger,
-    () => ledger.allowsAutomatic(settings.dailyCapUsd),
   )
   registerIpc()
   service.start()

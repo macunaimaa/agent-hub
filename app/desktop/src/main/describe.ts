@@ -46,8 +46,6 @@ export class PromptDescriptions {
     private readonly claudePath: () => string,
     private readonly onChange: () => void,
     private readonly ledger: UsageLedger,
-    /** False once today's cap on automatic spending is reached. */
-    private readonly allowed: () => boolean,
   ) {
     try {
       this.cache = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
@@ -72,7 +70,6 @@ export class PromptDescriptions {
 
   private async flush(): Promise<void> {
     if (this.running || this.queue.size === 0) return
-    if (!this.allowed()) return this.queue.clear()
     this.running = true
     const batch = [...this.queue.entries()].slice(0, BATCH)
     for (const [key] of batch) this.queue.delete(key)

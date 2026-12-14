@@ -149,8 +149,6 @@ export interface UsageSummary {
   week: UsageTotals
   all: UsageTotals
   byKind: Partial<Record<UsageEntry['kind'], UsageTotals>>
-  /** Daily cap on automatic calls in US dollars; 0 means none. */
-  capUsd: number
   recent: UsageEntry[]
 }
 

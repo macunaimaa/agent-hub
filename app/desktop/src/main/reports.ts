@@ -190,14 +190,13 @@ export class Reports {
 
   /**
    * The first opening of an active project on a new day writes that day's report, unless nothing happened since
-   * the last one (it would say the same thing) or today's cap on automatic spending is reached.
+   * the last one (it would say the same thing).
    */
-  ensureToday(project: FolderProject, store: SessionStore, hubDir: string, size: ReportSize, options: ReportOptions, capUsd: number): void {
+  ensureToday(project: FolderProject, store: SessionStore, hubDir: string, size: ReportSize, options: ReportOptions): void {
     const state = this.state(project.path)
     if (state.kind === 'running' || state.kind === 'error' || state.report?.day === today()) return
     const last = project.sessions[0]
     if (!last || (state.report && last.ended <= state.report.generated)) return
-    if (!this.ledger.allowsAutomatic(capUsd)) return
     void this.generate(project, store, hubDir, size, options)
   }
 

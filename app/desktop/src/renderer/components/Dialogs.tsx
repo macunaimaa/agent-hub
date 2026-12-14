@@ -70,10 +70,9 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
   )
 }
 
-/** What the app spent on Claude by itself, and the cap that stops its automatic calls for the day. */
-function UsageSection({ settings, onChange }: { settings: Settings; onChange: (settings: Settings) => void }) {
+/** What the app spent on Claude by itself: tracked here, never limited. */
+function UsageSection() {
   const usage = useApp((s) => s.usage)
-  const [cap, setCap] = useState(String(settings.dailyCapUsd))
   return (
     <VStack gap={2}>
       <Text size="sm" weight="semibold">
@@ -90,22 +89,10 @@ function UsageSection({ settings, onChange }: { settings: Settings; onChange: (s
           <dd>{totalsLine(usage.week)}</dd>
           <dt>Reports</dt>
           <dd>{usage.byKind.report ? totalsLine(usage.byKind.report) : 'no calls'}</dd>
-          <dt>Status</dt>
-          <dd>{usage.capUsd > 0 && usage.today.costUsd >= usage.capUsd ? 'Cap reached: automatic reports and titles wait until tomorrow' : 'Under the daily cap'}</dd>
           <dt>Prompt titles</dt>
           <dd>{usage.byKind.titles ? totalsLine(usage.byKind.titles) : 'no calls'}</dd>
         </dl>
       )}
-      <TextInput
-        label="Daily cap in US dollars"
-        description="Once reached, automatic reports and titles wait until tomorrow; the Write report button still works. 0 means no cap."
-        value={cap}
-        onChange={(value) => {
-          setCap(value)
-          const number = Number(value.replace(',', '.'))
-          if (Number.isFinite(number) && number >= 0) onChange({ ...settings, dailyCapUsd: number })
-        }}
-      />
     </VStack>
   )
 }
@@ -183,7 +170,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           />
         </VStack>
 
-        <UsageSection settings={settings} onChange={setSettings} />
+        <UsageSection />
 
         <VStack gap={3}>
           <Text size="sm" weight="semibold">

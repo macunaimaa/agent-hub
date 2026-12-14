@@ -1,5 +1,4 @@
-// What the app itself spends on Claude: one line per call in usage.jsonl, totals per day, and a daily cap that
-// stops the automatic calls (daily reports, prompt titles) once reached. Calls the owner starts are never blocked.
+// What the app itself spends on Claude: one line per call in usage.jsonl and the totals Settings shows.
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { UsageEntry, UsageSummary, UsageTotals } from '@shared/workspace'
@@ -43,20 +42,11 @@ export class UsageLedger {
     this.onChange()
   }
 
-  spentToday(): number {
-    const today = localDay(new Date().toISOString())
-    return this.entries.filter((e) => localDay(e.time) === today).reduce((n, e) => n + e.costUsd, 0)
-  }
 
-  /** Automatic calls stop for the day once the cap is reached; 0 means no cap. */
-  allowsAutomatic(capUsd: number): boolean {
-    return capUsd <= 0 || this.spentToday() < capUsd
-  }
-
-  summary(capUsd: number): UsageSummary {
+  summary(): UsageSummary {
     const today = localDay(new Date().toISOString())
     const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString()
-    const result: UsageSummary = { today: empty(), week: empty(), all: empty(), byKind: {}, capUsd, recent: this.entries.slice(-12).reverse() }
+    const result: UsageSummary = { today: empty(), week: empty(), all: empty(), byKind: {}, recent: this.entries.slice(-12).reverse() }
     for (const entry of this.entries) {
       add(result.all, entry)
       if (entry.time >= weekAgo) add(result.week, entry)

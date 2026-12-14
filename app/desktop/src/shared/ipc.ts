@@ -32,8 +32,6 @@ export interface Settings {
   reportModel: string
   /** Empty finds `claude` on the login shell's PATH. */
   claudePath: string
-  /** US dollars a day the app may spend on its own (daily reports, prompt titles); 0 means no cap. */
-  dailyCapUsd: number
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,7 +42,6 @@ export const DEFAULT_SETTINGS: Settings = {
   reportSize: 'medium',
   reportModel: 'sonnet',
   claudePath: '',
-  dailyCapUsd: 0.5,
 }
 
 export interface ReportEvent {
