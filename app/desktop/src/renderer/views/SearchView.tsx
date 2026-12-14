@@ -65,7 +65,7 @@ export function SearchView({
         </Text>
         {sessionHits.length > 0 && (
           <h2 className="ah-section-title ah-search-group">
-            Claude Code sessions · {sessionHits.length}
+            Workspace · {sessionHits.length}
           </h2>
         )}
         {sessionHits.map((hit, i) => (
@@ -82,7 +82,7 @@ export function SearchView({
                 <Text size="base" weight="semibold" className="ah-clamp-1">
                   {hit.sessionTitle}
                 </Text>
-                <Badge variant="neutral" label={hit.field === 'prompt' ? 'your prompt' : "Claude's answer"} />
+                <Badge variant="neutral" label={({ prompt: 'your prompt', reply: "Claude's answer", report: 'report', artifact: 'HTML file' })[hit.field]} />
                 <span className="ah-grow" />
                 <Text size="xsm" color="secondary">
                   {hit.projectName} · {formatDay(dayKey(new Date(hit.time)))} {formatTime(hit.time)}

@@ -18,7 +18,8 @@ export function linkCitations(text: string, sources: Record<string, ReportSource
         .replace(CITATION, (_match, label: string) => {
           if (!Object.hasOwn(sources, label)) return ''
           // Each citation keeps its own space, so two commits side by side stay two code spans.
-          return sources[label]!.kind === 'prompt' ? ` [${label}](${SOURCE_SCHEME}${encodeURIComponent(label)})` : ` \`${label}\``
+          const source = sources[label]!
+          return source.kind === 'prompt' ? ` [View prompt ${source.turn + 1}](${SOURCE_SCHEME}${encodeURIComponent(label)})` : ` \`${label}\``
         })
         .replace(/\(inference\)/g, '*(inference)*')
     })

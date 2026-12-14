@@ -15,7 +15,7 @@
 /* ---- sequence: numbered steps on a thin rail ---------------------------------------------------- */
 .ah-step { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1px solid var(--ah-hairline); background: var(--color-background-body); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-text-secondary); position: relative; z-index: 1; }
 .ah-step[data-current] { background: var(--ah-accent); border-color: var(--ah-accent); color: #fff; }
-.ah-step[data-live] { animation: ah-step-pulse 2s ease-out infinite; }
+.ah-step[data-live] { animation: ah-step-pulse 1.2s ease-out 1; }
 @keyframes ah-step-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ah-accent) 50%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
 .ah-step-small { width: 16px; height: 16px; margin-top: 0; font-size: 10px; }
 .ah-node[data-kind='step'] > .ah-node-head .ah-node-chevron { order: 5; }

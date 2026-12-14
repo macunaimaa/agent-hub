@@ -52,6 +52,7 @@ export interface SessionSummary {
   commands: number
   /** Prompts per local day ("2026-12-11": 4). */
   days: Record<string, number>
+  daily?: Record<string, { time: string; turn: number; summary: string }>
 }
 
 export interface SessionDetail extends SessionSummary {
@@ -84,7 +85,7 @@ export interface SessionHit {
   file: string
   sessionTitle: string
   turn: number
-  field: 'prompt' | 'reply'
+  field: 'prompt' | 'reply' | 'report' | 'artifact'
   snippet: string
   time: string
 }

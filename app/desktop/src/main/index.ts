@@ -297,7 +297,7 @@ function registerIpc(): void {
     const folder = folderProject(project)
     if (folder && settings.reportsAuto) reports.ensureToday(folder, sessions, cli.dir, settings.reportSize, reportOptions(), settings.dailyCapUsd)
   })
-  const finder = new SessionSearch(sessions)
+  const finder = new SessionSearch(sessions, path => reports.state(path).report)
   ipcMain.handle(CHANNEL.searchSessions, (_e, query: string, project: string | null) => finder.search(String(query).slice(0, 200), workspace, project))
   ipcMain.handle(CHANNEL.usage, () => ledger.summary(settings.dailyCapUsd))
 

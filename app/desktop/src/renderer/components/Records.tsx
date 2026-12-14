@@ -31,7 +31,7 @@ export function DecidedNode({ project, records, day, level }: { project: Project
   const loose = [...records.loose].sort(newestFirst)
   const decisionsShown = useRecent(sorted)
   const looseShown = useRecent(loose)
-  const titles = [...sorted.map((b) => b.decision.title), ...records.loose.map((r) => r.title)]
+  const titles = [...sorted.map((b) => [(b.decision.state || 'recorded'), b.decision.title].join(' · ')), ...records.loose.map((r) => r.title)]
   return (
     <Node
       level={level}
@@ -68,7 +68,7 @@ function DecisionNode({ project, block, day, level }: { project: Project; block:
           {decision.title}
         </>
       }
-      line={block.results.length ? plural(block.results.length, 'result', 'results') : undefined}
+      line={shown.length ? plural(shown.length, 'result', 'results') : undefined}
       meta={
         <span className="ah-pills">
           {badges.map((b) => (

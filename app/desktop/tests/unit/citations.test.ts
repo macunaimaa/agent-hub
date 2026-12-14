@@ -4,7 +4,7 @@ import { linkCitations } from '@/domain/citations'
 const sources = { 'S1.2': { kind: 'prompt' as const, file: '/t/a.jsonl', turn: 1, title: 'A' }, d678435: { kind: 'commit' as const } }
 
 test('links the labels that were sent and drops the ones the model invented', () => {
-  expect(linkCitations('- Fixed search [S1.2][d678435] [S9.9]', sources)).toBe('- Fixed search [S1.2](hubsrc:S1.2) `d678435`')
+  expect(linkCitations('- Fixed search [S1.2][d678435] [S9.9]', sources)).toBe('- Fixed search [View prompt 2](hubsrc:S1.2) `d678435`')
   expect(linkCitations('- Search is slow (inference)', sources)).toBe('- Search is slow *(inference)*')
 })
 

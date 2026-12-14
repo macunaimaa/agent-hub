@@ -29,16 +29,14 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
     <section className="ah-report" aria-label="Project report">
       <header className="ah-report-head">
         <div className="ah-grow">
-          <h2 className="ah-report-title">Report</h2>
+          <h2 className="ah-report-title">Project update</h2>
           <p className="ah-report-sub">
             {running
               ? `Claude is writing a ${state.size} report…`
               : report
                 ? [
                     `${report.day === today ? 'Today' : dayHeader(report.day, today)} at ${formatTime(report.generated)}`,
-                    report.size,
-                    report.model,
-                    report.usage && `${tokens(report.usage.inputTokens + report.usage.outputTokens)} tokens · ${money(report.usage.costUsd)}`,
+
                   ]
                     .filter(Boolean)
                     .join(' · ')
@@ -66,7 +64,7 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
         <div className="ah-report-body" data-stale={running || undefined}>
           <Prose
             text={linkCitations(report.text, report.sources)}
-            size="sm"
+            size="base"
             onLink={(href) => {
               if (!href.startsWith(SOURCE_SCHEME)) return false
               const source = report.sources?.[decodeURIComponent(href.slice(SOURCE_SCHEME.length))]
@@ -77,6 +75,9 @@ export function ReportCard({ project, hasSessions }: { project: string; hasSessi
         </div>
       )}
       {state?.kind === 'error' && <p className="ah-report-error">The report failed: {state.message}</p>}
+      {report && <p className="ah-report-sub">{report.size} · {report.model}
+        {report.usage && ` · ${tokens(report.usage.inputTokens + report.usage.outputTokens)} tokens · ${money(report.usage.costUsd)}`}
+      </p>}
       <footer className="ah-report-foot">
         <SegmentedControl label="Report length" size="sm" value={size} onChange={(v) => setSize(v as ReportSize)}>
           {SIZES.map((s) => (

@@ -19,6 +19,7 @@ export type Route =
   | { name: 'folder'; path: string; session?: string; turn?: number }
 
 export interface Appearance {
+  initials?: string
   number: number
   name?: string
   rgb?: number
@@ -131,11 +132,12 @@ function assignNumbers(snapshot: Snapshot): void {
   set({ appearances })
 }
 
-export function setAppearance(project: string, name: string, rgb: number | undefined): void {
+export function setAppearance(project: string, name: string, rgb: number | undefined, initials = ''): void {
   // Folder projects have no P-number; they get 0 the first time their look is set.
   const current = state.appearances[project] ?? { number: 0 }
   const label = name.trim()
   const next: Appearance = { number: current.number }
+  if (initials.trim()) next.initials = initials.trim().toUpperCase()
   if (label && label !== defaultName(project)) next.name = label
   if (rgb !== undefined) next.rgb = rgb
   const appearances = { ...state.appearances, [project]: next }
@@ -193,6 +195,7 @@ function applyEvent(event: SnapshotEvent): void {
 }
 
 export async function init(): Promise<void> {
+  window.addEventListener('pagehide', () => localStorage.setItem('hub.lastActivityVisit', new Date().toISOString()), { once: true })
   const info = await window.hub.info()
   set({
     info,
@@ -245,6 +248,12 @@ export async function replaceWorkspaceRoot(root: string): Promise<void> {
   if (state.settings) await saveSettings({ ...state.settings, workspaceRoots: state.settings.workspaceRoots.filter((r) => r !== root) })
   set({ justAdded: null })
   await addWorkspaceRoot()
+}
+
+export function collapseFolders(): void {
+  const expanded = new Set([...state.expanded].filter(key => key.startsWith('pin:') || key === 'activeOnly'))
+  localStorage.setItem('hub.sidebar.expanded', JSON.stringify([...expanded]))
+  set({ expanded })
 }
 
 export function toggleExpanded(key: string, open?: boolean): void {

@@ -56,21 +56,23 @@ export function App() {
   const theme = useMemo(() => projectTheme(searching ? null : identity, searching ? undefined : colorOverride), [identity, colorOverride, searching])
 
   const folderPath = route.name === 'folder' ? route.path : null
+  const linkedProject = folder?.hubProject ?? projectName
+  const linkedPath = folderPath ?? (projectName ? allProjects(workspace).find(p => p.hubProject === projectName)?.path : null)
   const results = useMemo(
-    // In a folder project, "This project" means its sessions; hub records belong to hub projects.
-    () => (searching && !(scope === 'project' && folderPath) ? searchIndex.search(query, scope === 'project' ? projectName : null) : []),
-    [searching, searchIndex, query, scope, projectName, folderPath],
+    () => (searching && (scope === 'all' || linkedProject) ? searchIndex.search(query, scope === 'project' ? linkedProject : null) : []),
+    [searching, searchIndex, query, scope, linkedProject],
   )
   const [sessionHits, setSessionHits] = useState<SessionHit[]>([])
   useEffect(() => {
-    if (!searching || !query.trim() || (scope === 'project' && projectName)) return setSessionHits([])
+    if (!searching || !query.trim() || (scope === 'project' && !linkedPath)) return setSessionHits([])
+    setSessionHits([])
     let live = true
-    const timer = setTimeout(() => void window.hub.searchSessions(query, scope === 'project' ? folderPath : null).then((hits) => live && setSessionHits(hits)), 120)
+    const timer = setTimeout(() => void window.hub.searchSessions(query, scope === 'project' ? linkedPath ?? null : null).then((hits) => live && setSessionHits(hits)), 120)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [searching, query, scope, folderPath, projectName])
+  }, [searching, query, scope, linkedPath])
   const total = results.length + sessionHits.length
 
   const closeSearch = () => {
@@ -94,7 +96,8 @@ export function App() {
   }
   const openHit = (hit: SessionHit) => {
     leaveSearch()
-    openFolder(hit.project, hit.file, hit.turn)
+    if (hit.field === 'report') openFolder(hit.project)
+    else openFolder(hit.project, hit.file, hit.turn)
   }
   // Session hits come first on screen, then hub records; the keyboard walks them in that order.
   const openAt = (index: number) => {
@@ -155,7 +158,7 @@ export function App() {
     if (route.name === 'activity') return <ActivityView day={route.day} />
     if (route.name === 'folder') {
       const folder = allProjects(workspace).find((p) => p.path === route.path)
-      return folder ? <FolderView project={folder} session={route.session} turn={route.turn} onAppearance={setAppearanceFor} /> : <ActivityView />
+      return folder ? <FolderView key={JSON.stringify([folder.path, route.session, route.turn])} match={query} project={folder} session={route.session} turn={route.turn} onAppearance={setAppearanceFor} /> : <ActivityView />
     }
     if (!snapshot) {
       if (error || (info && !info.installed)) return <WelcomeView info={info} error={error} />

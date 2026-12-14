@@ -1,12 +1,12 @@
 import { Button } from '@astryxdesign/core/Button'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Project, Snapshot } from '@shared/model'
 import type { FolderProject } from '@shared/workspace'
-import { hubProjectOf, recordsByDay, type DayRecords } from '../domain/decided'
-import { dayHeader, plural, relative, todayKey } from '../domain/format'
-import { activityDays, allProjects, dayLine, describeSession, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
+import { hubProjectOf, recordHeadline, recordsByDay, type DayRecords } from '../domain/decided'
+import { formatTime, dayHeader, plural, relative, todayKey } from '../domain/format'
+import { activityDays, allProjects, dayLine, heatmap, LIVE_LABEL, promptCounts, type ActivityDay, type DayProject } from '../domain/sessions'
 import { money } from '../domain/usage'
-import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp, identityKey } from '../state/store'
+import { addWorkspaceRoot, dismissJustAdded, openFolder, replaceWorkspaceRoot, showActivity, useApp, identityKey, displayName } from '../state/store'
 import { DecidedNode } from '../components/Records'
 import { SessionNode } from '../components/SessionTree'
 import { ProjectCode } from '../components/Primitives'
@@ -14,6 +14,23 @@ import { Heatmap, LiveDot, Node } from '../components/Tree'
 
 /** The first screen: what is open now, how busy each day was, and day → project → session → prompt → action. */
 export function ActivityView({ day }: { day?: string | undefined }) {
+  const [timeline, setTimeline] = useState(() => localStorage.getItem('hub.activityView') === 'timeline')
+  const changeView = (showTimeline: boolean) => {
+    localStorage.setItem('hub.activityView', showTimeline ? 'timeline' : 'projects')
+    setTimeline(showTimeline)
+  }
+  const [since, setSince] = useState(() => localStorage.getItem('hub.lastActivityVisit'))
+  useEffect(() => {
+    const remember = () => localStorage.setItem('hub.lastActivityVisit', new Date().toISOString())
+    const resume = () => setSince(localStorage.getItem('hub.lastActivityVisit'))
+    window.addEventListener('blur', remember)
+    window.addEventListener('focus', resume)
+    return () => {
+      remember()
+      window.removeEventListener('blur', remember)
+      window.removeEventListener('focus', resume)
+    }
+  }, [])
   const workspace = useApp((s) => s.workspace)
   const settings = useApp((s) => s.settings)
   const snapshot = useApp((s) => s.snapshot)
@@ -27,6 +44,12 @@ export function ActivityView({ day }: { day?: string | undefined }) {
   const working = open.filter((o) => o.state === 'working').length
   const shown = day ? days.filter((d) => d.day === day) : days.slice(0, 14)
   const todayDay = byDay.get(today)
+  const updates = projects.filter(p => since && p.lastActivity && Date.parse(p.lastActivity) > Date.parse(since)).sort((a,b) => b.lastActivity.localeCompare(a.lastActivity))
+  const markRead = () => {
+    const now = new Date().toISOString()
+    localStorage.setItem('hub.lastActivityVisit', now)
+    setSince(now)
+  }
 
   if (!settings?.workspaceRoots.length) return <FirstFolder capUsd={settings?.dailyCapUsd ?? 0}  />
 
@@ -43,6 +66,19 @@ export function ActivityView({ day }: { day?: string | undefined }) {
         </header>
 
         <JustAdded projects={projects} />
+        {!day && updates.length > 0 && (
+          <section className="ah-catchup">
+            <h2 className="ah-section-title">Since your last visit <button className="ah-link-button" onClick={markRead}>Mark seen</button></h2>
+            {updates.slice(0, 4).map(project => {
+              const latest = project.sessions[0]!
+              return <button className="ah-event" key={project.path} onClick={() => openFolder(project.path, latest.file)}>
+                <ProjectCode project={identityKey(project)} /><strong><ProjectName project={project} /></strong>
+                <span>{latest.lastReply.slice(0, 140) || latest.description || latest.title}</span>
+              </button>
+            })}
+            {updates.length > 4 && <p className="ah-t-sub">{updates.length - 4} more projects updated · See recent activity below</p>}
+          </section>
+        )}
 
         {open.length > 0 && (
           <section className="ah-section">
@@ -76,16 +112,39 @@ export function ActivityView({ day }: { day?: string | undefined }) {
 
         <section className="ah-section">
           <h2 className="ah-section-title">
-            {day ? dayHeader(day, today) : 'Last days'}
+            {day ? dayHeader(day, today) : 'Recent activity'}
+            <span className="ah-view-switch">
+              <button aria-pressed={!timeline} onClick={() => changeView(false)}>Projects</button>
+              <button aria-pressed={timeline} onClick={() => changeView(true)}>Timeline</button>
+            </span>
             {day && (
               <button type="button" className="ah-link-button" onClick={() => showActivity()}>
                 Show all days
               </button>
             )}
           </h2>
-          {shown.length === 0 && <p className="ah-empty-line">No Claude Code session in these folders on this day.</p>}
-          {shown.map((d, i) => (
-            <DayNode key={d.day} day={d} today={today} defaultOpen={i === 0} hubOf={(p) => records.get(p.path)?.project} />
+          {shown.length === 0 && <p className="ah-empty-line">No sessions or records for this date.</p>}
+          {timeline ? shown.map(d => <section className="ah-timeline" key={d.day}>
+            <h3>{dayHeader(d.day, today)} · Latest per session</h3>
+            {d.projects.flatMap(({project, sessions}) => sessions.map(session => ({project, session, event: session.daily?.[d.day]})))
+              .sort((a,b) => (b.event?.time ?? '').localeCompare(a.event?.time ?? ''))
+              .map(({project,session,event}) => (
+                <button className="ah-event" key={session.file} onClick={() => openFolder(project.path,session.file,event?.turn)}>
+                  <time>{formatTime(event?.time ?? session.ended)}</time>
+                  <ProjectCode project={identityKey(project)} /><strong><ProjectName project={project} /></strong>
+                  <span>{event?.summary || session.title}</span>
+                </button>
+              ))}
+            {d.projects.map(({project, records: entries}) => {
+              const hub = records.get(project.path)?.project
+              if (!entries || !hub) return null
+              return <div key={project.path}>
+                <h3><ProjectName project={project} /></h3>
+                <DecidedNode project={hub} records={entries} day={d.day} level={1} />
+              </div>
+            })}
+          </section>) : shown.map((d, i) => (
+            <DayNode key={d.day + (day ?? '')} day={d} today={today} defaultOpen={i === 0} hubOf={(p) => records.get(p.path)?.project} />
           ))}
         </section>
       </div>
@@ -94,10 +153,9 @@ export function ActivityView({ day }: { day?: string | undefined }) {
 }
 
 /** A project's line under a day: what was decided, then what its one session did or the titles of its sessions. */
-function projectLine(entry: DayProject): string {
-  const decided = entry.records?.blocks.map((b) => b.decision.title) ?? []
-  const sessions = entry.sessions.length === 1 ? [describeSession(entry.sessions[0]!)] : entry.sessions.map((s) => s.title).slice(0, 3)
-  return [...decided.slice(0, 1).map((t) => `Decided: ${t}`), ...sessions].join(' · ')
+function projectLine(entry: DayProject, day: string): string {
+  const latest = entry.sessions.slice().sort((a,b) => (b.daily?.[day]?.time ?? '').localeCompare(a.daily?.[day]?.time ?? ''))[0]
+  return recordHeadline(entry.records) || latest?.daily?.[day]?.summary || latest?.title || ''
 }
 
 /** Each folder's hub project and its records by day, for the folders linked to one. */
@@ -108,6 +166,10 @@ function recordsOfFolders(projects: FolderProject[], snapshot: Snapshot | null):
     if (project) map.set(folder.path, { project, byDay: recordsByDay(project) })
   }
   return map
+}
+
+function ProjectName({ project }: { project: FolderProject }) {
+  return useApp(s => displayName(s, identityKey(project)))
 }
 
 function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: string; defaultOpen: boolean; hubOf: (folder: FolderProject) => Project | undefined }) {
@@ -128,12 +190,12 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
           title={
             <>
               <ProjectCode project={identityKey(entry.project)} />
-              {entry.project.name}
-              <WorkingDot sessions={entry.sessions} />
+              <ProjectName project={entry.project} />
+              {day.day === today && <WorkingDot sessions={entry.sessions} />}
               <span className="ah-node-group">{entry.project.group}</span>
             </>
           }
-          line={projectLine(entry)}
+          line={projectLine(entry, day.day)}
           meta={entry.prompts ? plural(entry.prompts, 'prompt', 'prompts') : undefined}
           defaultOpen={defaultOpen && day.projects.length <= 2}
         >
@@ -142,7 +204,7 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
           </button>
           {entry.records && hubOf(entry.project) && <DecidedNode project={hubOf(entry.project)!} records={entry.records} day={day.day} level={2} />}
           {entry.sessions.map((session) => (
-            <SessionNode key={session.file} session={session} level={2} />
+            <SessionNode day={day.day} key={session.file} session={session} level={2} />
           ))}
         </Node>
       ))}
@@ -150,7 +212,7 @@ function DayNode({ day, today, defaultOpen, hubOf }: { day: ActivityDay; today: 
   )
 }
 
-/** A pulsing dot on a project's row while one of its sessions is working. */
+/** A status dot on a project's row while one of its sessions is working. */
 function WorkingDot({ sessions }: { sessions: FolderProject['sessions'] }) {
   const working = useApp((s) => sessions.some((x) => s.workspace?.live[x.id] === 'working'))
   return working ? <LiveDot state="working" /> : null
@@ -169,15 +231,17 @@ function FirstFolder({ capUsd }: { capUsd: number }) {
           <Button variant="primary" label="Add a folder of projects…" onClick={() => void addWorkspaceRoot()} />
         </div>
         <section className="ah-section">
+          <h2 className="ah-section-title">What you’ll see</h2>
+          <p className="ah-example">Example · Atlas<br /><strong>Reduced response time from 480 ms to 310 ms</strong><br />Open the session to inspect the prompt, answer and changed files.</p>
           <h2 className="ah-section-title">What the app does with it</h2>
           <ul className="ah-onboard-list">
             <li>Reads the sessions Claude Code keeps in ~/.claude/projects; it never changes them.</li>
             <li>
-              Writes a short report the first time you open an active project each day. For that it sends that project's recent prompts, answers, commit
+              When daily reports are on, writes a report the first time you open an active project each day. For that it sends that project's recent prompts, answers, commit
               titles and hub notes to Claude, through your own Claude Code login.
             </li>
             <li>
-              Spends at most {money(capUsd)} a day on those reports and on prompt titles; you can change the cap, or turn daily reports off, in Settings.
+              Pauses automatic reports and titles {capUsd ? 'after spending ' + money(capUsd) + ' in a day' : 'only if you set a limit'}. Manual reports can exceed the limit. You can change the cap, or turn daily reports off, in Settings.
             </li>
           </ul>
         </section>

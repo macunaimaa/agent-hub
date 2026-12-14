@@ -206,9 +206,13 @@ export function summarize(state: TranscriptState, description = '', brief: Brief
       if (!files.includes(shown)) files.push(shown)
     }
   }
-  for (const turn of state.turns) {
+  const daily: NonNullable<SessionSummary['daily']> = {}
+  for (const [index, turn] of state.turns.entries()) {
     const day = localDay(turn.time)
-    if (day) days[day] = (days[day] ?? 0) + 1
+    if (!day) continue
+    const summary = firstLine(turn.reply || turn.prompt, 160).replace(/^[#>* -]+/, '').replaceAll('**', '')
+    daily[day] = { time: turn.time, turn: index, summary }
+    days[day] = (days[day] ?? 0) + 1
   }
   const first = state.turns[0]?.prompt ?? ''
   const last = state.turns[state.turns.length - 1]
@@ -230,6 +234,7 @@ export function summarize(state: TranscriptState, description = '', brief: Brief
     pages,
     commands,
     days,
+    daily,
   }
 }
 

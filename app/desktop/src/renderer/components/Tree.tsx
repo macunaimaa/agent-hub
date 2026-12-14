@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { LiveState } from '@shared/workspace'
 import { dayHeader, dayKey } from '../domain/format'
 import type { HeatCell } from '../domain/sessions'
@@ -91,6 +91,17 @@ export function Heatmap({
   describe: (cell: HeatCell) => string
 }) {
   const [hover, setHover] = useState<HeatCell | null>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = grid.current
+    if (!element) return
+    const observer = new ResizeObserver(() => {
+      const target = element.querySelector<HTMLElement>('[tabindex="0"]')
+      if (target) element.scrollLeft = target.offsetParent instanceof HTMLElement ? target.offsetParent.offsetLeft - element.clientWidth / 2 : element.scrollWidth
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [selected])
   const months = columns.map((column, i) => {
     const first = column[0]!.day
     const previous = columns[i - 1]?.[0]?.day
@@ -111,7 +122,9 @@ export function Heatmap({
   }
   return (
     <div className="ah-heat">
-      <div className="ah-heat-grid" role="group" aria-label="Prompts per day; arrow keys move between days" onMouseLeave={() => setHover(null)} onKeyDown={move}>
+      <div className="ah-heat-scroll">
+      <div className="ah-weekdays" aria-hidden="true"><span>Mo</span><span>We</span><span>Fr</span></div>
+      <div ref={grid} className="ah-heat-grid" role="group" aria-label="Prompts per day; arrow keys move between days" onBlur={() => setHover(null)} onMouseLeave={() => setHover(null)} onKeyDown={move}>
         {columns.map((column, i) => (
           <div key={column[0]!.day} className="ah-heat-col">
             <span className="ah-heat-month">{months[i]}</span>
@@ -137,8 +150,9 @@ export function Heatmap({
           </div>
         ))}
       </div>
+      </div>
       <div className="ah-heat-caption">
-        <span className="ah-grow">{shown ? `${dayHeader(shown.day, today)} — ${describe(shown)}` : 'Hover a day to read it; click to see only that day.'}</span>
+        <span className="ah-grow">{shown ? `${dayHeader(shown.day, today)} — ${describe(shown)}` : 'Select a day to filter · Use arrow keys to explore'}</span>
         <span className="ah-heat-legend" aria-hidden>
           less
           {[0, 1, 2, 3, 4].map((l) => (

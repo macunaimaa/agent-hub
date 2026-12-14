@@ -15,6 +15,7 @@ import { addWorkspaceRoot, defaultName, reload, saveSettings, setAppearance, use
 
 export function AppearanceDialog({ project, onClose }: { project: string; onClose: () => void }) {
   const appearance = useApp((s) => s.appearances[project])
+  const [initials, setInitials] = useState(appearance?.initials ?? '')
   const [name, setName] = useState(appearance?.name ?? defaultName(project))
   const [color, setColor] = useState(appearance?.rgb === undefined ? projectColor(defaultName(project)) : rgbIntToHex(appearance.rgb))
   const [custom, setCustom] = useState(appearance?.rgb !== undefined)
@@ -22,6 +23,7 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
     <Dialog isOpen onOpenChange={(open) => !open && onClose()} width={440} purpose="form">
       <DialogHeader title="Project name and color" subtitle={project} onOpenChange={(o) => !o && onClose()} />
       <VStack gap={4} padding={4}>
+        <TextInput label="Project initials (optional)" value={initials} onChange={v => setInitials(v.slice(0, 2))} />
         <TextInput label="Display name" value={name} onChange={setName} />
         <VStack gap={1.5}>
           <Text size="sm" weight="semibold">
@@ -58,7 +60,7 @@ export function AppearanceDialog({ project, onClose }: { project: string; onClos
             variant="primary"
             label="Save"
             onClick={() => {
-              setAppearance(project, name, custom ? hexToRgbInt(color) : undefined)
+              setAppearance(project, name, custom ? hexToRgbInt(color) : undefined, initials)
               onClose()
             }}
           />

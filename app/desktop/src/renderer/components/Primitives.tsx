@@ -87,9 +87,10 @@ export function KindMarker({ kind, size = 28 }: { kind: ItemKind | null; size?: 
 export function ProjectCode({ project, size = 'sm' }: { project: string; size?: 'sm' | 'lg' }) {
   const name = useApp((s) => displayName(s, project))
   const color = useApp((s) => colorOf(s, project))
+  const initials = useApp(s => s.appearances[project]?.initials)
   return (
     <span className="ah-project-code" data-size={size} style={{ ['--ah-project' as string]: color }} title={name} aria-hidden>
-      {monogram(name)}
+      {initials || monogram(name)}
     </span>
   )
 }

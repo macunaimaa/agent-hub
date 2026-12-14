@@ -14,6 +14,7 @@ import type { LiveState } from '@shared/workspace'
 import { money, totalsLine } from '../domain/usage'
 import {
   activate,
+  collapseFolders,
   addWorkspaceRoot,
   colorOf,
   displayName,
@@ -47,6 +48,7 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
   const hubProjects = [...(snapshot?.projects ?? [])]
     .filter((p) => !linked.has(p.name))
     .sort((a, b) => (appearances[a.name]?.number ?? 0) - (appearances[b.name]?.number ?? 0))
+  const pins = workspace?.groups.flatMap(group => group.projects).filter(p => expanded.has('pin:' + p.path)) ?? []
   const unread = snapshot ? allThreads(snapshot).filter(({ thread }) => isUnread(thread, readMarks)).length : 0
   const hubOpen = expanded.has('group:hub')
   const selectedHub = route.name === 'project' || route.name === 'library' || route.name === 'page' ? route.project : null
@@ -63,8 +65,18 @@ export function Sidebar({ onAppearance, onSearch }: { onAppearance: (project: st
         <IconButton variant="ghost" size="sm" label="Add a folder of projects" tooltip="Add a folder of projects" icon={<Icon icon={I.Plus} size="sm" />} onClick={() => void addWorkspaceRoot()} />
       </HStack>
 
+      {workspace?.groups.length ? (
+        <div className="ah-side-tools">
+          <button aria-pressed={expanded.has('activeOnly')} onClick={() => toggleExpanded('activeOnly')}>Active today</button>
+          <button onClick={collapseFolders}>Collapse all</button>
+        </div>
+      ) : null}
       <ScrollableArea label="Folders and projects" axis="block" paddingInline={2} className="ah-projects-scroll">
         <VStack gap={0.5}>
+          {pins.length > 0 && <h2 className="ah-side-label">Pinned</h2>}
+          {pins.map(p => (
+            <FolderRow key={p.path} project={p} selected={route.name === 'folder' && route.path === p.path} onAppearance={onAppearance} />
+          ))}
           {workspace?.groups.map((group) => (
             <GroupRow key={group.root} group={group} open={expanded.has('group:' + group.root)} selectedPath={route.name === 'folder' ? route.path : null} onAppearance={onAppearance} />
           ))}
@@ -205,7 +217,9 @@ function TreeRow({
 function GroupRow({ group, open, selectedPath, onAppearance }: { group: WorkspaceGroup; open: boolean; selectedPath: string | null; onAppearance: (key: string) => void }) {
   const today = todayKey()
   const active = group.projects.filter((p) => p.sessions.length > 0).sort((a, b) => b.lastActivity.localeCompare(a.lastActivity))
-  const quiet = group.projects.filter((p) => p.sessions.length === 0)
+  const expanded = useApp(s => s.expanded)
+  const activeOnly = useApp(s => s.expanded.has('activeOnly'))
+  const quiet = group.projects.filter((p) => p.sessions.length === 0 && !expanded.has('pin:' + p.path))
   const activeToday = active.filter((p) => p.sessions.some((s) => s.days[today])).length
   const quietOpen = useApp((s) => s.expanded.has('quiet:' + group.root))
   const toggle = () => toggleExpanded('group:' + group.root)
@@ -221,15 +235,16 @@ function GroupRow({ group, open, selectedPath, onAppearance }: { group: Workspac
       />
       {open && (
         <div className="ah-side-children">
-          {active.map((project) => (
+          {active.filter(p => !expanded.has('pin:' + p.path) && (!activeOnly || p.sessions.some(s => s.days[today]))).map((project) => (
             <FolderRow key={project.path} project={project} selected={selectedPath === project.path} onAppearance={onAppearance} />
           ))}
-          {quiet.length > 0 && (
+          {activeOnly && !activeToday && <span className="ah-side-empty">No sessions today</span>}
+          {!activeOnly && quiet.length > 0 && (
             <button type="button" className="ah-side-more" onClick={() => toggleExpanded('quiet:' + group.root)}>
               {quietOpen ? 'Hide' : 'Show'} {plural(quiet.length, 'folder', 'folders')} without sessions
             </button>
           )}
-          {quietOpen && quiet.map((project) => <FolderRow key={project.path} project={project} selected={selectedPath === project.path} onAppearance={onAppearance} />)}
+          {!activeOnly && quietOpen && quiet.map((project) => <FolderRow key={project.path} project={project} selected={selectedPath === project.path} onAppearance={onAppearance} />)}
         </div>
       )}
     </>
@@ -238,6 +253,7 @@ function GroupRow({ group, open, selectedPath, onAppearance }: { group: Workspac
 
 function FolderRow({ project, selected, onAppearance }: { project: FolderProject; selected: boolean; onAppearance: (key: string) => void }) {
   const open = useApp((s) => s.expanded.has('project:' + project.path))
+  const pinned = useApp(s => s.expanded.has('pin:' + project.path))
   const key = identityKey(project)
   const name = useApp((s) => displayName(s, key))
   const color = useApp((s) => colorOf(s, key))
@@ -253,6 +269,7 @@ function FolderRow({ project, selected, onAppearance }: { project: FolderProject
         label={`${name} options`}
         menuWidth={220}
         items={[
+          { label: pinned ? 'Unpin project' : 'Pin project', onClick: () => toggleExpanded('pin:' + project.path) },
           { label: 'Name and color…', icon: <Icon icon={I.Palette} size="sm" />, onClick: () => onAppearance(key) },
           { label: 'Open folder', icon: <Icon icon={I.FolderOpen} size="sm" />, onClick: () => void window.hub.showInFolder(project.path) },
         ]}
@@ -267,7 +284,7 @@ function FolderRow({ project, selected, onAppearance }: { project: FolderProject
         color={color}
         tag={key}
         title={name}
-        line={last ? last.title : 'no sessions'}
+        line={last ? open ? plural(project.sessions.length, 'session', 'sessions') : last.title : 'no sessions'}
         meta={last ? shortRelative(last.ended) : undefined}
       />
       </ContextMenu>

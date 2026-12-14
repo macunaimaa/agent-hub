@@ -176,7 +176,11 @@ export class Reports {
   }
 
   state(project: string): ReportState {
-    return this.states.get(project) ?? { kind: 'idle', report: this.latest(project) }
+    const cached = this.states.get(project)
+    if (cached) return cached
+    const state: ReportState = { kind: 'idle', report: this.latest(project) }
+    this.states.set(project, state)
+    return state
   }
 
   private set(project: string, state: ReportState): void {
